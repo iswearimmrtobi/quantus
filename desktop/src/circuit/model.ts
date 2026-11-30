@@ -23,6 +23,7 @@ import {
   type Point,
   type Rect,
 } from '../schematic/geometry';
+import { cleanFrames, type Frame } from '../schematic/frames';
 import { joinPoints } from '../schematic/nets';
 
 export { GRID, inside, isDiagonal, pointKey, rotate, snap, type Point };
@@ -426,8 +427,10 @@ export const FILE_VERSION = 1;
  * (nodes, elements with their parameter texts, node numbers filled in) plus the editor's
  * positions and a version.
  */
-export function toFile(elements: EditorElement[]) {
+export function toFile(elements: EditorElement[], frames: Frame[] = []) {
   const nodes = numberNodes(elements);
+  // Frames ride along for the editor only; a file without any has no `frames`.
+  const kept = cleanFrames(frames, elements);
   const request = toRequest(elements, nodes);
   const placed = new Map(elements.map((e) => [e.id, e]));
   const solverElements = new Map(request.elements.map((e) => [e.id, e]));
@@ -439,7 +442,29 @@ export function toFile(elements: EditorElement[]) {
       const entry = solverElements.get(element.id) ?? { a: 0, b: 0 };
       return { ...entry, ...placed.get(element.id), a: entry.a, b: entry.b };
     }),
+    ...(kept.length ? { frames: kept } : {}),
   };
+}
+
+/** The component frames of a file; none in a file without them. */
+export function framesFromFile(file: unknown): Frame[] {
+  const { frames } = file as { frames?: unknown };
+  if (!Array.isArray(frames)) return [];
+  return frames.flatMap((frame): Frame[] => {
+    if (typeof frame !== 'object' || frame === null) return [];
+    const { id, label, members, terminals, closed, box } = frame as Partial<Frame>;
+    if (typeof id !== 'string' || !Array.isArray(members)) return [];
+    return [
+      {
+        id,
+        label: typeof label === 'string' ? label : '',
+        members: members.filter((m): m is string => typeof m === 'string'),
+        terminals: Array.isArray(terminals) ? terminals.filter((t) => typeof t?.part === 'string' && Number.isInteger(t.pin)) : [],
+        ...(closed ? { closed: true } : {}),
+        ...(box && [box.x, box.y, box.w, box.h].every(Number.isFinite) ? { box } : {}),
+      },
+    ];
+  });
 }
 
 /** The editor's elements from a file the backend has already checked. */

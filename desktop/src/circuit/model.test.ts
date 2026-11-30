@@ -3,6 +3,7 @@ import {
   body,
   connectedPoints,
   freshId,
+  framesFromFile,
   fromFile,
   junctionDots,
   junctionPoint,
@@ -112,6 +113,18 @@ describe('nodes', () => {
 
   it('keeps a file round trip', () => {
     expect(fromFile(toFile(loop))).toEqual(loop);
+    expect(toFile(loop)).not.toHaveProperty('frames');
+  });
+
+  it('keeps the frames in the file, without what is gone', () => {
+    const frames = [
+      { id: 'F1', label: 'Battery', members: ['V1', 'W1'], terminals: [{ part: 'V1', pin: 0, name: 'A' }], closed: true },
+      { id: 'F2', label: 'Gone', members: ['X'], terminals: [] },
+    ];
+    const file = JSON.parse(JSON.stringify(toFile(loop, frames)));
+    expect(framesFromFile(file)).toEqual([frames[0]]);
+    expect(fromFile(file)).toEqual(loop);
+    expect(framesFromFile({ elements: [] })).toEqual([]);
   });
 });
 
