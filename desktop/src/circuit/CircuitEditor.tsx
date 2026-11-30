@@ -4,6 +4,7 @@ import { useT } from '../i18n';
 import { SchematicEditor, type EditorChrome } from '../schematic/Editor';
 import { pointKey, type Rect } from '../schematic/geometry';
 import type { CanvasLabel } from '../schematic/labels';
+import type { Face } from '../schematic/taps';
 import { CircuitInspector, circuitKit, LabelText, nodePlace, partPlace, plainValue, Value, type ElementResult, type Place } from './kit';
 import { body, FIELDS, QUANTITIES, type EditorElement, type EditorKind, type Field, type Point, type Shown } from './model';
 
@@ -62,6 +63,14 @@ interface Props {
   fitted?: boolean;
   /** Nothing can be changed. */
   readOnly?: boolean;
+  /** Read-only: a part tapped (not a wire). */
+  onTapPart?(element: EditorElement): void;
+  /** Read-only: a wire tapped, at the point of it nearest the tap. */
+  onTapWire?(wire: EditorElement, at: Point): void;
+  /** Read-only: the area of a mesh tapped. */
+  onTapFace?(face: Face): void;
+  /** Read-only: a point where terminals or wires meet tapped. */
+  onTapNode?(at: Point): void;
 }
 
 export const PALETTE: EditorKind[] = ['voltageSource', 'currentSource', 'resistor', 'potentiometer', 'powerLoad', 'wire', 'ground'];
@@ -88,6 +97,10 @@ export function CircuitEditor({
   hide,
   fitted,
   readOnly,
+  onTapPart,
+  onTapWire,
+  onTapFace,
+  onTapNode,
 }: Props) {
   const { t } = useT();
   const kit = useMemo(() => circuitKit(palette), [palette]);
@@ -143,6 +156,7 @@ export function CircuitEditor({
       hide={hide}
       fitted={fitted}
       readOnly={readOnly}
+      taps={{ part: onTapPart, wire: onTapWire, face: onTapFace, node: onTapNode }}
       stageExtras={
         !hide?.shown && (
           <div className="segmented circuit-shown" role="group" aria-label={t('circuit.show')} title={t('circuit.show')}>

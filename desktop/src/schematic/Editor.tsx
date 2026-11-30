@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { useT } from '../i18n';
 import { useSchematicEditing } from './editing';
 import { copyParts, pasteParts } from './clipboard';
 import { useHistory } from './history';
 import { ExportButtons } from './ExportButtons';
-import { boundsOf, connectedPointsOf, freeSpot, GRID, junctionDotsOf, movedBy, wirePoints, type Placeable, type Rect } from './geometry';
+import { boundsOf, connectedPointsOf, freeSpot, GRID, junctionDotsOf, movedBy, wirePoints, type Placeable, type Point, type Rect } from './geometry';
 import { InspectorPopover } from './inspector';
 import { editorKeys, keyName, runKey } from './keys';
 import type { PartKit } from './kit';
@@ -13,6 +13,7 @@ import { DragGhost, JunctionDots, LeaderLines, PlacedPart, WirePart } from './pa
 import { schematicPicture } from './picture';
 import { setCanvasShortcuts } from './shortcuts';
 import { StatusBar } from './StatusBar';
+import { facesOf, sameTarget, tapTarget, type Face, type TapKind, type TapTarget } from './taps';
 import { mergedWires } from './wiring';
 import { GridBackground, HOME, useCanvasSize, useCanvasView, useFitOnRequest, useFullscreen, viewTransform, ZoomControls, type Fullscreen } from './view';
 
@@ -80,7 +81,26 @@ export interface SchematicEditorProps<E extends Placeable, K extends string, S> 
   fitted?: boolean;
   /** Nothing can be changed: no dragging, drawing, deleting or pasting, and no inspector. */
   readOnly?: boolean;
+  /**
+   * Read-only, what a tap lands on, for each kind handled: the thing is highlighted while pressed
+   * and counts when the pointer is let go over it.
+   */
+  taps?: Taps<E>;
 }
+
+/** What a read-only drawing does with a tap, per kind of thing tapped. */
+export interface Taps<E> {
+  part?(element: E): void;
+  /** `at`: the point of the wire nearest the tap. */
+  wire?(wire: E, at: Point): void;
+  /** A point where pins or wires meet. */
+  node?(at: Point): void;
+  /** The area a mesh of the drawing encloses. */
+  face?(face: Face): void;
+}
+
+/** How far from a thing a tap still hits it, screen px: by touch, a 44 px target. */
+const TAP_RADIUS = { touch: 22, pointer: 8 };
 
 /** The editor's controls that can be left out. */
 export interface EditorChrome {
@@ -138,6 +158,22 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
   const joining = useMemo(() => kit.joining(drawn), [drawn, kit]);
   const connected = useMemo(() => connectedPointsOf(ends, joining), [ends, joining]);
   const dots = useMemo(() => junctionDotsOf(kit.dotEnds?.(drawn) ?? ends, joining), [drawn, ends, joining, kit]);
+
+  const { taps } = props;
+  const tapKinds = useMemo(() => new Set((Object.keys(taps ?? {}) as TapKind[]).filter((kind) => taps?.[kind])), [taps]);
+  const facesTapped = tapKinds.has('face');
+  const faces = useMemo(() => (facesTapped ? facesOf(drawn, kit.pins) : []), [facesTapped, drawn, kit]);
+  /** What a press landed on, highlighted until it is let go. */
+  const [pressed, setPressed] = useState<TapTarget<E> | null>(null);
+  const targetAt = (event: ReactPointerEvent) =>
+    tapTarget(kit, drawn, faces, canvasView.toDrawing(event), TAP_RADIUS[event.pointerType === 'touch' ? 'touch' : 'pointer'] / view.zoom, tapKinds);
+  const tapped = (target: TapTarget<E>) => {
+    if (target.kind === 'part') taps?.part?.(target.element);
+    else if (target.kind === 'wire') taps?.wire?.(target.element, target.point);
+    else if (target.kind === 'node') taps?.node?.(target.point);
+    else taps?.face?.(target.face);
+  };
+  const tapping = readOnly && tapKinds.size > 0;
 
   const { sizes, measure } = useLabelSizes();
   const obstacles = useMemo(() => [...drawn.flatMap(kit.obstacles), ...(reserved ?? [])], [drawn, reserved, kit]);
@@ -235,7 +271,7 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
   useEffect(() => () => setCanvasShortcuts(null), []);
 
   const chosen = (!preview && !readOnly && drag?.type !== 'move' && elements.find((e) => e.id === inspected)) || null;
-  const classes = ['schematic-editor', props.className, fullscreen.full && 'fullscreen', hide.palette && 'without-palette', fitted && 'fitted', readOnly && 'read-only'];
+  const classes = ['schematic-editor', props.className, tapping && 'tapping', fullscreen.full && 'fullscreen', hide.palette && 'without-palette', fitted && 'fitted', readOnly && 'read-only'];
   const picture = () => schematicPicture(kit, elements, labels, placements);
 
   return fullscreen.portal(
@@ -293,19 +329,29 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
             onKeyDown={onKeyDown}
             onFocus={onFocus}
             onBlur={onBlur}
-            onPointerMove={editing.onMove}
-            onPointerUp={() => {
+            onPointerMove={(event) => {
+              // Off what was pressed, the tap would not count: the highlight goes.
+              if (pressed && !sameTarget(pressed, targetAt(event))) setPressed(null);
+              editing.onMove(event);
+            }}
+            onPointerUp={(event) => {
+              if (pressed && sameTarget(pressed, targetAt(event))) tapped(pressed);
+              setPressed(null);
               editing.onUp();
               endDrag();
             }}
             onPointerCancel={() => {
+              setPressed(null);
               editing.setDrag(null);
               endDrag();
             }}
             onPointerDown={(event) => {
-              // Read-only, the drawing may only be moved (not when fitted), never chosen.
+              // Read-only, the drawing may only be moved (not when fitted) and tapped, never chosen.
               if (!readOnly) editing.startCanvas(event);
-              else if (!fitted && event.button !== 0) editing.startCanvas(event);
+              else if (tapping && event.button === 0) {
+                canvas.current?.setPointerCapture(event.pointerId);
+                setPressed(targetAt(event));
+              } else if (!fitted && event.button !== 0) editing.startCanvas(event);
             }}
             onContextMenu={(event) => event.preventDefault()}
             onDragOver={(event) => event.preventDefault()}
@@ -320,7 +366,8 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
             <g transform={viewTransform(view)}>
               <g pointerEvents={preview || readOnly ? 'none' : undefined}>
                 {drawn.map((element) => {
-                  const className = ['part', !preview && selection.includes(element.id) && 'selected', partClass?.(element)].filter(Boolean).join(' ');
+                  const isPressed = (pressed?.kind === 'part' || pressed?.kind === 'wire') && pressed.element.id === element.id;
+                  const className = ['part', !preview && selection.includes(element.id) && 'selected', isPressed && 'pressed', partClass?.(element)].filter(Boolean).join(' ');
                   if (element.kind === 'wire') {
                     return (
                       <WirePart
@@ -353,7 +400,9 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
                 })}
               </g>
               <JunctionDots dots={dots} />
+              {pressed?.kind === 'face' && <polygon className="tap-face" points={pressed.face.polygon.map((p) => `${p.x},${p.y}`).join(' ')} />}
               {!preview && overlay}
+              {pressed?.kind === 'node' && <circle className="tap-node" cx={pressed.point.x} cy={pressed.point.y} r={8} />}
               <LeaderLines labels={labels} placements={placements} />
               <DragGhost drag={drag} />
             </g>

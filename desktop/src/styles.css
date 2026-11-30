@@ -1685,6 +1685,25 @@ select option {
 .schematic-editor.read-only .schematic-canvas {
   cursor: default;
 }
+.schematic-editor.tapping .schematic-canvas {
+  cursor: pointer;
+}
+/* What a tap is about to land on, while pressed. */
+.part.pressed .symbol,
+.part.pressed .wire {
+  stroke: var(--primary);
+  stroke-width: 3;
+}
+.tap-face {
+  fill: color-mix(in srgb, var(--primary) 18%, transparent);
+  pointer-events: none;
+}
+.tap-node {
+  fill: color-mix(in srgb, var(--primary) 30%, transparent);
+  stroke: var(--primary);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
 /* An editor filling the window, over the app but under its dialogs. */
 .schematic-editor.fullscreen {
   position: fixed;
