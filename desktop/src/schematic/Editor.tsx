@@ -13,6 +13,8 @@ import { DragGhost, JunctionDots, LeaderLines, PlacedPart, WirePart } from './pa
 import { schematicPicture } from './picture';
 import { setCanvasShortcuts } from './shortcuts';
 import { StatusBar } from './StatusBar';
+import { frameLayouts, hiddenByFrames, type Frame } from './frames';
+import { FrameMarks } from './FrameMarks';
 import { facesOf, sameTarget, tapTarget, type Face, type TapKind, type TapTarget } from './taps';
 import { mergedWires } from './wiring';
 import { GridBackground, HOME, useCanvasSize, useCanvasView, useFitOnRequest, useFullscreen, viewTransform, ZoomControls, type Fullscreen } from './view';
@@ -81,6 +83,10 @@ export interface SchematicEditorProps<E extends Placeable, K extends string, S> 
   fitted?: boolean;
   /** Nothing can be changed: no dragging, drawing, deleting or pasting, and no inspector. */
   readOnly?: boolean;
+  /** Component frames around groups of parts, drawn with the drawing (not with a preview). */
+  frames?: Frame[];
+  /** Changes the frames; without it they can only be looked at. */
+  onFramesChange?(next: Frame[]): void;
   /**
    * Read-only, what a tap lands on, for each kind handled: the thing is highlighted while pressed
    * and counts when the pointer is let go over it.
@@ -152,8 +158,15 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
   const ownFullscreen = useFullscreen();
   const fullscreen = props.fullscreen ?? ownFullscreen;
 
-  /** What the canvas shows: the elements, or the preview while there is one. */
-  const drawn = preview ?? elements;
+  const frames = useMemo(() => (preview ? [] : (props.frames ?? [])), [preview, props.frames]);
+  /** What closed frames hide. */
+  const hidden = useMemo(() => hiddenByFrames(frames), [frames]);
+  /** What the canvas shows: the elements, or the preview while there is one, without what closed frames hide. */
+  const drawn = useMemo(() => {
+    const all = preview ?? elements;
+    return hidden.size ? all.filter((e) => !hidden.has(e.id)) : all;
+  }, [preview, elements, hidden]);
+  const frameLayout = useMemo(() => frameLayouts(frames, preview ?? elements, kit), [frames, preview, elements, kit]);
   const ends = useMemo(() => drawn.flatMap(kit.pins), [drawn, kit]);
   const joining = useMemo(() => kit.joining(drawn), [drawn, kit]);
   const connected = useMemo(() => connectedPointsOf(ends, joining), [ends, joining]);
@@ -176,23 +189,29 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
   const tapping = readOnly && tapKinds.size > 0;
 
   const { sizes, measure } = useLabelSizes();
-  const obstacles = useMemo(() => [...drawn.flatMap(kit.obstacles), ...(reserved ?? [])], [drawn, reserved, kit]);
-  const placements = useLabelPlacements(labels, sizes, obstacles, drag?.type === 'move' || drag?.type === 'end');
+  // Labels keep clear of the frames' labels and terminals, not of their outlines.
+  const frameMarks = useMemo(
+    () => frameLayout.flatMap(({ label, terminals }) => [label, ...terminals.map(({ dot }) => ({ x: dot.x - 4, y: dot.y - 4, w: 8, h: 8 }))]),
+    [frameLayout],
+  );
+  const obstacles = useMemo(() => [...drawn.flatMap(kit.obstacles), ...frameMarks, ...(reserved ?? [])], [drawn, frameMarks, reserved, kit]);
+  const shownLabels = useMemo(() => (hidden.size ? labels.filter((label) => !hidden.has(label.id)) : labels), [labels, hidden]);
+  const placements = useLabelPlacements(shownLabels, sizes, obstacles, drag?.type === 'move' || drag?.type === 'end');
 
   /** The whole drawing with its labels. */
-  const extent = boundsOf([...obstacles, ...placements.values()]);
+  const extent = boundsOf([...obstacles, ...placements.values(), ...frameLayout.map((f) => f.rect)]);
   /** Shows the whole drawing with its labels; the start view without one. */
-  const fitAll = () => (drawn.length ? canvasView.fit(extent, FIT_MARGIN) : setView(HOME));
+  const fitAll = () => (drawn.length || frameLayout.length ? canvasView.fit(extent, FIT_MARGIN) : setView(HOME));
   useFitOnRequest(
     canvas,
     fitKey,
-    labels.every((label) => sizes.has(label.id)),
+    shownLabels.every((label) => sizes.has(label.id)),
     fitAll,
     placements,
   );
   // Fitted, the drawing follows the canvas's size and its own.
   useEffect(() => {
-    if (fitted && canvasSize.width && labels.every((label) => sizes.has(label.id))) fitAll();
+    if (fitted && canvasSize.width && shownLabels.every((label) => sizes.has(label.id))) fitAll();
   }, [fitted, canvasSize, obstacles, placements]);
 
   const add = (kind: K, at?: ReturnType<typeof toGrid>) => {
@@ -272,7 +291,7 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
 
   const chosen = (!preview && !readOnly && drag?.type !== 'move' && elements.find((e) => e.id === inspected)) || null;
   const classes = ['schematic-editor', props.className, tapping && 'tapping', fullscreen.full && 'fullscreen', hide.palette && 'without-palette', fitted && 'fitted', readOnly && 'read-only'];
-  const picture = () => schematicPicture(kit, elements, labels, placements);
+  const picture = () => schematicPicture(kit, elements, labels, placements, undefined, undefined, undefined, frames);
 
   return fullscreen.portal(
     <div className={classes.filter(Boolean).join(' ')}>
@@ -319,7 +338,7 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
         <div
           className="schematic-stage"
           // Fitted, the canvas takes the drawing's proportions, so the drawing fills it.
-          style={fitted && drawn.length && Number.isFinite(extent.w) ? { aspectRatio: `${extent.w + 2 * FIT_MARGIN} / ${extent.h + 2 * FIT_MARGIN}` } : undefined}
+          style={fitted && (drawn.length || frameLayout.length) && Number.isFinite(extent.w) ? { aspectRatio: `${extent.w + 2 * FIT_MARGIN} / ${extent.h + 2 * FIT_MARGIN}` } : undefined}
         >
           {!hide.zoom && <ZoomControls view={canvasView} fit={fitAll} fullscreen={fullscreen} history={readOnly ? undefined : history} />}
           <svg
@@ -400,10 +419,11 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
                 })}
               </g>
               <JunctionDots dots={dots} />
+              <FrameMarks layouts={frameLayout} />
               {pressed?.kind === 'face' && <polygon className="tap-face" points={pressed.face.polygon.map((p) => `${p.x},${p.y}`).join(' ')} />}
               {!preview && overlay}
               {pressed?.kind === 'node' && <circle className="tap-node" cx={pressed.point.x} cy={pressed.point.y} r={8} />}
-              <LeaderLines labels={labels} placements={placements} />
+              <LeaderLines labels={shownLabels} placements={placements} />
               <DragGhost drag={drag} />
             </g>
           </svg>
@@ -413,7 +433,7 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
           {props.stageExtras}
           <div className="schematic-labels">
             <div className="schematic-labels-drawing" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}>
-              {labels.map((label) => (
+              {shownLabels.map((label) => (
                 <div key={label.id} className={label.className} style={labelStyle(placements.get(label.id), label.anchor)} ref={measure} data-label={label.id}>
                   {label.content}
                 </div>

@@ -26,6 +26,25 @@ describe('pictures', () => {
     expect(height).toBeGreaterThan(30);
   });
 
+  it('draws component frames, and leaves out what a closed one hides', () => {
+    const elements: EditorElement[] = [
+      { id: 'R1', kind: 'resistor', x: 0, y: 0, rotation: 0 },
+      { id: 'R2', kind: 'resistor', x: 200, y: 0, rotation: 0 },
+      { id: 'W1', kind: 'wire', x: 40, y: 0, x2: 160, y2: 0, rotation: 0 },
+    ];
+    const kit = circuitKit(['resistor', 'wire']);
+    const open = { id: 'F1', label: 'Heater', members: ['R1'], terminals: [{ part: 'R1', pin: 1, name: 'A' }] };
+    const { svg } = schematicPicture(kit, elements, [], new Map(), undefined, true, undefined, [open]);
+    expect(svg).toContain('class="frame-outline"');
+    expect(svg).toContain('>Heater</text>');
+    expect(svg).toContain('class="frame-terminal"');
+    expect(svg).toContain('stroke-dasharray: 6 5');
+    const closed = schematicPicture(kit, elements, [], new Map(), undefined, true, undefined, [{ ...open, closed: true }]).svg;
+    expect(closed).toContain('class="frame closed"');
+    // R2 is still drawn, R1 is not: one resistor body fewer.
+    expect(closed.match(/<g class="symbol"/g)).toHaveLength(1);
+  });
+
   it('draws a Logic circuit without an editor', () => {
     const a = newPart([], 'input', { x: 0, y: 0 });
     const gate = newPart([a], 'not', { x: 80, y: 0 });

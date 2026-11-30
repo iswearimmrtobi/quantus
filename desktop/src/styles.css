@@ -1688,6 +1688,45 @@ select option {
 .schematic-editor.tapping .schematic-canvas {
   cursor: pointer;
 }
+/* Component frames: dashed around what models one real thing, a box when closed. */
+.frame-outline {
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-width: 1.3;
+  stroke-dasharray: 6 5;
+  pointer-events: none;
+}
+.frame.closed .frame-outline {
+  fill: var(--background);
+  stroke: var(--text);
+  stroke-dasharray: none;
+}
+.frame-label-back {
+  fill: var(--background);
+}
+.frame-label text {
+  fill: var(--text-muted);
+  font-family: var(--sans);
+  font-size: 13px;
+  pointer-events: none;
+}
+.frame-terminal {
+  fill: var(--text);
+  pointer-events: none;
+}
+.frame-terminal-name {
+  fill: var(--text);
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.frame-unknown {
+  fill: var(--text-muted);
+  font-family: var(--sans);
+  font-size: 28px;
+  pointer-events: none;
+}
 /* What a tap is about to land on, while pressed. */
 .part.pressed .symbol,
 .part.pressed .wire {

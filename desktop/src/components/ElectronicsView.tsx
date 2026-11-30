@@ -3,6 +3,7 @@ import { api, ApiError, type CircuitResponse, type Settings } from '../api';
 import { numberNodes, toRequest, type EditorElement, type Shown } from '../circuit/model';
 import { useT } from '../i18n';
 import { CircuitEditor } from '../circuit/CircuitEditor';
+import type { Frame } from '../schematic/frames';
 
 interface Props {
   elements: EditorElement[];
@@ -14,10 +15,13 @@ interface Props {
   toolbar?: ReactNode;
   /** Changed to show the whole drawing, as after a file was loaded. */
   fitKey?: number;
+  /** Component frames around groups of parts. */
+  frames?: Frame[];
+  onFramesChange?(next: Frame[]): void;
 }
 
 /** The electronics mode: the circuit editor with the node-voltage solver behind it. */
-export function ElectronicsView({ elements, onChange, settings, shown, onShownChange, toolbar, fitKey }: Props) {
+export function ElectronicsView({ elements, onChange, settings, shown, onShownChange, toolbar, fitKey, frames, onFramesChange }: Props) {
   const { t } = useT();
   const [response, setResponse] = useState<CircuitResponse | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -78,6 +82,8 @@ export function ElectronicsView({ elements, onChange, settings, shown, onShownCh
       onShownChange={onShownChange}
       toolbar={toolbar}
       fitKey={fitKey}
+      frames={frames}
+      onFramesChange={onFramesChange}
     />
   );
 }

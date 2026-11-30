@@ -1,4 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
+import { frameLayouts, hiddenByFrames, type Frame } from './frames';
+import { FrameMarks, frameStyle } from './FrameMarks';
 import { boundsOf, junctionDotsOf, pointKey, wirePoints, type Placeable, type Point, type Rect } from './geometry';
 import type { PartKit } from './kit';
 import { leaderOf, placeLabels, type CanvasLabel, type Placement } from './labels';
@@ -93,11 +95,16 @@ export function schematicPicture<E extends Placeable, K extends string, S>(
   colors: PictureColors = EXPORT_COLORS,
   paper = true,
   state?: PictureState<E, S>,
+  frames: Frame[] = [],
 ): Picture {
   const margin = 16;
-  const drawn = labels.filter((label) => label.svg);
+  const layouts = frameLayouts(frames, elements, kit);
+  // What closed frames hide is left out, with its labels.
+  const hidden = hiddenByFrames(frames);
+  elements = elements.filter((e) => !hidden.has(e.id));
+  const drawn = labels.filter((label) => label.svg && !hidden.has(label.id));
   const boxOf = (label: CanvasLabel): Rect => placements.get(label.id) ?? { x: label.anchor.x, y: label.anchor.y, w: 0, h: 0 };
-  const box = boundsOf([...elements.flatMap(kit.obstacles), ...drawn.map(boxOf)]);
+  const box = boundsOf([...elements.flatMap(kit.obstacles), ...drawn.map(boxOf), ...layouts.flatMap((f) => [f.rect, f.label])]);
   const [x, y, width, height] = [box.x - margin, box.y - margin, Math.ceil(box.w + 2 * margin), Math.ceil(box.h + 2 * margin)];
   const dots = junctionDotsOf(kit.dotEnds?.(elements) ?? elements.flatMap(kit.pins), kit.joining(elements));
   const body = renderToStaticMarkup(
@@ -122,6 +129,7 @@ export function schematicPicture<E extends Placeable, K extends string, S>(
           </g>
         );
       })}
+      <FrameMarks layouts={layouts} />
       {dots.map((point: Point) => (
         <circle key={pointKey(point)} className="junction-dot" cx={point.x} cy={point.y} r="3.5" />
       ))}
@@ -138,7 +146,7 @@ export function schematicPicture<E extends Placeable, K extends string, S>(
       })}
     </>,
   );
-  const style = BASE_STYLE(colors) + (kit.pictureStyle?.(colors) ?? '');
+  const style = BASE_STYLE(colors) + (kit.pictureStyle?.(colors) ?? '') + (layouts.length ? frameStyle(colors) : '');
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${x} ${y} ${width} ${height}">` +
     `<style>${style}</style>${paper ? `<rect x="${x}" y="${y}" width="${width}" height="${height}" fill="${colors.paper}"/>` : ''}${body}</svg>`;
@@ -155,8 +163,9 @@ export function guessedPicture<E extends Placeable, K extends string, S>(
   labels: CanvasLabel[],
   theme: 'app' | 'export',
   state?: PictureState<E, S>,
+  frames: Frame[] = [],
 ): Picture {
   const requests = labels.filter((label) => label.guess).map((label) => ({ ...label, ...label.guess! }));
   const placements = placeLabels(requests, elements.flatMap(kit.obstacles));
-  return schematicPicture(kit, elements, labels, placements, theme === 'app' ? appColors() : EXPORT_COLORS, theme === 'export', state);
+  return schematicPicture(kit, elements, labels, placements, theme === 'app' ? appColors() : EXPORT_COLORS, theme === 'export', state, frames);
 }

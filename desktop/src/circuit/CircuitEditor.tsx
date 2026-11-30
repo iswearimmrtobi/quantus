@@ -4,6 +4,7 @@ import { useT } from '../i18n';
 import { SchematicEditor, type EditorChrome } from '../schematic/Editor';
 import { pointKey, type Rect } from '../schematic/geometry';
 import type { CanvasLabel } from '../schematic/labels';
+import type { Frame } from '../schematic/frames';
 import type { Face } from '../schematic/taps';
 import { CircuitInspector, circuitKit, LabelText, nodePlace, partPlace, plainValue, Value, type ElementResult, type Place } from './kit';
 import { body, FIELDS, QUANTITIES, type EditorElement, type EditorKind, type Field, type Point, type Shown } from './model';
@@ -63,6 +64,10 @@ interface Props {
   fitted?: boolean;
   /** Nothing can be changed. */
   readOnly?: boolean;
+  /** Component frames around groups of parts. */
+  frames?: Frame[];
+  /** Changes the frames; without it they can only be looked at. */
+  onFramesChange?(next: Frame[]): void;
   /** Read-only: a part tapped (not a wire). */
   onTapPart?(element: EditorElement): void;
   /** Read-only: a wire tapped, at the point of it nearest the tap. */
@@ -97,6 +102,8 @@ export function CircuitEditor({
   hide,
   fitted,
   readOnly,
+  frames,
+  onFramesChange,
   onTapPart,
   onTapWire,
   onTapFace,
@@ -156,6 +163,8 @@ export function CircuitEditor({
       hide={hide}
       fitted={fitted}
       readOnly={readOnly}
+      frames={frames}
+      onFramesChange={onFramesChange}
       taps={{ part: onTapPart, wire: onTapWire, face: onTapFace, node: onTapNode }}
       stageExtras={
         !hide?.shown && (

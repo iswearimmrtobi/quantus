@@ -12,7 +12,8 @@ import { LogicView } from './components/LogicView';
 import { EMPTY_GEOMETRY, geometryInput, geometryRequest, type GeometryInput } from './geometry';
 import { EMPTY_LOGIC, logicInput, logicSaved } from './logic';
 import { EMPTY_LINEAR, inputFor, requestFor, type LinearInput } from './linear';
-import { fromFile, SHOWN, toFile, type EditorElement, type Shown } from './circuit/model';
+import { framesFromFile, fromFile, SHOWN, toFile, type EditorElement, type Shown } from './circuit/model';
+import type { Frame } from './schematic/frames';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { canvasShortcut } from './schematic/shortcuts';
 import { copyText, inShell, onShortcut, type Shortcut } from './shell';
@@ -136,6 +137,9 @@ export function App() {
   const [circuit, setCircuit] = useState<EditorElement[]>([]);
   /** The Kirchhoff mode draws its own network; files are shared with the electronics mode. */
   const [kirchhoffCircuit, setKirchhoffCircuit] = useState<EditorElement[]>([]);
+  /** The component frames of each circuit. */
+  const [frames, setFrames] = useState<Frame[]>([]);
+  const [kirchhoffFrames, setKirchhoffFrames] = useState<Frame[]>([]);
   /** Kept here rather than in the editor, so it outlasts a switch to another mode. */
   const [circuitShown, setCircuitShown] = useState<Shown>(SHOWN);
   /** The linear system and its tab, kept here for the same reason. */
@@ -171,7 +175,9 @@ export function App() {
     try {
       const path = await open({ filters: FILTERS, multiple: false });
       if (typeof path !== 'string') return;
-      (kirchhoff ? setKirchhoffCircuit : setCircuit)(fromFile(await api.loadCircuit(path)));
+      const file = await api.loadCircuit(path);
+      (kirchhoff ? setKirchhoffCircuit : setCircuit)(fromFile(file));
+      (kirchhoff ? setKirchhoffFrames : setFrames)(framesFromFile(file));
       setCircuitLoads((n) => n + 1);
       setFileError(null);
     } catch (failure) {
@@ -183,7 +189,7 @@ export function App() {
     try {
       const path = await save({ filters: FILTERS, defaultPath: t('file.default') });
       if (!path) return;
-      await api.saveCircuit(path, toFile(kirchhoff ? kirchhoffCircuit : circuit));
+      await api.saveCircuit(path, kirchhoff ? toFile(kirchhoffCircuit, kirchhoffFrames) : toFile(circuit, frames));
       setFileError(null);
     } catch (failure) {
       setFileError(failure instanceof Error ? failure.message : String(failure));
@@ -706,6 +712,8 @@ export function App() {
           <ElectronicsView
             elements={circuit}
             onChange={setCircuit}
+            frames={frames}
+            onFramesChange={setFrames}
             settings={settings}
             shown={circuitShown}
             onShownChange={setCircuitShown}
@@ -718,6 +726,8 @@ export function App() {
           <KirchhoffView
             elements={kirchhoffCircuit}
             onChange={setKirchhoffCircuit}
+            frames={kirchhoffFrames}
+            onFramesChange={setKirchhoffFrames}
             settings={settings}
             shown={circuitShown}
             onShownChange={setCircuitShown}

@@ -15,6 +15,7 @@ import { useT } from '../i18n';
 import { CircuitEditor } from '../circuit/CircuitEditor';
 import { currentArrows, KirchhoffOverlay, overlayLabels, overlayReserved, voltageArrows, type Hover } from './KirchhoffOverlay';
 import { KirchhoffWorking } from './KirchhoffWorking';
+import type { Frame } from '../schematic/frames';
 
 const PALETTE: EditorKind[] = ['voltageSource', 'currentSource', 'resistor', 'wire', 'terminal'];
 
@@ -32,13 +33,16 @@ interface Props {
   toolbar?: ReactNode;
   /** Changed to show the whole drawing, as after a file was loaded. */
   fitKey?: number;
+  /** Component frames around groups of parts. */
+  frames?: Frame[];
+  onFramesChange?(next: Frame[]): void;
 }
 
 /**
  * The Kirchhoff mode: a resistor network drawn in the circuit editor, worked out by the junction
  * and loop rules.
  */
-export function KirchhoffView({ elements, onChange, settings, shown, onShownChange, toolbar, fitKey }: Props) {
+export function KirchhoffView({ elements, onChange, settings, shown, onShownChange, toolbar, fitKey, frames, onFramesChange }: Props) {
   const { t } = useT();
   const [solution, setSolution] = useState<Kirchhoff | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -187,6 +191,8 @@ export function KirchhoffView({ elements, onChange, settings, shown, onShownChan
       onShownChange={onShownChange}
       toolbar={toolbar}
       fitKey={fitKey}
+      frames={frames}
+      onFramesChange={onFramesChange}
     />
   );
 }
