@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
 import type { CircuitValue } from '../api';
 import { useT } from '../i18n';
-import { SchematicEditor } from '../schematic/Editor';
+import { SchematicEditor, type EditorChrome } from '../schematic/Editor';
 import { pointKey, type Rect } from '../schematic/geometry';
 import type { CanvasLabel } from '../schematic/labels';
 import { CircuitInspector, circuitKit, LabelText, nodePlace, partPlace, plainValue, Value, type ElementResult, type Place } from './kit';
@@ -56,6 +56,12 @@ interface Props {
   toolbar?: ReactNode;
   /** Changed to show the whole drawing, as after a file was loaded; it is also shown on opening. */
   fitKey?: number;
+  /** The editor's controls to leave out; `shown` is the U I P R switch over the canvas. */
+  hide?: EditorChrome & { shown?: boolean };
+  /** The whole drawing always shown, at the canvas's width (a figure on a page). */
+  fitted?: boolean;
+  /** Nothing can be changed. */
+  readOnly?: boolean;
 }
 
 export const PALETTE: EditorKind[] = ['voltageSource', 'currentSource', 'resistor', 'potentiometer', 'powerLoad', 'wire', 'ground'];
@@ -79,6 +85,9 @@ export function CircuitEditor({
   onShownChange,
   toolbar,
   fitKey,
+  hide,
+  fitted,
+  readOnly,
 }: Props) {
   const { t } = useT();
   const kit = useMemo(() => circuitKit(palette), [palette]);
@@ -131,20 +140,25 @@ export function CircuitEditor({
       paletteExtras={toolbar}
       emptyCanvas={t('circuit.empty')}
       status={{ note: failure ?? note, error: Boolean(failure) }}
+      hide={hide}
+      fitted={fitted}
+      readOnly={readOnly}
       stageExtras={
-        <div className="segmented circuit-shown" role="group" aria-label={t('circuit.show')} title={t('circuit.show')}>
-          {QUANTITIES.map((quantity) => (
-            <button
-              key={quantity.key}
-              className={shown[quantity.key] ? 'segment active' : 'segment'}
-              aria-pressed={shown[quantity.key]}
-              title={t(quantity.label)}
-              onClick={() => onShownChange({ ...shown, [quantity.key]: !shown[quantity.key] })}
-            >
-              {quantity.symbol}
-            </button>
-          ))}
-        </div>
+        !hide?.shown && (
+          <div className="segmented circuit-shown" role="group" aria-label={t('circuit.show')} title={t('circuit.show')}>
+            {QUANTITIES.map((quantity) => (
+              <button
+                key={quantity.key}
+                className={shown[quantity.key] ? 'segment active' : 'segment'}
+                aria-pressed={shown[quantity.key]}
+                title={t(quantity.label)}
+                onClick={() => onShownChange({ ...shown, [quantity.key]: !shown[quantity.key] })}
+              >
+                {quantity.symbol}
+              </button>
+            ))}
+          </div>
+        )
       }
       below={below}
       fitKey={fitKey}

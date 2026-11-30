@@ -14,7 +14,7 @@ import { schematicPicture } from './picture';
 import { setCanvasShortcuts } from './shortcuts';
 import { StatusBar } from './StatusBar';
 import { mergedWires } from './wiring';
-import { GridBackground, HOME, useCanvasView, useFitOnRequest, useFullscreen, viewTransform, ZoomControls, type Fullscreen } from './view';
+import { GridBackground, HOME, useCanvasSize, useCanvasView, useFitOnRequest, useFullscreen, viewTransform, ZoomControls, type Fullscreen } from './view';
 
 /** What the inspector of the chosen part can do. */
 export interface InspectorActions<E> {
@@ -71,7 +71,29 @@ export interface SchematicEditorProps<E extends Placeable, K extends string, S> 
   fullscreen?: Fullscreen;
   /** The values of the chosen part. */
   inspector(element: E, actions: InspectorActions<E>): ReactNode;
+  /** What of the editor's own controls to leave out, as for a figure on a page. */
+  hide?: EditorChrome;
+  /**
+   * The whole drawing is always shown, fitted again whenever it or the canvas changes size; the
+   * wheel scrolls the page then, not the drawing.
+   */
+  fitted?: boolean;
+  /** Nothing can be changed: no dragging, drawing, deleting or pasting, and no inspector. */
+  readOnly?: boolean;
 }
+
+/** The editor's controls that can be left out. */
+export interface EditorChrome {
+  /** The palette column with its parts, hints and keys. */
+  palette?: boolean;
+  /** The zoom buttons (with undo and redo) in the canvas's corner. */
+  zoom?: boolean;
+  /** The bar under the canvas. */
+  status?: boolean;
+}
+
+/** The space around a drawing shown whole, px. */
+const FIT_MARGIN = 30;
 
 /**
  * The schematic editor of every mode: the palette, the canvas that pans and zooms, the parts and
@@ -80,10 +102,11 @@ export interface SchematicEditorProps<E extends Placeable, K extends string, S> 
  * the parts are comes from the mode's `kit`; what is computed from them, from the mode.
  */
 export function SchematicEditor<E extends Placeable, K extends string, S>(props: SchematicEditorProps<E, K, S>) {
-  const { kit, elements, onChange, labels, reserved, overlay, preview, partClass, wireClass, partState, onTap, fitKey = 0 } = props;
+  const { kit, elements, onChange, labels, reserved, overlay, preview, partClass, wireClass, partState, onTap, fitKey = 0, hide = {}, fitted = false, readOnly = false } = props;
   const { t } = useT();
   const canvas = useRef<SVGSVGElement>(null);
-  const canvasView = useCanvasView(canvas);
+  const canvasView = useCanvasView(canvas, !fitted);
+  const canvasSize = useCanvasSize(canvas, fitted);
   const { view, setView, toGrid } = canvasView;
   const history = useHistory(elements, onChange, fitKey);
   /** Whether a drag is on, so that its changes make one entry of the history. */
@@ -120,8 +143,10 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
   const obstacles = useMemo(() => [...drawn.flatMap(kit.obstacles), ...(reserved ?? [])], [drawn, reserved, kit]);
   const placements = useLabelPlacements(labels, sizes, obstacles, drag?.type === 'move' || drag?.type === 'end');
 
+  /** The whole drawing with its labels. */
+  const extent = boundsOf([...obstacles, ...placements.values()]);
   /** Shows the whole drawing with its labels; the start view without one. */
-  const fitAll = () => (drawn.length ? canvasView.fit(boundsOf([...obstacles, ...placements.values()])) : setView(HOME));
+  const fitAll = () => (drawn.length ? canvasView.fit(extent, FIT_MARGIN) : setView(HOME));
   useFitOnRequest(
     canvas,
     fitKey,
@@ -129,6 +154,10 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
     fitAll,
     placements,
   );
+  // Fitted, the drawing follows the canvas's size and its own.
+  useEffect(() => {
+    if (fitted && canvasSize.width && labels.every((label) => sizes.has(label.id))) fitAll();
+  }, [fitted, canvasSize, obstacles, placements]);
 
   const add = (kind: K, at?: ReturnType<typeof toGrid>) => {
     if (kit.canAdd && !kit.canAdd(elements, kind)) return;
@@ -184,7 +213,7 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
       view: canvasView,
     }),
   ];
-  const onKeyDown = (event: KeyboardEvent) => void runKey(bindings, event);
+  const onKeyDown = (event: KeyboardEvent) => void (readOnly || runKey(bindings, event));
 
   // In the app, the Edit menu's Copy and Paste and the menu's Ctrl+D take those keys before the
   // canvas sees them; they arrive as the clipboard's events and as a forwarded shortcut instead.
@@ -205,51 +234,58 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
   const onBlur = () => setCanvasShortcuts(null);
   useEffect(() => () => setCanvasShortcuts(null), []);
 
-  const chosen = (!preview && drag?.type !== 'move' && elements.find((e) => e.id === inspected)) || null;
+  const chosen = (!preview && !readOnly && drag?.type !== 'move' && elements.find((e) => e.id === inspected)) || null;
+  const classes = ['schematic-editor', props.className, fullscreen.full && 'fullscreen', hide.palette && 'without-palette', fitted && 'fitted', readOnly && 'read-only'];
   const picture = () => schematicPicture(kit, elements, labels, placements);
 
   return fullscreen.portal(
-    <div className={['schematic-editor', props.className, fullscreen.full && 'fullscreen'].filter(Boolean).join(' ')}>
-      <div className="schematic-palette">
-        <div className="palette-title">{t('circuit.parts')}</div>
-        {kit.palette.map((kind) => (
-          <button
-            key={kind}
-            className="palette-item"
-            draggable
-            title={t('circuit.drag')}
-            onDragStart={(event) => event.dataTransfer.setData('text/plain', kind)}
-            onClick={() => add(kind)}
-          >
-            {kit.paletteIcon(kind)}
-            <span>{kit.paletteLabel(kind, t)}</span>
-          </button>
-        ))}
-        {props.paletteExtras}
-        {kit.pictureStyle && <ExportButtons picture={picture} name={t('schematic.export.name')} disabled={!elements.length} />}
-        <p className="palette-hint">{props.hint}</p>
-        <p className="palette-hint">{t('circuit.pan')}</p>
-        <details className="palette-keys">
-          <summary>{t('schematic.keys')}</summary>
-          <dl>
-            {bindings.map((binding) => (
-              <div key={binding.hint}>
-                <dt>
-                  {binding.keys.map((key) => (
-                    <kbd key={key}>{keyName(key, t)}</kbd>
-                  ))}
-                </dt>
-                <dd>{t(binding.hint)}</dd>
-              </div>
-            ))}
-          </dl>
-        </details>
-      </div>
+    <div className={classes.filter(Boolean).join(' ')}>
+      {!hide.palette && (
+        <div className="schematic-palette">
+          <div className="palette-title">{t('circuit.parts')}</div>
+          {kit.palette.map((kind) => (
+            <button
+              key={kind}
+              className="palette-item"
+              draggable
+              title={t('circuit.drag')}
+              onDragStart={(event) => event.dataTransfer.setData('text/plain', kind)}
+              onClick={() => add(kind)}
+            >
+              {kit.paletteIcon(kind)}
+              <span>{kit.paletteLabel(kind, t)}</span>
+            </button>
+          ))}
+          {props.paletteExtras}
+          {kit.pictureStyle && <ExportButtons picture={picture} name={t('schematic.export.name')} disabled={!elements.length} />}
+          <p className="palette-hint">{props.hint}</p>
+          <p className="palette-hint">{t('circuit.pan')}</p>
+          <details className="palette-keys">
+            <summary>{t('schematic.keys')}</summary>
+            <dl>
+              {bindings.map((binding) => (
+                <div key={binding.hint}>
+                  <dt>
+                    {binding.keys.map((key) => (
+                      <kbd key={key}>{keyName(key, t)}</kbd>
+                    ))}
+                  </dt>
+                  <dd>{t(binding.hint)}</dd>
+                </div>
+              ))}
+            </dl>
+          </details>
+        </div>
+      )}
 
       <div className="schematic-centre">
         {props.toolbar && <div className="schematic-toolbar">{props.toolbar}</div>}
-        <div className="schematic-stage">
-          <ZoomControls view={canvasView} fit={fitAll} fullscreen={fullscreen} history={history} />
+        <div
+          className="schematic-stage"
+          // Fitted, the canvas takes the drawing's proportions, so the drawing fills it.
+          style={fitted && drawn.length && Number.isFinite(extent.w) ? { aspectRatio: `${extent.w + 2 * FIT_MARGIN} / ${extent.h + 2 * FIT_MARGIN}` } : undefined}
+        >
+          {!hide.zoom && <ZoomControls view={canvasView} fit={fitAll} fullscreen={fullscreen} history={readOnly ? undefined : history} />}
           <svg
             ref={canvas}
             className="schematic-canvas"
@@ -266,18 +302,23 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
               editing.setDrag(null);
               endDrag();
             }}
-            onPointerDown={editing.startCanvas}
+            onPointerDown={(event) => {
+              // Read-only, the drawing may only be moved (not when fitted), never chosen.
+              if (!readOnly) editing.startCanvas(event);
+              else if (!fitted && event.button !== 0) editing.startCanvas(event);
+            }}
             onContextMenu={(event) => event.preventDefault()}
             onDragOver={(event) => event.preventDefault()}
             onDrop={(event) => {
               event.preventDefault();
+              if (readOnly) return;
               const kind = event.dataTransfer.getData('text/plain') as K;
               if (kit.palette.includes(kind)) add(kind, toGrid(event));
             }}
           >
             <GridBackground view={view} />
             <g transform={viewTransform(view)}>
-              <g pointerEvents={preview ? 'none' : undefined}>
+              <g pointerEvents={preview || readOnly ? 'none' : undefined}>
                 {drawn.map((element) => {
                   const className = ['part', !preview && selection.includes(element.id) && 'selected', partClass?.(element)].filter(Boolean).join(' ');
                   if (element.kind === 'wire') {
@@ -345,7 +386,7 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
             </InspectorPopover>
           )}
         </div>
-        <StatusBar {...props.status} />
+        {!hide.status && <StatusBar {...props.status} />}
         {props.below}
       </div>
     </div>,

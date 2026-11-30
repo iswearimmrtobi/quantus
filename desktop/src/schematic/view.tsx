@@ -34,12 +34,13 @@ function zoomedAbout(v: View, factor: number, at: Point): View {
  * wheel handler is passive and could not keep the webview from zooming or scrolling the whole page,
  * so this one is native.
  */
-export function useCanvasView(canvas: RefObject<SVGSVGElement | null>) {
+export function useCanvasView(canvas: RefObject<SVGSVGElement | null>, wheel = true) {
   const [view, setView] = useState<View>(HOME);
 
+  // Without `wheel` (a figure on a page) the wheel scrolls the page, not the drawing.
   useEffect(() => {
     const svg = canvas.current;
-    if (!svg) return;
+    if (!svg || !wheel) return;
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
       const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1;
@@ -56,7 +57,7 @@ export function useCanvasView(canvas: RefObject<SVGSVGElement | null>) {
     };
     svg.addEventListener('wheel', onWheel, { passive: false });
     return () => svg.removeEventListener('wheel', onWheel);
-  }, [canvas]);
+  }, [canvas, wheel]);
 
   /** Zooms by `factor` about the middle of the canvas. */
   const zoomBy = (factor: number) => {
@@ -89,6 +90,19 @@ export function useCanvasView(canvas: RefObject<SVGSVGElement | null>) {
   };
 
   return { view, setView, toDrawing, toGrid, fit, zoomBy };
+}
+
+/** The canvas's size in px, following it as its container grows or shrinks. */
+export function useCanvasSize(canvas: RefObject<SVGSVGElement | null>, on: boolean) {
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  useEffect(() => {
+    const svg = canvas.current;
+    if (!svg || !on || typeof ResizeObserver !== 'function') return;
+    const observer = new ResizeObserver(([entry]) => setSize({ width: entry.contentRect.width, height: entry.contentRect.height }));
+    observer.observe(svg);
+    return () => observer.disconnect();
+  }, [canvas, on]);
+  return size;
 }
 
 /** How much one press of a zoom button or key zooms. */

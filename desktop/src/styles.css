@@ -1671,6 +1671,20 @@ select option {
   grid-template-rows: minmax(0, 1fr);
   height: 100%;
 }
+/* Without its palette (a figure on a page) the canvas takes the whole width. */
+.schematic-editor.without-palette {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* Fitted, the editor is as high as the drawing needs at its width. */
+.schematic-editor.fitted {
+  height: auto;
+}
+.schematic-editor.fitted .schematic-stage {
+  flex: none;
+}
+.schematic-editor.read-only .schematic-canvas {
+  cursor: default;
+}
 /* An editor filling the window, over the app but under its dialogs. */
 .schematic-editor.fullscreen {
   position: fixed;
