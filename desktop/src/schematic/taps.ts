@@ -1,3 +1,4 @@
+import type { Frame } from './frames';
 import { connectedPointsOf, junctionDotsOf, pointKey, wirePoints, type Path, type Placeable, type Point, type Rect } from './geometry';
 
 /**
@@ -21,7 +22,9 @@ export type TapTarget<E> =
   | { kind: 'part'; element: E }
   /** `point`: the point of the wire nearest the tap. */
   | { kind: 'wire'; element: E; point: Point }
-  | { kind: 'face'; face: Face };
+  | { kind: 'face'; face: Face }
+  /** A component frame, by its label. */
+  | { kind: 'frame'; frame: Frame };
 
 export type TapKind = TapTarget<unknown>['kind'];
 
@@ -44,6 +47,8 @@ export function sameTarget<E extends Placeable>(a: TapTarget<E> | null, b: TapTa
       return a.element.id === (b as typeof a).element.id;
     case 'face':
       return a.face.members.join() === (b as typeof a).face.members.join() && a.face.area === (b as typeof a).face.area;
+    case 'frame':
+      return a.frame.id === (b as typeof a).frame.id;
   }
 }
 
@@ -57,6 +62,8 @@ export function targetKey(target: TapTarget<Placeable>): string {
       return `${target.kind}:${target.element.id}`;
     case 'face':
       return `face:${target.face.members.join()}`;
+    case 'frame':
+      return `frame:${target.frame.id}`;
   }
 }
 

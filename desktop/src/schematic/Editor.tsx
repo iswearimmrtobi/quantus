@@ -104,6 +104,8 @@ export interface Taps<E> {
   node?(at: Point): void;
   /** The area a mesh of the drawing encloses. */
   face?(face: Face): void;
+  /** A component frame, tapped on its label. */
+  frame?(frame: Frame): void;
 }
 
 /** How far from a thing a tap still hits it, screen px: by touch, a 44 px target. */
@@ -179,12 +181,22 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
   const faces = useMemo(() => (facesTapped ? facesOf(drawn, kit.pins) : []), [facesTapped, drawn, kit]);
   /** What a press landed on, highlighted until it is let go. */
   const [pressed, setPressed] = useState<TapTarget<E> | null>(null);
-  const targetAt = (event: ReactPointerEvent) =>
-    tapTarget(kit, drawn, faces, canvasView.toDrawing(event), TAP_RADIUS[event.pointerType === 'touch' ? 'touch' : 'pointer'] / view.zoom, tapKinds);
+  const targetAt = (event: ReactPointerEvent): TapTarget<E> | null => {
+    const at = canvasView.toDrawing(event);
+    const radius = TAP_RADIUS[event.pointerType === 'touch' ? 'touch' : 'pointer'] / view.zoom;
+    // A frame's label first: it lies over the drawing.
+    if (tapKinds.has('frame')) {
+      const near = (r: { x: number; y: number; w: number; h: number }) => at.x >= r.x - radius && at.x <= r.x + r.w + radius && at.y >= r.y - radius && at.y <= r.y + r.h + radius;
+      const hit = frameLayout.find((f) => f.frame.label && near(f.label));
+      if (hit) return { kind: 'frame', frame: hit.frame };
+    }
+    return tapTarget(kit, drawn, faces, at, radius, tapKinds);
+  };
   const tapped = (target: TapTarget<E>) => {
     if (target.kind === 'part') taps?.part?.(target.element);
     else if (target.kind === 'wire') taps?.wire?.(target.element, target.point);
     else if (target.kind === 'node') taps?.node?.(target.point);
+    else if (target.kind === 'frame') taps?.frame?.(target.frame);
     else taps?.face?.(target.face);
   };
   const tapping = readOnly && tapKinds.size > 0;

@@ -76,6 +76,8 @@ interface Props {
   onTapFace?(face: Face): void;
   /** Read-only: a point where terminals or wires meet tapped. */
   onTapNode?(at: Point): void;
+  /** Read-only: a component frame tapped on its label. */
+  onTapFrame?(frame: Frame): void;
 }
 
 export const PALETTE: EditorKind[] = ['voltageSource', 'currentSource', 'resistor', 'potentiometer', 'powerLoad', 'wire', 'ground'];
@@ -108,6 +110,7 @@ export function CircuitEditor({
   onTapWire,
   onTapFace,
   onTapNode,
+  onTapFrame,
 }: Props) {
   const { t } = useT();
   const kit = useMemo(() => circuitKit(palette), [palette]);
@@ -165,7 +168,7 @@ export function CircuitEditor({
       readOnly={readOnly}
       frames={frames}
       onFramesChange={onFramesChange}
-      taps={{ part: onTapPart, wire: onTapWire, face: onTapFace, node: onTapNode }}
+      taps={{ part: onTapPart, wire: onTapWire, face: onTapFace, node: onTapNode, frame: onTapFrame }}
       stageExtras={
         !hide?.shown && (
           <div className="segmented circuit-shown" role="group" aria-label={t('circuit.show')} title={t('circuit.show')}>
