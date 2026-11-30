@@ -11,14 +11,14 @@ import { Katex } from './Katex';
 export type Hover = { kind: 'loop' | 'junction' | 'merge'; index: number } | null;
 
 /** The radius of a loop's circular arrow. */
-const LOOP_R = 14;
+export const LOOP_R = 14;
 /** How far a current arrow runs beside its part, and how long it is. */
-const ARROW_OFFSET = 22;
-const ARROW_HALF = 14;
+export const ARROW_OFFSET = 22;
+export const ARROW_HALF = 14;
 /** A voltage arrow runs on the other side, where the part's label is, and longer; closer to a
  * resistor than to a source's circle. */
-const VOLTAGE_OFFSET = 14;
-const VOLTAGE_HALF = 18;
+export const VOLTAGE_OFFSET = 14;
+export const VOLTAGE_HALF = 18;
 
 interface Arrow {
   branch: number;
@@ -46,7 +46,7 @@ export interface JunctionMark {
  * An arrow beside a part from terminal `a` to `b`, or back. A horizontal part has its label below,
  * a vertical one on the right; `outside` puts the arrow on the other side, away from the label.
  */
-function beside(element: EditorElement, forward: boolean, outside: boolean, offset: number, half: number) {
+export function beside(element: EditorElement, forward: boolean, outside: boolean, offset: number, half: number) {
   // A wire with corners has them beside its longest piece, which runs its way from `a` to `b`.
   const ends = terminals(element) as Record<'a' | 'b', Point>;
   const [a, b] = element.kind === 'wire' ? longestPiece(element) : [ends.a, ends.b];
@@ -149,14 +149,14 @@ export function overlayReserved(solution: Kirchhoff, arrows: { from: Point; to: 
 }
 
 /** A filled arrowhead with its tip at `tip`, pointing along `u`. */
-function head(tip: Point, u: Point, size = 7): string {
+export function head(tip: Point, u: Point, size = 7): string {
   const back = { x: tip.x - u.x * size, y: tip.y - u.y * size };
   const side = { x: -u.y * size * 0.55, y: u.x * size * 0.55 };
   return `${tip.x},${tip.y} ${back.x + side.x},${back.y + side.y} ${back.x - side.x},${back.y - side.y}`;
 }
 
 /** An open arrowhead, two strokes meeting at `tip`, pointing along `u`. */
-function openHead(tip: Point, u: Point, size = 6): string {
+export function openHead(tip: Point, u: Point, size = 6): string {
   const back = { x: tip.x - u.x * size, y: tip.y - u.y * size };
   const side = { x: -u.y * size * 0.6, y: u.x * size * 0.6 };
   return `${back.x + side.x},${back.y + side.y} ${tip.x},${tip.y} ${back.x - side.x},${back.y - side.y}`;
