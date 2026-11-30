@@ -496,12 +496,12 @@ fn tree_loops(edges: &[Edge], nodes: &[Node], links: &[Link]) -> Vec<(Vec<Step>,
 
 /// Loops as vectors over the links, kept in echelon form to tell whether a new one is independent.
 #[derive(Default)]
-struct Basis {
+pub(super) struct Basis {
     rows: Vec<(usize, Vec<RBig>)>,
 }
 
 impl Basis {
-    fn insert(&mut self, steps: &[Step], links: usize) -> bool {
+    pub(super) fn insert(&mut self, steps: &[Step], links: usize) -> bool {
         let mut row = vec![RBig::ZERO; links];
         for s in steps {
             row[s.link] += if s.forward { RBig::ONE } else { -RBig::ONE };

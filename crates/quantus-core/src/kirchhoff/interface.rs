@@ -25,6 +25,7 @@ use super::branches::{Kind, Member, Network, Part};
 use super::equivalent::{equivalent, Merge, MergeKind};
 use super::equations::{is_negative, with_decimal, Current, Equation, Equations};
 use super::graph::{Anchor, Edge, Graph, Point};
+use super::learner::{self, LearnerRequest, LearnerResponse};
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -35,6 +36,8 @@ pub struct KirchhoffRequest {
     /// The grid points of A and B. If set, the drawing is a resistor network and the answer is
     /// the resistance between them instead of the currents.
     pub terminals: Option<[Point; 2]>,
+    /// The learner's own arrows and loops; the response's `learner` then writes the rules in them.
+    pub learner: Option<LearnerRequest>,
 }
 
 /// A part as the electronics mode takes it, plus where its terminals sit. The node numbers `a`
@@ -74,6 +77,8 @@ pub struct KirchhoffResponse {
     pub error: Option<String>,
     /// The resistance between A and B, for a request with `terminals`.
     pub equivalent: Option<EquivalentResponse>,
+    /// The rules in the learner's arrows and loops, for a request with `learner`.
+    pub learner: Option<LearnerResponse>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -287,11 +292,15 @@ pub fn kirchhoff(settings: &Settings, request: &KirchhoffRequest) -> Result<Kirc
         align_block: String::new(),
         error: None,
         equivalent: None,
+        learner: None,
     };
 
+    let mut values = None;
     let shown = match &system.solution {
-        Solution::Unique(values) => {
-            let solved = Solved::new(&network, &equations, values);
+        Solution::Unique(solution) => {
+            let solved = Solved::new(&network, &equations, solution);
+            values = Some((solved.currents.clone(), solved.voltages(&parts)));
+            let values = solution;
             response.result = equations
                 .names
                 .iter()
@@ -327,6 +336,10 @@ pub fn kirchhoff(settings: &Settings, request: &KirchhoffRequest) -> Result<Kirc
         }
     };
     response.steps = shown.iter().map(StepResponse::of).collect();
+    if let Some(request) = &request.learner {
+        let solved = learner::Solved { graph: &graph, network: &network, equations: &equations, parts: &parts, edges: &edges, calculator: &calculator, values };
+        response.learner = Some(solved.respond(request)?);
+    }
     Ok(response)
 }
 
@@ -372,6 +385,7 @@ fn resistance_between(
             resistance: known(calculator, &PhysicalQuantity::new(result.value, unit("Ω")))?,
             merges: result.merges.into_iter().map(merge_response).collect(),
         }),
+        learner: None,
     })
 }
 
@@ -556,6 +570,18 @@ impl<'a> Solved<'a> {
             }
             Kind::Wire => PartResult { voltage: Value::zero(), current: Value::zero() },
         }
+    }
+
+    /// Each part's voltage from `a` to `b`, V(a) − V(b).
+    fn voltages(&self, parts: &[Part]) -> Vec<Value> {
+        (0..parts.len())
+            .map(|n| match parts[n].kind {
+                Kind::Resistor => parts[n].value.mul(&self.current(n, false).unwrap_or_else(Value::zero)),
+                Kind::VoltageSource => self.part(parts, n).voltage,
+                Kind::CurrentSource => self.part(parts, n).voltage.neg(),
+                Kind::Wire => Value::zero(),
+            })
+            .collect()
     }
 
     fn elements(&self, calculator: &LatexCalculator, parts: &[Part]) -> Result<Vec<ElementResponse>> {

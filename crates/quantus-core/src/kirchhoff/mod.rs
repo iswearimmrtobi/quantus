@@ -6,9 +6,11 @@ pub mod equations;
 pub mod equivalent;
 pub mod graph;
 pub mod interface;
+pub mod learner;
 
 pub use branches::{Branch, Kind, Member, Mesh, Network, Part, Turn};
 pub use equations::{Current, Equation, Equations, JunctionRule};
 pub use equivalent::{equivalent, Created, Equivalent, Merge, MergeKind};
 pub use graph::{Edge, Graph, Point};
 pub use interface::{kirchhoff, KirchhoffElement, KirchhoffRequest, KirchhoffResponse};
+pub use learner::{LearnerRequest, LearnerResponse};

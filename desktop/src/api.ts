@@ -317,6 +317,53 @@ export interface KirchhoffRequest {
   precision?: number | null;
   /** The grid points of A and B: then the answer is the resistance between them. */
   terminals?: [GridPoint, GridPoint] | null;
+  /** The learner's own arrows and loops: the response's `learner` writes the rules in them. */
+  learner?: LearnerRequest | null;
+}
+
+/** An arrow beside a part or wire; `forward` if it points from terminal `a` to `b`. */
+export interface LearnerArrow {
+  id: string;
+  forward: boolean;
+}
+
+/** The learner's conventions: current and voltage arrows, voltages between two grid points, loops. */
+export interface LearnerRequest {
+  currents?: LearnerArrow[];
+  voltages?: LearnerArrow[];
+  spans?: { from: GridPoint; to: GridPoint; name: string }[];
+  /** A loop as the parts (and wires) around it and its turn on the screen. */
+  loops?: { members: string[]; clockwise: boolean }[];
+}
+
+/** `id`: the part for a loop term, the current for a junction term; `arrow`: drawn by the learner. */
+export interface LearnerTerm {
+  latex: string;
+  minus: boolean;
+  id: string;
+  arrow: boolean;
+}
+
+/** The quantity an arrow stands for, its value in the arrow's direction, or why it is not taken. */
+export interface LearnerArrowResult {
+  name: string;
+  branch: number | null;
+  value: CircuitValue | null;
+  error: string | null;
+}
+
+/** The rules in the learner's conventions (`quantus_core::kirchhoff::learner::LearnerResponse`). */
+export interface LearnerResult {
+  branches: { current: string; members: KirchhoffMember[]; arrows: number[]; conflict: boolean; value: CircuitValue | null }[];
+  currents: LearnerArrowResult[];
+  voltages: LearnerArrowResult[];
+  spans: LearnerArrowResult[];
+  junctions: { name: string; anchor: GridPoint; points: GridPoint[]; terms: LearnerTerm[]; latex: string; dropped: boolean }[];
+  loops: { members: KirchhoffMember[]; terms: LearnerTerm[]; latex: string; currents: string; independent: boolean; error: string | null }[];
+  /** Independent loops the circuit needs. */
+  needed: number;
+  independent: boolean;
+  enough: boolean;
 }
 
 /** A part in a branch or loop; `forward` if it is passed from `a` to `b`. */
@@ -347,6 +394,8 @@ export interface Kirchhoff {
   error: string | null;
   /** The resistance between A and B; each merge names the parts it stands for, in step order. */
   equivalent: { latex: string; resistance: CircuitValue; merges: MergeStep[] } | null;
+  /** For a request with `learner`. */
+  learner?: LearnerResult | null;
 }
 
 /**

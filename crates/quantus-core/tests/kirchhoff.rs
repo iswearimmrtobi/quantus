@@ -767,3 +767,103 @@ fn a_fraction_that_does_not_end_gets_an_approximate_decimal() {
         "R_{AB} = \\frac{2}{3}\\,\\mathrm{\\Omega } \\approx 666{,}667\\,\\mathrm{m\\Omega }"
     );
 }
+
+// The learner's own conventions.
+
+/// `two_sources` with the learner's arrows and loops: currents to the right through R1 and R2 and
+/// down through R3, every voltage arrow from `a` to `b`.
+fn with_learner(learner: Value) -> KirchhoffResponse {
+    let request: KirchhoffRequest = serde_json::from_value(json!({ "elements": two_sources(), "learner": learner })).unwrap();
+    kirchhoff(&Settings { precision: 6, ..Settings::default() }, &request).unwrap()
+}
+
+fn arrows(ids: &[(&str, bool)]) -> Value {
+    json!(ids.iter().map(|(id, forward)| json!({ "id": id, "forward": forward })).collect::<Vec<_>>())
+}
+
+#[test]
+fn the_rules_are_written_in_the_learners_arrows_and_loops() {
+    let solved = with_learner(json!({
+        "currents": arrows(&[("R1", true), ("R2", true), ("R3", true)]),
+        "voltages": arrows(&[("R1", true), ("R2", true), ("R3", true), ("V1", true), ("V2", true)]),
+        "loops": [
+            { "members": ["V1", "W1", "R1", "W3", "R3", "W4", "W7", "W2"], "clockwise": true },
+            { "members": ["R2", "V2", "R3"], "clockwise": true },
+            { "members": ["V1", "R1", "R2", "V2"], "clockwise": false },
+        ],
+    }));
+    let learner = solved.learner.unwrap();
+    let value = |v: &Option<quantus_core::electro::interface::ValueResponse>| v.as_ref().unwrap().result.clone().unwrap();
+    let branches: Vec<_> = learner.branches.iter().map(|b| (b.current.clone(), value(&b.value), b.conflict)).collect();
+    assert_eq!(
+        branches,
+        [
+            ("I_{1}".into(), "3{,}75\\,\\mathrm{mA}".into(), false),
+            ("I_{2}".into(), "625\\,\\mathrm{\\mu A}".into(), false),
+            ("I_{3}".into(), "3{,}125\\,\\mathrm{mA}".into(), false),
+        ]
+    );
+    let junctions: Vec<_> = learner.junctions.iter().map(|j| (j.latex.clone(), j.dropped)).collect();
+    assert_eq!(junctions, [("I_{1} - I_{2} - I_{3} = 0".into(), false), ("-I_{1} + I_{2} + I_{3} = 0".into(), true)]);
+    assert_eq!(learner.junctions[0].points, [Point::new(4, 0), Point::new(4, 2)]);
+    let loops: Vec<_> = learner.loops.iter().map(|l| (l.latex.clone(), l.currents.clone(), l.independent)).collect();
+    assert_eq!(
+        loops,
+        [
+            ("U_{R1} + U_{R3} - U_{V1} = 0".into(), "R_{1} I_{1} + R_{3} I_{3} = U_{1}".into(), true),
+            ("U_{R2} + U_{V2} - U_{R3} = 0".into(), "R_{2} I_{2} - R_{3} I_{3} = -U_{2}".into(), true),
+            ("U_{V1} - U_{V2} - U_{R2} - U_{R1} = 0".into(), "-R_{2} I_{2} - R_{1} I_{1} = -U_{1} + U_{2}".into(), false),
+        ]
+    );
+    assert_eq!((learner.needed, learner.independent, learner.enough), (2, false, true));
+    let voltages: Vec<_> = learner.voltages.iter().map(|v| (v.name.clone(), value(&v.value))).collect();
+    assert_eq!(voltages[0], ("U_{R1}".into(), "3{,}75\\,\\mathrm{V}".into()));
+    assert_eq!(voltages[3], ("U_{V1}".into(), "10\\,\\mathrm{V}".into()));
+}
+
+#[test]
+fn an_arrow_against_the_current_gives_a_negative_value_and_turns_the_terms() {
+    let solved = with_learner(json!({
+        "currents": arrows(&[("R2", false), ("R1", true)]),
+        "voltages": arrows(&[("R3", false)]),
+        "loops": [{ "members": ["R2", "V2", "R3"], "clockwise": false }],
+    }));
+    let learner = solved.learner.unwrap();
+    assert_eq!(learner.currents[0].name, "I_{2}");
+    assert_eq!(learner.currents[0].value.as_ref().unwrap().result.as_deref(), Some("-625\\,\\mathrm{\\mu A}"));
+    assert_eq!(learner.junctions[0].latex, "I_{1} + I_{2} - I_{3} = 0");
+    // R2's and V2's arrows are the usual ones: with the learner's current, and from `+` to `−`.
+    let drawn: Vec<_> = learner.loops[0].terms.iter().map(|t| (t.id.as_str(), t.arrow)).collect();
+    assert_eq!(drawn, [("R3", true), ("V2", false), ("R2", false)]);
+    assert_eq!(learner.loops[0].latex, "-U_{R3} - U_{V2} + U_{R2} = 0");
+    assert_eq!(learner.voltages[0].value.as_ref().unwrap().result.as_deref(), Some("-6{,}25\\,\\mathrm{V}"));
+    assert_eq!((learner.independent, learner.enough), (true, false));
+}
+
+#[test]
+fn arrows_on_wires_count_where_one_current_flows() {
+    let solved = with_learner(json!({ "currents": arrows(&[("W3", true), ("W2", true), ("W7", true), ("V1", true), ("R1", true)]) }));
+    let learner = solved.learner.unwrap();
+    let place: Vec<_> = learner.currents.iter().map(|c| (c.branch, c.error.is_some())).collect();
+    assert_eq!(place, [(Some(2), false), (Some(0), false), (None, true), (Some(0), false), (Some(0), false)]);
+    // The first arrow on I_1, down the wire under V1, gives its direction, against the flow;
+    // V1's arrow from `+` to `−` inside goes with it, R1's to the right against it.
+    assert_eq!(learner.currents[1].name, "I_{1}");
+    assert_eq!((learner.currents[3].name.as_str(), learner.currents[4].name.as_str()), ("I_{1}", "-I_{1}"));
+    assert!(learner.branches[0].conflict);
+    assert_eq!(learner.branches[0].arrows, [1, 3, 4]);
+}
+
+#[test]
+fn spans_and_wrong_loops() {
+    let solved = with_learner(json!({
+        "spans": [{ "from": { "x": 4, "y": 0 }, "to": { "x": 8, "y": 8 }, "name": "U_{AB}" }, { "from": { "x": 3, "y": 3 }, "to": { "x": 0, "y": 0 }, "name": "U_{x}" }],
+        "loops": [{ "members": ["R1", "R2"], "clockwise": true }, { "members": ["R9"], "clockwise": true }],
+        "voltages": arrows(&[("W1", true)]),
+    }));
+    let learner = solved.learner.unwrap();
+    assert_eq!(learner.spans[0].value.as_ref().unwrap().result.as_deref(), Some("6{,}25\\,\\mathrm{V}"));
+    assert!(learner.spans[1].error.is_some());
+    assert!(learner.loops.iter().all(|l| l.error.is_some() && !l.independent));
+    assert!(learner.voltages[0].error.as_deref().unwrap().contains("W1"));
+}
