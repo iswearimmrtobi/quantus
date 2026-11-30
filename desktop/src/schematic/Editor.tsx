@@ -13,7 +13,8 @@ import { DragGhost, JunctionDots, LeaderLines, PlacedPart, WirePart } from './pa
 import { schematicPicture } from './picture';
 import { setCanvasShortcuts } from './shortcuts';
 import { StatusBar } from './StatusBar';
-import { frameLayouts, hiddenByFrames, type Frame } from './frames';
+import { crossingFrames, frameAround, frameLayouts, hiddenByFrames, type Frame } from './frames';
+import { FrameInspector } from './FrameInspector';
 import { FrameMarks } from './FrameMarks';
 import { facesOf, sameTarget, tapTarget, type Face, type TapKind, type TapTarget } from './taps';
 import { mergedWires } from './wiring';
@@ -290,6 +291,24 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
   useEffect(() => () => setCanvasShortcuts(null), []);
 
   const chosen = (!preview && !readOnly && drag?.type !== 'move' && elements.find((e) => e.id === inspected)) || null;
+
+  /** Frames can be drawn and changed here, not only looked at. */
+  const editFrames = !readOnly && !preview && props.onFramesChange ? props.onFramesChange : null;
+  const [frameInspected, setFrameInspected] = useState<string | null>(null);
+  /** Whether the last frame asked for would have crossed another one. */
+  const [frameRefused, setFrameRefused] = useState(false);
+  const shownFrame = (editFrames && !chosen && frameLayout.find((f) => f.frame.id === frameInspected)) || null;
+  const addFrame = () => {
+    if (!editFrames) return;
+    const frame = frameAround(elements, selection, kit, t('schematic.frame.default'), frames);
+    const next = [...frames, frame];
+    const refused = crossingFrames(frameLayouts(next, elements, kit)).some((pair) => pair.includes(frame.id));
+    setFrameRefused(refused);
+    if (refused) return;
+    editFrames(next);
+    editing.setSelection([]);
+    setFrameInspected(frame.id);
+  };
   const classes = ['schematic-editor', props.className, tapping && 'tapping', fullscreen.full && 'fullscreen', hide.palette && 'without-palette', fitted && 'fitted', readOnly && 'read-only'];
   const picture = () => schematicPicture(kit, elements, labels, placements, undefined, undefined, undefined, frames);
 
@@ -311,6 +330,17 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
               <span>{kit.paletteLabel(kind, t)}</span>
             </button>
           ))}
+          {editFrames && (
+            <>
+              <button className="palette-item" title={t('schematic.frame.add.hint')} disabled={!selection.length} onClick={addFrame}>
+                <svg viewBox="0 0 32 24" width="32" height="24" aria-hidden="true">
+                  <rect x="3" y="4" width="26" height="16" rx="4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeDasharray="4 3" />
+                </svg>
+                <span>{t('schematic.frame.add')}</span>
+              </button>
+              {frameRefused && <p className="palette-hint frame-refused">{t('schematic.frame.crosses')}</p>}
+            </>
+          )}
           {props.paletteExtras}
           {kit.pictureStyle && <ExportButtons picture={picture} name={t('schematic.export.name')} disabled={!elements.length} />}
           <p className="palette-hint">{props.hint}</p>
@@ -365,6 +395,7 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
               endDrag();
             }}
             onPointerDown={(event) => {
+              setFrameInspected(null);
               // Read-only, the drawing may only be moved (not when fitted) and tapped, never chosen.
               if (!readOnly) editing.startCanvas(event);
               else if (tapping && event.button === 0) {
@@ -419,7 +450,19 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
                 })}
               </g>
               <JunctionDots dots={dots} />
-              <FrameMarks layouts={frameLayout} />
+              <FrameMarks
+                layouts={frameLayout}
+                onLabel={
+                  editFrames
+                    ? (id, event) => {
+                        // A click on a frame's label opens its values.
+                        event.stopPropagation();
+                        editing.setSelection([]);
+                        setFrameInspected(id);
+                      }
+                    : undefined
+                }
+              />
               {pressed?.kind === 'face' && <polygon className="tap-face" points={pressed.face.polygon.map((p) => `${p.x},${p.y}`).join(' ')} />}
               {!preview && overlay}
               {pressed?.kind === 'node' && <circle className="tap-node" cx={pressed.point.x} cy={pressed.point.y} r={8} />}
@@ -442,6 +485,20 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
           </div>
 
           {!elements.length && !preview && props.emptyCanvas && <div className="schematic-empty">{props.emptyCanvas}</div>}
+
+          {shownFrame && editFrames && (
+            <InspectorPopover box={shownFrame.rect} view={view} canvas={canvas}>
+              <FrameInspector
+                frame={shownFrame.frame}
+                onChange={(next) => editFrames(frames.map((f) => (f.id === next.id ? next : f)))}
+                onRemove={() => {
+                  editFrames(frames.filter((f) => f.id !== shownFrame.frame.id));
+                  setFrameInspected(null);
+                }}
+                onClose={() => setFrameInspected(null)}
+              />
+            </InspectorPopover>
+          )}
 
           {chosen && (
             <InspectorPopover box={kit.body(chosen)} view={view} canvas={canvas}>

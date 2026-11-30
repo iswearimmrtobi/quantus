@@ -1727,6 +1727,18 @@ select option {
   font-size: 28px;
   pointer-events: none;
 }
+/* A frame's label opens its values in the editor. */
+.schematic-editor:not(.read-only) .frame-label {
+  cursor: pointer;
+}
+.palette-hint.frame-refused {
+  color: var(--danger);
+}
+.field.field-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 /* What a tap is about to land on, while pressed. */
 .part.pressed .symbol,
 .part.pressed .wire {

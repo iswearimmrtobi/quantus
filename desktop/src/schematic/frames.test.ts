@@ -69,3 +69,15 @@ describe('frames', () => {
     ]);
   });
 });
+
+describe('frame terminal names', () => {
+  it('names the terminals as typed, comma-separated; the ones left over are unnamed', async () => {
+    const { namesText, withNames } = await import('./FrameInspector');
+    const frame = frameAround(circuit, ['V'], kit, 'Battery', []);
+    expect(namesText(frame)).toBe('A, B');
+    expect(withNames(frame, 'plus , ').terminals).toEqual([
+      { part: 'V', pin: 0, name: 'plus' },
+      { part: 'V', pin: 1 },
+    ]);
+  });
+});

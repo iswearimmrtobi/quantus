@@ -29,6 +29,12 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   wires that meet end to end with nothing else there become one (in Electronics only ideal
   wires). Circuit files keep the corners as `bends`. A part is connected by drawing wires, not by
   moving it: moved, nudged or turned onto a wire it did not touch, it stays where it was.
+- Desktop, circuit editors: component frames. **Frame around selection** in the palette draws a
+  dashed, rounded frame around the chosen parts that together model one real thing, such as a
+  battery's source and inner resistance; its terminals A, B, … are where wires leave it. A click on
+  its label opens its values: the label, the terminals' names, and *closed*, which shows it as a box
+  with its terminals only. Frames follow their parts, may hold one another but never cross, show in
+  the exported pictures and are kept in circuit files as `frames`.
 - Analysis: a given domain. Write it after the function (`f(x) = x^2, \ x \in [-1, 2]`,
   `0 \le x < 3`, `\text{für } x > 1`, `D = [0, 3]`) or into the new **D =** field below the
   input. Every section keeps to it: the domain is the function's own one cut down to the given
