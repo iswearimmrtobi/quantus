@@ -7,6 +7,10 @@ and the versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Core: `compare_circuits` tells whether a drawing is the circuit a reference describes, however it
+  is laid out: parts matched by kind and value, wires as nodes, parts in series in any order. It
+  answers with the pairing of the parts, or the first difference: a part missing, one too many,
+  one with another value, or a part connected elsewhere.
 - Kirchhoff: with the terminals A and B placed on a circuit with sources, the answer is its
   equivalent source between them: the open-circuit voltage $U_0$, the internal resistance $R_i$
   with every source set to zero, and the short-circuit current $I_k$ (Thévenin and Norton).

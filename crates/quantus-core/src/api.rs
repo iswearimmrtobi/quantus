@@ -339,6 +339,14 @@ pub fn kirchhoff(settings: &Settings, request: &KirchhoffRequest) -> Result<Kirc
     Ok(crate::kirchhoff::interface::kirchhoff(settings, request)?)
 }
 
+pub use crate::kirchhoff::compare::{CompareRequest, CompareResponse, Difference};
+
+/// Whether a drawing is the circuit a reference describes, however it is laid out: the pairing of
+/// its parts with the reference's, or the first difference.
+pub fn compare_circuits(settings: &Settings, request: &CompareRequest) -> Result<CompareResponse, ApiError> {
+    Ok(crate::kirchhoff::compare::compare_circuits(settings, request)?)
+}
+
 pub use crate::geometry::interface::{
     Entry, Form, GeometryRequest, GeometryResponse, Measure, ObjectResponse, Scene, SceneObject, Shape, Task, TaskResponse, ViewObject,
     ViewRequest, ViewResponse,

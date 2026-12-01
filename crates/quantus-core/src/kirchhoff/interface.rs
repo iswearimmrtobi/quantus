@@ -522,7 +522,7 @@ fn orient(
 }
 
 /// A part of the drawing with its value in Ω, V or A, or `None` for a ground symbol.
-fn part_of(calculator: &LatexCalculator, element: &KirchhoffElement) -> Result<Option<Part>> {
+pub(crate) fn part_of(calculator: &LatexCalculator, element: &KirchhoffElement) -> Result<Option<Part>> {
     let e = &element.element;
     let id = &e.id;
     let part = |kind, value, internal| Part { id: id.clone(), kind, value, internal, reversed: element.reversed };

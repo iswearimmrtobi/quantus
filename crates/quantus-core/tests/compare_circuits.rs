@@ -1,0 +1,112 @@
+//! Two drawings compared as circuits: the same circuit in another layout, and each difference.
+
+use quantus_core::api::{compare_circuits, CompareRequest, CompareResponse, Difference};
+use quantus_core::settings::Settings;
+use serde_json::{json, Value};
+
+/// A part by ID, the kind from its first letter, with its value and its terminals in grid steps.
+fn part(id: &str, value: &str, a: (i64, i64), b: (i64, i64)) -> Value {
+    let (kind, key) = match &id[..1] {
+        "V" => ("voltageSource", "u"),
+        "W" => ("wire", ""),
+        _ => ("resistor", "r"),
+    };
+    let mut part = json!({ "id": id, "kind": kind, "pa": { "x": a.0, "y": a.1 }, "pb": { "x": b.0, "y": b.1 } });
+    if !key.is_empty() {
+        part[key] = json!(value);
+    }
+    part
+}
+
+fn compare(reference: Vec<Value>, learner: Vec<Value>) -> CompareResponse {
+    let request: CompareRequest = serde_json::from_value(json!({ "reference": reference, "learner": learner })).unwrap();
+    compare_circuits(&Settings::default(), &request).unwrap()
+}
+
+/// A 12 V source with 1 Ω and 5 Ω in series, in a square loop.
+fn reference() -> Vec<Value> {
+    vec![
+        part("V1", "12V", (0, 0), (0, 4)),
+        part("R1", "1\\Omega", (0, 0), (4, 0)),
+        part("R2", "5\\Omega", (4, 0), (4, 4)),
+        part("W1", "", (4, 4), (0, 4)),
+    ]
+}
+
+#[test]
+fn the_same_circuit_reshuffled_and_renamed_is_the_same() {
+    // The resistors swapped round the loop, one turned, other names, wires of their own.
+    let learner = vec![
+        part("Vq", "12000mV", (10, 10), (10, 18)),
+        part("Ra", "5\\Omega", (14, 14), (14, 10)),
+        part("Rb", "1000m\\Omega", (14, 18), (14, 14)),
+        part("W7", "", (10, 10), (14, 10)),
+        part("W8", "", (10, 18), (14, 18)),
+    ];
+    let answer = compare(reference(), learner);
+    assert_eq!(answer.difference, None);
+    let mapping = answer.mapping.unwrap();
+    assert_eq!(mapping["Vq"], "V1");
+    assert_eq!(mapping["Ra"], "R2");
+    assert_eq!(mapping["Rb"], "R1");
+}
+
+#[test]
+fn names_a_part_missing_an_extra_one_and_another_value() {
+    let mut fewer = reference();
+    fewer.remove(2);
+    fewer.push(part("W2", "", (4, 0), (4, 4)));
+    assert_eq!(compare(reference(), fewer).difference, Some(Difference::Missing { part: "R2".into() }));
+
+    let mut more = reference();
+    more.push(part("R3", "2\\Omega", (0, 0), (4, 4)));
+    assert_eq!(compare(reference(), more).difference, Some(Difference::Extra { part: "R3".into() }));
+
+    let mut other = reference();
+    other[2] = part("R2", "6\\Omega", (4, 0), (4, 4));
+    assert_eq!(compare(reference(), other).difference, Some(Difference::Value { part: "R2".into(), reference: "R2".into() }));
+}
+
+#[test]
+fn names_a_wrong_connection_and_a_source_turned_round() {
+    // The two resistors in parallel instead of in series.
+    let parallel = vec![
+        part("V1", "12V", (0, 0), (0, 4)),
+        part("R1", "1\\Omega", (4, 0), (4, 4)),
+        part("R2", "5\\Omega", (8, 0), (8, 4)),
+        part("W1", "", (0, 0), (8, 0)),
+        part("W2", "", (0, 4), (8, 4)),
+    ];
+    assert!(matches!(compare(reference(), parallel).difference, Some(Difference::Connection { .. })));
+
+    // Two sources in one loop: turning one makes them work against each other.
+    let two = |u2: ((i64, i64), (i64, i64))| {
+        vec![
+            part("V1", "12V", (0, 0), (0, 4)),
+            part("V2", "5V", u2.0, u2.1),
+            part("R1", "1\\Omega", (0, 4), (4, 4)),
+        ]
+    };
+    let aiding = two(((4, 4), (0, 0)));
+    let opposing = two(((0, 0), (4, 4)));
+    assert_eq!(compare(aiding.clone(), aiding.clone()).difference, None);
+    assert!(matches!(compare(aiding, opposing).difference, Some(Difference::Connection { .. })));
+}
+
+#[test]
+fn takes_series_parts_of_a_branch_in_any_order() {
+    // A source feeding two branches: 1 Ω then 2 Ω, and 3 Ω.
+    let branches = |first: &str, second: &str| {
+        vec![
+            part("V1", "12V", (0, 0), (0, 8)),
+            part("Ra", first, (4, 0), (4, 4)),
+            part("Rb", second, (4, 4), (4, 8)),
+            part("R3", "3\\Omega", (8, 0), (8, 8)),
+            part("W1", "", (0, 0), (8, 0)),
+            part("W2", "", (0, 8), (8, 8)),
+        ]
+    };
+    let answer = compare(branches("1\\Omega", "2\\Omega"), branches("2\\Omega", "1\\Omega"));
+    assert_eq!(answer.difference, None);
+    assert_eq!(answer.mapping.unwrap()["Ra"], "Rb");
+}
