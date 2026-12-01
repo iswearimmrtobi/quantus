@@ -217,6 +217,9 @@ export interface CircuitElement {
   b: number;
   wiper?: number;
   r?: string;
+  /** A resistor's rating instead of `r`: rated voltage and power, `R = U_N² / P_N`. */
+  ratedU?: string;
+  ratedP?: string;
   material?: string;
   length?: string;
   area?: string;

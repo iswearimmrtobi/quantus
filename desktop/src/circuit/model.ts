@@ -347,7 +347,11 @@ export interface Field {
 }
 
 export const FIELDS: Record<EditorKind, Field[]> = {
-  resistor: [{ key: 'r', label: 'field.r', placeholder: '10\\Omega' }],
+  resistor: [
+    { key: 'r', label: 'field.r', placeholder: '10\\Omega' },
+    { key: 'ratedU', label: 'field.ratedU', placeholder: '230V' },
+    { key: 'ratedP', label: 'field.ratedP', placeholder: '2000W' },
+  ],
   wire: [
     { key: 'length', label: 'field.length', placeholder: '100m' },
     { key: 'area', label: 'field.area', placeholder: '2mm^2' },

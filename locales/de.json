@@ -167,6 +167,8 @@
     "app.field.p": "Leistung",
     "app.field.position": "Stellung (0 bis 1)",
     "app.field.r": "Widerstand",
+    "app.field.ratedP": "Nennleistung (statt R)",
+    "app.field.ratedU": "Nennspannung (statt R)",
     "app.field.rOverride": "Widerstand (fest)",
     "app.field.rTotal": "Gesamtwiderstand",
     "app.field.temp": "Temperatur",

@@ -111,6 +111,13 @@ describe('nodes', () => {
     expect(request.elements[0].b).toBe(0);
   });
 
+  it('sends a resistor’s rating, and no blank resistance', () => {
+    const rated = loop.map((e) => (e.id === 'R1' ? { ...e, r: '', ratedU: '230V', ratedP: '2000W' } : e));
+    const r1 = toRequest(rated, numberNodes(rated)).elements.find((e) => e.id === 'R1')!;
+    expect(r1).toMatchObject({ ratedU: '230V', ratedP: '2000W' });
+    expect(r1).not.toHaveProperty('r');
+  });
+
   it('keeps a file round trip', () => {
     expect(fromFile(toFile(loop))).toEqual(loop);
     expect(toFile(loop)).not.toHaveProperty('frames');
