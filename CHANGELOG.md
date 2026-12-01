@@ -264,6 +264,8 @@ and the versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Core in the browser (WebAssembly): the curve sketch, its table and the sampling of a graph no
+  longer stop with a panic; there is no clock to read there, so a call has no time limit.
 - Basis-N reads `\bigl( \bigr)` and the other sided sizes, `\mathopen{(}` and `\mathclose{)}`, and `\{ \}`
   as brackets. `\{1 + 2\} \cdot 3` was `1 + 2 \cdot 3`, the braces dropped.
 - Basis-N refuses a negative shift count in an unsigned word too: `1 << -1` was a shift by 255.
