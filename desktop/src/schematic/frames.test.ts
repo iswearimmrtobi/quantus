@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { wireBetween, type Placeable, type Point, type Rect } from './geometry';
-import { cleanFrames, crossingFrames, FRAME_MARGIN, frameAround, frameLayouts, hiddenByFrames, type Frame, type FrameKit } from './frames';
+import { cleanFrames, crossingFrames, FRAME_MARGIN, frameAround, frameLayouts, hiddenByFrames, renamedInFrames, type Frame, type FrameKit } from './frames';
 
 /** An upright two-pin part 80 long, its body 14 wide. */
 const part = (id: string, x: number, y: number): Placeable => ({ id, kind: 'resistor', x, y, rotation: 1 });
@@ -79,5 +79,12 @@ describe('frame terminal names', () => {
       { part: 'V', pin: 0, name: 'plus' },
       { part: 'V', pin: 1 },
     ]);
+  });
+});
+
+describe('renamedInFrames', () => {
+  it('renames a part in the members and terminals of its frames', () => {
+    const frame = { id: 'F1', label: 'Battery', members: ['V1', 'R1', 'W1'], terminals: [{ part: 'R1', pin: 1, name: 'A' }] };
+    expect(renamedInFrames([frame], 'R1', 'Ri')).toEqual([{ ...frame, members: ['V1', 'Ri', 'W1'], terminals: [{ part: 'Ri', pin: 1, name: 'A' }] }]);
   });
 });

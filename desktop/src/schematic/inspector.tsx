@@ -49,6 +49,28 @@ export function InspectorHead({ id, kind, onRemove, onClose }: { id: string; kin
   );
 }
 
+/**
+ * The part's name, which a learner may change: the part takes it as soon as it is free; a name
+ * taken or not a name (letters and digits, a letter first) is marked and not taken.
+ */
+export function NameField({ id, onRename }: { id: string; onRename(name: string): boolean }) {
+  const { t } = useT();
+  const [text, setText] = useState(id);
+  const [taken, setTaken] = useState(false);
+  return (
+    <TextField
+      label={t('field.name')}
+      value={text}
+      invalid={taken}
+      title={taken ? t('field.name.taken') : undefined}
+      onChange={(next) => {
+        setText(next);
+        setTaken(!onRename(next.trim()));
+      }}
+    />
+  );
+}
+
 /** A labelled text input of an inspector. */
 export function TextField({ label, value, placeholder, invalid, title, onChange }: { label: string; value: string; placeholder?: string; invalid?: boolean; title?: string; onChange(text: string): void }) {
   return (

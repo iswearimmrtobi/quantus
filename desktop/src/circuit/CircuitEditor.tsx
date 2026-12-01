@@ -194,6 +194,7 @@ export function CircuitEditor({
           fields={fields[element.kind]}
           result={results.get(element.id)}
           onChange={actions.update}
+          onRename={actions.rename}
           onRemove={actions.remove}
           onClose={actions.close}
         />

@@ -7,6 +7,8 @@ and the versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Circuit editor: a part's name can be changed in its inspector; a name another part has, or one
+  that is not letters and digits, is marked and not taken. Its frames follow the new name.
 - Core: `compare_circuits` tells whether a drawing is the circuit a reference describes, however it
   is laid out: parts matched by kind and value, wires as nodes, parts in series in any order. It
   answers with the pairing of the parts, or the first difference: a part missing, one too many,

@@ -219,3 +219,11 @@ export function cleanFrames(frames: Frame[], elements: Placeable[]): Frame[] {
     .map((frame) => ({ ...frame, members: frame.members.filter((id) => ids.has(id)), terminals: frame.terminals.filter((t) => ids.has(t.part)) }))
     .filter((frame) => frame.members.length || frame.box);
 }
+
+/** The frames with the part `from` renamed `to`, in their members and terminals. */
+export const renamedInFrames = (frames: Frame[], from: string, to: string): Frame[] =>
+  frames.map((frame) => ({
+    ...frame,
+    members: frame.members.map((id) => (id === from ? to : id)),
+    terminals: frame.terminals.map((t) => (t.part === from ? { ...t, part: to } : t)),
+  }));

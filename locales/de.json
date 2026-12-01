@@ -162,6 +162,8 @@
     "app.field.internalResistance": "Innenwiderstand",
     "app.field.length": "Länge",
     "app.field.material": "Material",
+    "app.field.name": "Name",
+    "app.field.name.taken": "Ein anderes Bauteil heißt so, oder es ist kein Name: Buchstaben und Ziffern, vorne ein Buchstabe.",
     "app.field.p": "Leistung",
     "app.field.position": "Stellung (0 bis 1)",
     "app.field.r": "Widerstand",

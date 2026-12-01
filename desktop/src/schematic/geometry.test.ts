@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  nameFree,
   boundsOf,
   connectedPointsOf,
   corner,
@@ -153,5 +154,15 @@ describe('label sides', () => {
     expect(sidesAround('above', 'right')).toEqual(['above', 'below', 'right', 'left']);
     expect(sidesAround('right', 'above')).toEqual(['right', 'left', 'above', 'below']);
     expect(sidesAround('left', 'above', true)).toEqual(['left', 'above', 'below', 'right']);
+  });
+});
+
+describe('nameFree', () => {
+  it('takes letters and digits, a letter first, and no name taken', () => {
+    expect(nameFree('Ri', ['R1', 'V1'])).toBe(true);
+    expect(nameFree('R1', ['R1', 'V1'])).toBe(false);
+    expect(nameFree('1R', [])).toBe(false);
+    expect(nameFree('R_i', [])).toBe(false);
+    expect(nameFree('', [])).toBe(false);
   });
 });

@@ -2,7 +2,7 @@ import type { CircuitResponse, CircuitValue } from '../api';
 import { Katex } from '../components/Katex';
 import { useT } from '../i18n';
 import { longestPiece, opposite, sidesAround, wireBetween, type Rect, type Side } from '../schematic/geometry';
-import { InspectorHead, SelectField, TextField } from '../schematic/inspector';
+import { InspectorHead, NameField, SelectField, TextField } from '../schematic/inspector';
 import type { PartKit } from '../schematic/kit';
 import type { PictureColors } from '../schematic/picture';
 import { plainOf } from '../schematic/plain';
@@ -236,6 +236,7 @@ export function CircuitInspector({
   fields,
   result,
   onChange,
+  onRename,
   onRemove,
   onClose,
 }: {
@@ -243,6 +244,8 @@ export function CircuitInspector({
   fields: Field[];
   result: ElementResult | undefined;
   onChange(change: Partial<EditorElement>): void;
+  /** Renames the part; without it the name stays as it is. */
+  onRename?(name: string): boolean;
   onRemove(): void;
   onClose(): void;
 }) {
@@ -251,6 +254,7 @@ export function CircuitInspector({
   return (
     <div className="inspector">
       <InspectorHead id={element.id} kind={t(KIND_LABELS[element.kind])} onRemove={onRemove} onClose={onClose} />
+      {onRename && element.kind !== 'wire' && <NameField key={element.id} id={element.id} onRename={onRename} />}
 
       {/* A mode with ideal wires only still offers the material when one is set, to take it off. */}
       {element.kind === 'wire' && (fields.length > 0 || element.material) && (

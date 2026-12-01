@@ -4,7 +4,7 @@ import { useSchematicEditing } from './editing';
 import { copyParts, pasteParts } from './clipboard';
 import { useHistory } from './history';
 import { ExportButtons } from './ExportButtons';
-import { boundsOf, connectedPointsOf, freeSpot, GRID, junctionDotsOf, movedBy, wirePoints, type Placeable, type Point, type Rect } from './geometry';
+import { boundsOf, connectedPointsOf, freeSpot, GRID, junctionDotsOf, movedBy, nameFree, wirePoints, type Placeable, type Point, type Rect } from './geometry';
 import { InspectorPopover } from './inspector';
 import { editorKeys, keyName, runKey } from './keys';
 import type { PartKit } from './kit';
@@ -13,7 +13,7 @@ import { DragGhost, JunctionDots, LeaderLines, PlacedPart, WirePart } from './pa
 import { schematicPicture } from './picture';
 import { setCanvasShortcuts } from './shortcuts';
 import { StatusBar } from './StatusBar';
-import { crossingFrames, frameAround, frameLayouts, hiddenByFrames, type Frame } from './frames';
+import { crossingFrames, frameAround, frameLayouts, hiddenByFrames, renamedInFrames, type Frame } from './frames';
 import { FrameInspector } from './FrameInspector';
 import { FrameMarks } from './FrameMarks';
 import { facesOf, sameTarget, tapTarget, type Face, type TapKind, type TapTarget } from './taps';
@@ -26,6 +26,8 @@ export interface InspectorActions<E> {
   update(change: Partial<E>): void;
   /** Puts another part in its place. */
   replace(next: E): void;
+  /** Gives the part another name, with its frames following; false if the name is taken or no name. */
+  rename(name: string): boolean;
   remove(): void;
   close(): void;
 }
@@ -518,6 +520,14 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
                 // Typing into one field is one entry of the history.
                 update: (change) => history.change(elements.map((e) => (e.id === chosen.id ? { ...e, ...change } : e)), `field:${chosen.id}:${Object.keys(change).join()}`),
                 replace: (next) => history.change(elements.map((e) => (e.id === next.id ? next : e))),
+                rename: (name) => {
+                  if (name === chosen.id) return true;
+                  if (!nameFree(name, elements.map((e) => e.id))) return false;
+                  history.change(elements.map((e) => (e.id === chosen.id ? { ...e, id: name } : e)));
+                  if (props.onFramesChange && props.frames) props.onFramesChange(renamedInFrames(props.frames, chosen.id, name));
+                  editing.inspect(name);
+                  return true;
+                },
                 remove: () => remove([chosen.id]),
                 close: editing.closeInspector,
               })}

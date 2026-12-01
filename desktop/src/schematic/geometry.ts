@@ -327,6 +327,12 @@ export function inRectangle<E extends Placeable>(elements: E[], from: Point, to:
 }
 
 /** The next unused id `prefix1`, `prefix2`, … */
+/**
+ * Whether `name` may name a part among the ones named `taken`: letters and digits, starting with a
+ * letter, and no other part's name.
+ */
+export const nameFree = (name: string, taken: Iterable<string>) => /^[A-Za-z][A-Za-z0-9]*$/.test(name) && ![...taken].includes(name);
+
 export function freshIdOf(taken: Iterable<string>, prefix: string): string {
   const used = new Set(taken);
   for (let n = 1; ; n += 1) {
