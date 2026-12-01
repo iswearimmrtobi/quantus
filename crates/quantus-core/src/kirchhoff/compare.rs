@@ -18,7 +18,7 @@ use crate::text::Scope;
 use crate::Result;
 
 use super::branches::{Kind, Part};
-use super::graph::{Edge, Graph};
+use super::graph::{Edge, Joined};
 use super::interface::{part_of, KirchhoffElement};
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -77,10 +77,15 @@ fn circuit_of(calculator: &LatexCalculator, elements: &[KirchhoffElement]) -> Re
     if parts.iter().all(|p| p.kind == Kind::Wire) {
         return Ok(Circuit { parts: Vec::new(), ends: Vec::new(), nodes: 0 });
     }
-    let graph = Graph::build(&edges)?;
-    let ends = graph.links.iter().map(|link| (link.a, link.b)).collect();
-    let parts = graph.links.iter().map(|link| parts[link.edge].clone()).collect();
-    Ok(Circuit { parts, ends, nodes: graph.nodes.len() })
+    // Joined into nodes without the checks of a circuit to solve: a drawing may have open ends.
+    let joined = Joined::of(&edges);
+    let ends = joined.links.iter().map(|link| (link.a, link.b)).collect();
+    let parts = joined
+        .links
+        .iter()
+        .map(|link| parts.iter().find(|p| p.id == joined.edges[link.edge].id).expect("a link is a part").clone())
+        .collect();
+    Ok(Circuit { parts, ends, nodes: joined.nodes.len() })
 }
 
 fn same_value(a: &Option<crate::num::Value>, b: &Option<crate::num::Value>) -> bool {

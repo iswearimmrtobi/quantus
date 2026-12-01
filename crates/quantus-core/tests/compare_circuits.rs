@@ -110,3 +110,11 @@ fn takes_series_parts_of_a_branch_in_any_order() {
     assert_eq!(answer.difference, None);
     assert_eq!(answer.mapping.unwrap()["Ra"], "Rb");
 }
+
+#[test]
+fn compares_a_drawing_with_open_ends() {
+    // R2 not yet drawn: its wire ends in the air.
+    let mut open = reference();
+    open.remove(2);
+    assert_eq!(compare(reference(), open).difference, Some(Difference::Missing { part: "R2".into() }));
+}

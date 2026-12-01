@@ -100,53 +100,8 @@ pub struct Graph {
 
 impl Graph {
     pub fn build(edges: &[Edge]) -> Result<Graph> {
-        let edges = &split_wires(edges, &[]);
-        let mut points: Vec<Point> = Vec::new();
-        let mut index: HashMap<Point, usize> = HashMap::new();
-        let mut vertex = |p: Point| {
-            *index.entry(p).or_insert_with(|| {
-                points.push(p);
-                points.len() - 1
-            })
-        };
-        let ends: Vec<(usize, usize)> = edges.iter().map(|e| (vertex(e.a), vertex(e.b))).collect();
-
-        // Wires merge their end points.
-        let mut joined = UnionFind::new(points.len());
-        for (edge, &(a, b)) in edges.iter().zip(&ends) {
-            if edge.wire {
-                joined.union(a, b);
-            }
-        }
-        let mut roots: Vec<usize> = Vec::new();
-        for (edge, &(a, b)) in edges.iter().zip(&ends) {
-            if !edge.wire {
-                roots.extend([joined.find(a), joined.find(b)]);
-            }
-        }
-        roots.sort_unstable();
-        roots.dedup();
-        let mut nodes: Vec<(usize, Node)> = roots
-            .iter()
-            .map(|&root| {
-                let mut members: Vec<Point> =
-                    (0..points.len()).filter(|&v| joined.find(v) == root).map(|v| points[v]).collect();
-                members.sort_by_key(|p| p.key());
-                (root, Node { points: members, part: 0 })
-            })
-            .collect();
-        nodes.sort_by_key(|(_, node)| node.points[0].key());
-        let node_of_root: HashMap<usize, usize> = nodes.iter().enumerate().map(|(n, (root, _))| (*root, n)).collect();
-        let mut nodes: Vec<Node> = nodes.into_iter().map(|(_, node)| node).collect();
-
-        let mut links = Vec::new();
-        let mut link_of_edge = vec![None; edges.len()];
-        for (n, (edge, &(a, b))) in edges.iter().zip(&ends).enumerate() {
-            if !edge.wire {
-                link_of_edge[n] = Some(links.len());
-                links.push(Link { edge: n, a: node_of_root[&joined.find(a)], b: node_of_root[&joined.find(b)] });
-            }
-        }
+        let Joined { edges, points, ends, mut nodes, links, link_of_edge } = Joined::of(edges);
+        let edges = &edges;
 
         let mut degree = vec![0usize; nodes.len()];
         for link in &links {
@@ -188,6 +143,71 @@ impl Graph {
         debug_assert_eq!(loops.len() + nodes.len(), links.len() + parts);
         loops.sort_by(|p, q| (p.anchor.y, p.anchor.x).partial_cmp(&(q.anchor.y, q.anchor.x)).unwrap_or(Ordering::Equal));
         Ok(Graph { nodes, links, loops, planar, parts })
+    }
+}
+
+/// The drawing joined into electrical nodes, before any check of it: wires split where a terminal
+/// meets them, their points merged, each part a link between two nodes.
+pub(crate) struct Joined {
+    pub edges: Vec<Edge>,
+    pub points: Vec<Point>,
+    pub ends: Vec<(usize, usize)>,
+    pub nodes: Vec<Node>,
+    pub links: Vec<Link>,
+    pub link_of_edge: Vec<Option<usize>>,
+}
+
+impl Joined {
+    pub(crate) fn of(edges: &[Edge]) -> Joined {
+        let edges = split_wires(edges, &[]);
+        let mut points: Vec<Point> = Vec::new();
+        let mut index: HashMap<Point, usize> = HashMap::new();
+        let mut vertex = |p: Point| {
+            *index.entry(p).or_insert_with(|| {
+                points.push(p);
+                points.len() - 1
+            })
+        };
+        let ends: Vec<(usize, usize)> = edges.iter().map(|e| (vertex(e.a), vertex(e.b))).collect();
+
+        // Wires merge their end points.
+        let mut joined = UnionFind::new(points.len());
+        for (edge, &(a, b)) in edges.iter().zip(&ends) {
+            if edge.wire {
+                joined.union(a, b);
+            }
+        }
+        let mut roots: Vec<usize> = Vec::new();
+        for (edge, &(a, b)) in edges.iter().zip(&ends) {
+            if !edge.wire {
+                roots.extend([joined.find(a), joined.find(b)]);
+            }
+        }
+        roots.sort_unstable();
+        roots.dedup();
+        let mut nodes: Vec<(usize, Node)> = roots
+            .iter()
+            .map(|&root| {
+                let mut members: Vec<Point> =
+                    (0..points.len()).filter(|&v| joined.find(v) == root).map(|v| points[v]).collect();
+                members.sort_by_key(|p| p.key());
+                (root, Node { points: members, part: 0 })
+            })
+            .collect();
+        nodes.sort_by_key(|(_, node)| node.points[0].key());
+        let node_of_root: HashMap<usize, usize> = nodes.iter().enumerate().map(|(n, (root, _))| (*root, n)).collect();
+        let nodes: Vec<Node> = nodes.into_iter().map(|(_, node)| node).collect();
+
+        let mut links = Vec::new();
+        let mut link_of_edge = vec![None; edges.len()];
+        for (n, (edge, &(a, b))) in edges.iter().zip(&ends).enumerate() {
+            if !edge.wire {
+                link_of_edge[n] = Some(links.len());
+                links.push(Link { edge: n, a: node_of_root[&joined.find(a)], b: node_of_root[&joined.find(b)] });
+            }
+        }
+
+        Joined { edges, points, ends, nodes, links, link_of_edge }
     }
 }
 
