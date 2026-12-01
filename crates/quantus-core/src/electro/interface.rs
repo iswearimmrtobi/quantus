@@ -45,8 +45,11 @@ pub struct ElementRequest {
     pub b: u32,
     /// The wiper node of a potentiometer.
     pub wiper: Option<u32>,
-    /// Resistor.
+    /// Resistor: its resistance, or its rating (the voltage and the power on its rating plate),
+    /// which gives `R = U_N² / P_N`.
     pub r: Option<String>,
+    pub rated_u: Option<String>,
+    pub rated_p: Option<String>,
     /// Wire: a material by its identifier or German name.
     pub material: Option<String>,
     pub length: Option<String>,
@@ -200,7 +203,7 @@ pub(crate) fn element_of(calculator: &LatexCalculator, e: &ElementRequest) -> Re
     // A plain number is in the standard unit of the parameter; on a wire it stays as typed.
     let given = |text: &Option<String>, what: &str, unit: &str| optional(calculator, text, &format!("{} {what}", e.id), Some(unit));
     let kind = match e.kind.as_str() {
-        "resistor" => ElementKind::Resistor { r: given(&e.r, "R", "Ω")? },
+        "resistor" => ElementKind::Resistor { r: resistance(calculator, e)? },
         "wire" => {
             let wire = Wire {
             material: match e.material.as_deref().map(str::trim).filter(|m| !m.is_empty()) {
@@ -240,6 +243,24 @@ pub(crate) fn element_of(calculator: &LatexCalculator, e: &ElementRequest) -> Re
         other => return Err(QuantusError::other(msg!("core.electro.interface.unknown_element_kind", e.id))),
     };
     Ok(Element { id: e.id.clone(), a: e.a, b: e.b, kind })
+}
+
+/// A resistor's resistance: given, or from its rating as `U_N² / P_N`; neither is a missing one.
+fn resistance(calculator: &LatexCalculator, e: &ElementRequest) -> Result<Option<PhysicalQuantity>> {
+    let r = optional(calculator, &e.r, &format!("{} R", e.id), Some("Ω"))?;
+    let u = optional(calculator, &e.rated_u, &format!("{} U_N", e.id), Some("V"))?;
+    let p = optional(calculator, &e.rated_p, &format!("{} P_N", e.id), Some("W"))?;
+    match (r, u, p) {
+        (r, None, None) => Ok(r),
+        (None, Some(u), Some(p)) => {
+            if p.value.is_zero() {
+                return Err(QuantusError::other(msg!("core.electro.interface.rated_power_zero", e.id)));
+            }
+            Ok(Some(u.mul(&u).div(&p)?))
+        }
+        (Some(_), _, _) => Err(QuantusError::other(msg!("core.electro.interface.resistance_and_rating", e.id))),
+        _ => Err(QuantusError::other(msg!("core.electro.interface.rating_incomplete", e.id))),
+    }
 }
 
 /// A blank text is a missing parameter. With a `unit`, a plain number is taken in it.

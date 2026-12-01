@@ -149,6 +149,40 @@
         ]
       },
       "expect": {"elements": [{"id": "R1", "current": {"result": "1\\,\\mathrm{mA}"}}]}
+    },
+    {
+      "name": "a resistor given by its rating is U_N^2 / P_N, also at another voltage",
+      "request": {
+        "nodes": [0, 1],
+        "precision": 3,
+        "elements": [
+          {"id": "V1", "kind": "voltageSource", "a": 1, "b": 0, "u": "115V"},
+          {"id": "R1", "kind": "resistor", "a": 1, "b": 0, "ratedU": "230V", "ratedP": "2kW"}
+        ]
+      },
+      "expect": {"elements": [{"id": "R1", "power": {"result": "500\\,\\mathrm{W}"}, "resistance": {"result": "26{,}5\\,\\mathrm{\\Omega }"}}]}
+    },
+    {
+      "name": "a rating needs both values",
+      "request": {
+        "nodes": [0, 1],
+        "elements": [
+          {"id": "V1", "kind": "voltageSource", "a": 1, "b": 0, "u": "230V"},
+          {"id": "R1", "kind": "resistor", "a": 1, "b": 0, "ratedP": "2kW"}
+        ]
+      },
+      "error": "R1: a rating needs both the rated voltage and the rated power"
+    },
+    {
+      "name": "a resistance and a rating together are an error",
+      "request": {
+        "nodes": [0, 1],
+        "elements": [
+          {"id": "V1", "kind": "voltageSource", "a": 1, "b": 0, "u": "230V"},
+          {"id": "R1", "kind": "resistor", "a": 1, "b": 0, "r": "10\\Omega", "ratedU": "230V", "ratedP": "2kW"}
+        ]
+      },
+      "error": "R1: give the resistance or the rating, not both"
     }
   ]
 }

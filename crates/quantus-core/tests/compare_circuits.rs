@@ -138,3 +138,16 @@ fn finds_the_points_of_the_reference_in_the_drawing() {
     let answer = compare_at(reference(), moved, json!([{ "x": 4, "y": 0 }, { "x": 9, "y": 9 }]));
     assert_eq!(answer.points, vec![Some(quantus_core::kirchhoff::Point::new(14, 0)), None]);
 }
+
+#[test]
+fn a_resistor_by_its_rating_is_its_resistance() {
+    // 6 V at 7.2 W is 5 Ω: the rating and the resistance are the same part.
+    let mut rated = reference();
+    rated[2] = json!({ "id": "R2", "kind": "resistor", "ratedU": "6V", "ratedP": "7.2W", "pa": { "x": 4, "y": 0 }, "pb": { "x": 4, "y": 4 } });
+    assert_eq!(compare(reference(), rated.clone()).difference, None);
+    assert_eq!(compare(rated, reference()).difference, None);
+
+    let mut wrong = reference();
+    wrong[2] = json!({ "id": "R2", "kind": "resistor", "ratedU": "6V", "ratedP": "6W", "pa": { "x": 4, "y": 0 }, "pb": { "x": 4, "y": 4 } });
+    assert_eq!(compare(reference(), wrong).difference, Some(Difference::Value { part: "R2".into(), reference: "R2".into() }));
+}
