@@ -187,12 +187,12 @@ impl Equations {
     }
 }
 
-/// The number of a part's ID, `3` for `R3`; an ID that is not letters and a number is written
-/// out upright.
+/// The number of a part's ID, `3` for `R3`, after the letters the editor gives resistors and
+/// sources; any other ID is written out upright, so that the line `W1` is not taken for `R1`.
 pub(super) fn index(id: &str) -> String {
     let digits = id.len() - id.chars().rev().take_while(|c| c.is_ascii_digit()).count();
     let (letters, number) = id.split_at(digits);
-    if !number.is_empty() && letters.chars().all(|c| c.is_ascii_alphabetic()) {
+    if !number.is_empty() && matches!(letters, "" | "R" | "V" | "U" | "I") {
         number.to_string()
     } else {
         format!("\\mathrm{{{id}}}")

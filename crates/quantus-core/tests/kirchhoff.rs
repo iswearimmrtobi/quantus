@@ -216,13 +216,6 @@ fn an_unsupported_part_is_named() {
     parts.push(part("P1", "1k\\Omega", (12, 0), (16, 0)));
     let message = error(parts);
     assert!(message.contains("P1") && message.contains("Kirchhoff"), "{message}");
-
-    let mut parts = two_sources();
-    parts[5]["material"] = json!("copper");
-    parts[5]["length"] = json!("1m");
-    parts[5]["area"] = json!("1mm^2");
-    let message = error(parts);
-    assert!(message.contains("W1") && message.contains("ideal wires"), "{message}");
 }
 
 #[test]
@@ -734,8 +727,81 @@ fn shorts_open_networks_and_sources() {
     assert!(between(apart, (0, 0), (12, 0), &Settings::default()).unwrap_err().contains("infinite"));
     let off = vec![part("R1", "3\\Omega", (0, 0), (4, 0))];
     assert!(between(off, (0, 0), (9, 9), &Settings::default()).unwrap_err().starts_with("B is not connected"));
-    let source = vec![part("R1", "3\\Omega", (0, 0), (4, 0)), part("V1", "5V", (4, 0), (8, 0))];
-    assert!(between(source, (0, 0), (8, 0), &Settings::default()).unwrap_err().starts_with("V1 is a source"));
+}
+
+/// 10 V with R1 = R2 = 2 Ω as a divider: V1 standing on the left, plus at the top, R1 along the
+/// top, R2 standing on the right; A on top of R2, B below it.
+fn divider() -> Vec<Value> {
+    vec![
+        part("V1", "10V", (0, 0), (0, 4)),
+        part("R1", "2\\Omega", (0, 0), (4, 0)),
+        part("R2", "2\\Omega", (4, 0), (4, 4)),
+        part("W1", "", (4, 4), (0, 4)),
+    ]
+}
+
+#[test]
+fn a_circuit_with_sources_between_a_and_b_is_its_equivalent_source() {
+    let response = between(divider(), (4, 0), (4, 4), &Settings::default()).unwrap();
+    let source = response.source.unwrap();
+    assert_eq!(source.voltage.value.as_deref(), Some("5"));
+    assert_eq!(source.resistance.value.as_deref(), Some("1"));
+    assert_eq!(source.current.value.as_deref(), Some("5"));
+    // The resistance is the network's with the source set to zero: R1 and R2 in parallel.
+    assert_eq!(response.equivalent.unwrap().resistance.value.as_deref(), Some("1"));
+    assert!(response.result.last().unwrap().starts_with("U_{0} = "));
+    // From B to A the voltage and current turn round.
+    let turned = between(divider(), (4, 4), (4, 0), &Settings::default()).unwrap().source.unwrap();
+    assert_eq!(turned.voltage.value.as_deref(), Some("-5"));
+    assert_eq!(turned.current.value.as_deref(), Some("-5"));
+}
+
+#[test]
+fn internal_resistances_stay_when_the_sources_are_set_to_zero() {
+    let mut parts = divider();
+    parts[0]["internalResistance"] = json!("1\\Omega");
+    let source = between(parts, (4, 0), (4, 4), &Settings::default()).unwrap().source.unwrap();
+    // U_0 = 10 V · 2/5, R_i = (1 + 2) ∥ 2 = 6/5 Ω.
+    assert_eq!(source.voltage.value.as_deref(), Some("4"));
+    assert_eq!(source.resistance.value.as_deref(), Some("1.2"));
+    // A current source with nothing in parallel is open: only R2 is left between A and B.
+    let current = vec![part("I1", "1A", (0, 4), (0, 0)), part("R1", "2\\Omega", (0, 0), (4, 0)), part("R2", "2\\Omega", (4, 0), (4, 4)), part("W1", "", (4, 4), (0, 4))];
+    let source = between(current, (4, 0), (4, 4), &Settings::default()).unwrap().source.unwrap();
+    assert_eq!(source.resistance.value.as_deref(), Some("2"));
+    assert_eq!(source.voltage.value.as_deref(), Some("2"));
+}
+
+#[test]
+fn an_ideal_source_across_a_and_b_has_no_equivalent_source() {
+    let parts = vec![part("V1", "10V", (0, 0), (0, 4)), part("R1", "2\\Omega", (0, 0), (4, 0)), part("W1", "", (4, 0), (4, 4)), part("W2", "", (4, 4), (0, 4))];
+    assert!(between(parts, (0, 0), (0, 4), &Settings::default()).is_err());
+}
+
+#[test]
+fn a_wire_with_a_resistance_is_a_line_resistor() {
+    let mut parts = divider();
+    parts[3]["rOverride"] = json!("1\\Omega");
+    let response = solve(parts.clone());
+    assert_eq!(shown(&response, "W1", "current"), shown(&response, "R1", "current"));
+    let line = response.elements.iter().find(|e| e.id == "W1").unwrap();
+    assert_eq!(line.resistance.as_ref().unwrap().value.as_deref(), Some("1"));
+    // 10 V over 5 Ω.
+    assert_eq!(line.current.value.as_deref(), Some("2"));
+    // Its symbol is its own, not that of R1.
+    assert!(response.loops[0].symbolic.contains("R_{\\mathrm{W1}}"), "{}", response.loops[0].symbolic);
+    // Of copper: its resistance from the material, length and cross-section, warmer more.
+    let copper = |temp: &str| {
+        let mut parts = divider();
+        parts[3]["material"] = json!("copper");
+        parts[3]["length"] = json!("100m");
+        parts[3]["area"] = json!("1mm^2");
+        parts[3]["temp"] = json!(temp);
+        let response = solve(parts);
+        let r = response.elements.iter().find(|e| e.id == "W1").unwrap().resistance.clone().unwrap();
+        r.value.unwrap().parse::<f64>().unwrap()
+    };
+    assert!((copper("20°C") - 1.7).abs() < 0.2, "{}", copper("20°C"));
+    assert!(copper("60°C") > copper("20°C"));
 }
 
 #[test]

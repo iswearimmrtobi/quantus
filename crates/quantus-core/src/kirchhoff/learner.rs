@@ -468,33 +468,7 @@ impl Solved<'_> {
     /// Each node's potential against the first node of its connected part.
     fn potentials(&self) -> Option<Vec<Value>> {
         let (_, voltages) = self.values.as_ref()?;
-        let mut potential: Vec<Option<Value>> = vec![None; self.graph.nodes.len()];
-        for start in 0..potential.len() {
-            if potential[start].is_some() {
-                continue;
-            }
-            potential[start] = Some(Value::zero());
-            let mut stack = vec![start];
-            while let Some(node) = stack.pop() {
-                let here = potential[node].clone().expect("set when pushed");
-                for link in &self.graph.links {
-                    // V(a) − V(b) = U from a to b.
-                    let u = &voltages[link.edge];
-                    let (next, value) = if link.a == node {
-                        (link.b, here.sub(u))
-                    } else if link.b == node {
-                        (link.a, here.add(u))
-                    } else {
-                        continue;
-                    };
-                    if potential[next].is_none() {
-                        potential[next] = Some(value);
-                        stack.push(next);
-                    }
-                }
-            }
-        }
-        Some(potential.into_iter().map(|p| p.unwrap_or_else(Value::zero)).collect())
+        Some(potentials(self.graph, voltages))
     }
 
     /// The loop's links in the order it passes them, turned as the learner asked.
@@ -657,4 +631,35 @@ impl Solved<'_> {
         let latex = written(&terms.iter().map(|t| (t.minus, t.latex.clone())).collect::<Vec<_>>(), &[]);
         LearnerLoopResponse { members, terms, latex, currents: written(&left, &right), independent, error: None }
     }
+}
+
+/// The potential of each node, from the voltage of each edge (V(a) − V(b)); the first node of
+/// each connected part of the circuit is at zero.
+pub(super) fn potentials(graph: &Graph, voltages: &[Value]) -> Vec<Value> {
+    let mut potential: Vec<Option<Value>> = vec![None; graph.nodes.len()];
+    for start in 0..potential.len() {
+        if potential[start].is_some() {
+            continue;
+        }
+        potential[start] = Some(Value::zero());
+        let mut stack = vec![start];
+        while let Some(node) = stack.pop() {
+            let here = potential[node].clone().expect("set when pushed");
+            for link in &graph.links {
+                let u = &voltages[link.edge];
+                let (next, value) = if link.a == node {
+                    (link.b, here.sub(u))
+                } else if link.b == node {
+                    (link.a, here.add(u))
+                } else {
+                    continue;
+                };
+                if potential[next].is_none() {
+                    potential[next] = Some(value);
+                    stack.push(next);
+                }
+            }
+        }
+    }
+    potential.into_iter().map(|p| p.unwrap_or_else(Value::zero)).collect()
 }

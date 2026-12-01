@@ -416,6 +416,11 @@ export interface Kirchhoff {
   error: string | null;
   /** The resistance between A and B; each merge names the parts it stands for, in step order. */
   equivalent: { latex: string; resistance: CircuitValue; merges: MergeStep[] } | null;
+  /**
+   * With sources in the circuit, what it is between A and B: the open-circuit voltage, the
+   * resistance with the sources set to zero, and the short-circuit current from A to B.
+   */
+  source?: { voltage: CircuitValue; resistance: CircuitValue; current: CircuitValue; latex: string } | null;
   /** For a request with `learner`. */
   learner?: LearnerResult | null;
 }
