@@ -611,6 +611,14 @@ pub fn delete_variable(store: &mut SessionStore, key: &str, session_id: Option<&
     store.session(session_id).remove(key);
 }
 
+pub use crate::equation_check::{EquationCheckRequest, EquationCheckResponse, Verdict as EquationVerdict};
+
+/// Whether a typed equation is one of the equations that hold, up to order, side, factor and
+/// form; if not, the term that is off. Stateless.
+pub fn check_equation(request: &EquationCheckRequest) -> Result<EquationCheckResponse, ApiError> {
+    Ok(crate::equation_check::check_equation(request)?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

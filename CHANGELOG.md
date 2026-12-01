@@ -7,6 +7,10 @@ and the versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Core: `check_equation` tells whether a typed equation is one of the equations that hold, whatever
+  the order of its terms, their side, a common factor or the quantity it is solved for, with
+  definitions (`U_{R1} = R_{1} I_{1}`) and known values standing in; otherwise it names the term
+  with the wrong sign, the term too many or the one missing.
 - Handheld: the ×10ˣ key types a power of ten, with the cursor in its exponent; before, it did
   nothing.
 - Handheld: the Duo, a second handheld with two screens, in the simulator (`--duo`): the

@@ -374,6 +374,28 @@ export interface KirchhoffMember {
   forward: boolean;
 }
 
+/** What `quantus_core::api::EquationCheckRequest` takes: symbols and expressions in LaTeX. */
+export interface EquationCheckRequest {
+  equation: string;
+  /** The equations that hold; the typed one is right if it is one of them. */
+  expected: string[];
+  /** Quantities that stand for an expression: `U_{R1}` → `R_{1} I_{1}`. */
+  definitions?: Record<string, string>;
+  /** Known values in SI units without a unit, tried when the symbols alone do not match. */
+  values?: Record<string, string>;
+}
+
+/** What `quantus_core::api::EquationCheckResponse` serialises to. */
+export interface EquationCheck {
+  verdict: 'right' | 'noEquation' | 'unknownSymbols' | 'sign' | 'extra' | 'missing' | 'wrong';
+  /** The expected equation it is, or is closest to. */
+  expected: number | null;
+  /** The term that is off: as typed for `sign` and `extra`, as expected for `missing`. */
+  term: string | null;
+  /** Quantities none of the expected equations know. */
+  symbols: string[];
+}
+
 /** What `quantus_core::api::KirchhoffResponse` serialises to. */
 export interface Kirchhoff {
   junctions: { name: string; anchor: GridPoint; symbolic: string; numeric: string; dropped: boolean }[];
@@ -1142,6 +1164,9 @@ export const api = {
 
   /** A resistor network by the junction and loop rules, with all the working. */
   solveKirchhoff: (request: KirchhoffRequest) => call<Kirchhoff>('solve_kirchhoff', { request }),
+
+  /** Whether a typed equation is one of the equations that hold, or the term that is off. */
+  checkEquation: (request: EquationCheckRequest) => call<EquationCheck>('check_equation', { request }),
 
   /** Builds a Geometry scene and answers its task, with the steps at the detail setting. */
   geometry: (request: GeometryRequest) => call<Geometry>('geometry', { request }),

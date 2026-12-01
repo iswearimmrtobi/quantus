@@ -1,0 +1,396 @@
+//! Checking an equation someone typed against the equations that hold, as a teacher would: the
+//! order of the terms, the side they stand on, a common factor and the form (solved for one
+//! quantity or not) do not matter. Where it does not match, the likeliest slip is named: a term
+//! with the wrong sign, a term too many, or one missing.
+//!
+//! The typed equation counts as an expected one when it holds wherever that one does: solved for a
+//! quantity the expected equation is linear in, the solution makes the typed one hold, for any
+//! values of the others. That is tested on exact rational sample points, so
+//! `I_{1} = \frac{U_{q1} - U}{R_{1}}` matches `R_{1} I_{1} + U - U_{q1} = 0`. A factor the typed
+//! equation was multiplied by is taken as not zero.
+//!
+//! Definitions (`U_{R1} = R_{1} I_{1}`) let one quantity stand for an expression, so both forms
+//! of a rule count; known values let numbers stand for symbols. Subscripts are compared by their
+//! letters and digits only: `U_{\mathrm{AB}}`, `U_{AB}` and `U_{A_B}` are one quantity.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use dashu::integer::{IBig, UBig};
+use dashu::rational::RBig;
+use serde::{Deserialize, Serialize};
+
+use crate::algebra::pipeline::collect_variables;
+use crate::algebra::verify::eval_rational;
+use crate::latex::ast::{Node, Operator};
+use crate::latex::parser::{parse_with, ParseOptions};
+use crate::latex::serializer;
+use crate::num::Decimal;
+use crate::{QuantusError, Result};
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct EquationCheckRequest {
+    /// The equation as typed, LaTeX.
+    pub equation: String,
+    /// Equations that hold, LaTeX; the typed one is right if it is one of them.
+    pub expected: Vec<String>,
+    /// Quantities that stand for an expression, symbol → expression: `U_{R1}` → `R_{1} I_{1}`.
+    pub definitions: BTreeMap<String, String>,
+    /// Known values, symbol → number (in SI units, without a unit). They are tried only when the
+    /// equation in symbols does not match, so numbers typed in place of symbols count.
+    pub values: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Verdict {
+    /// It is one of the expected equations.
+    Right,
+    /// It has no `=`.
+    NoEquation,
+    /// It uses quantities none of the expected equations, definitions or values know.
+    UnknownSymbols,
+    /// One term has the wrong sign.
+    Sign,
+    /// One term is too many.
+    Extra,
+    /// One term is missing.
+    Missing,
+    Wrong,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct EquationCheckResponse {
+    pub verdict: Verdict,
+    /// The expected equation it is (`right`) or is closest to (`sign`, `extra`, `missing`).
+    pub expected: Option<usize>,
+    /// The term that is off, LaTeX: as typed for `sign` and `extra`, as expected for `missing`.
+    pub term: Option<String>,
+    /// The quantities nobody knows, LaTeX: `U_{R4}`.
+    pub symbols: Vec<String>,
+}
+
+/// The letters and digits of every subscript, so `U_{\mathrm{AB}}` reads as `U_{AB}`.
+fn plain_subscripts(source: &str) -> String {
+    let chars: Vec<char> = source.chars().collect();
+    let mut out = String::new();
+    let mut k = 0;
+    while k < chars.len() {
+        if chars[k] == '_' && chars.get(k + 1) == Some(&'{') {
+            let mut depth = 0;
+            let mut end = k + 1;
+            while end < chars.len() {
+                match chars[end] {
+                    '{' => depth += 1,
+                    '}' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+                end += 1;
+            }
+            let inner: String = chars[k + 2..end.min(chars.len())].iter().collect();
+            let mut plain = String::new();
+            let mut letters = inner.chars().peekable();
+            while let Some(c) = letters.next() {
+                if c == '\\' {
+                    // A command such as `\mathrm` or `\text` is dropped, its argument kept.
+                    while letters.peek().is_some_and(|c| c.is_ascii_alphabetic()) {
+                        letters.next();
+                    }
+                } else if c.is_alphanumeric() {
+                    plain.push(c);
+                }
+            }
+            out.push_str(&format!("_{{{plain}}}"));
+            k = end + 1;
+        } else {
+            out.push(chars[k]);
+            k += 1;
+        }
+    }
+    out
+}
+
+fn options() -> ParseOptions {
+    // Every letter is a quantity: `V` and `A` are not volt and ampere here.
+    ParseOptions { units: false, imaginary_i: false, ..ParseOptions::default() }
+}
+
+/// An input as `left = right`, or as an expression if it has no `=`.
+enum Input {
+    Equation(Node, Node),
+    Expression(Node),
+}
+
+fn read(source: &str) -> Result<Input> {
+    let formula = parse_with(&plain_subscripts(source), &options())?;
+    if let Some(label) = formula.label {
+        let left = Node::Variable { name: label.name, index: label.index.unwrap_or_default(), position: Node::SYNTHETIC };
+        return Ok(Input::Equation(left, formula.expression));
+    }
+    Ok(match formula.expression {
+        Node::Equation { left, right, .. } => Input::Equation(*left, *right),
+        other => Input::Expression(other),
+    })
+}
+
+fn expression(source: &str) -> Result<Node> {
+    match read(source)? {
+        Input::Expression(node) => Ok(node),
+        Input::Equation(..) => Err(QuantusError::other(format!("{source}: an expression, not an equation"))),
+    }
+}
+
+fn equation(source: &str) -> Result<(Node, Node)> {
+    match read(source)? {
+        Input::Equation(left, right) => Ok((left, right)),
+        Input::Expression(_) => Err(QuantusError::other(format!("{source}: not an equation"))),
+    }
+}
+
+/// The key of a symbol as written in a request: `U_{R1}` → `U_R1`.
+fn key_of(source: &str) -> Result<String> {
+    match expression(source)? {
+        Node::Variable { name, index, .. } => Ok(Node::variable_key(&name, &index)),
+        _ => Err(QuantusError::other(format!("{source}: not a symbol"))),
+    }
+}
+
+/// `U_R1` → `U_{R1}`.
+fn latex_of(key: &str) -> String {
+    match key.split_once('_') {
+        Some((name, index)) => format!("{name}_{{{index}}}"),
+        None => key.to_string(),
+    }
+}
+
+/// The terms of a sum, each with whether it is subtracted.
+fn terms(node: &Node, minus: bool, out: &mut Vec<(bool, Node)>) {
+    match node {
+        Node::Binary { operator: Operator::Plus, left, right, .. } => {
+            terms(left, minus, out);
+            terms(right, minus, out);
+        }
+        Node::Binary { operator: Operator::Minus, left, right, .. } => {
+            terms(left, minus, out);
+            terms(right, !minus, out);
+        }
+        Node::Negation { operand, .. } => terms(operand, !minus, out),
+        other => out.push((minus, other.clone())),
+    }
+}
+
+/// `left − right` as terms.
+fn difference(left: &Node, right: &Node) -> Vec<(bool, Node)> {
+    let mut out = Vec::new();
+    terms(left, false, &mut out);
+    terms(right, true, &mut out);
+    out
+}
+
+fn sum(terms: &[(bool, Node)]) -> Node {
+    let zero = || Node::Number { value: Decimal::from_i64(0), position: Node::SYNTHETIC };
+    terms.iter().fold(zero(), |sum, (minus, term)| Node::Binary {
+        operator: if *minus { Operator::Minus } else { Operator::Plus },
+        left: Box::new(sum),
+        right: Box::new(Node::Group { inner: Box::new(term.clone()), position: Node::SYNTHETIC }),
+        position: Node::SYNTHETIC,
+    })
+}
+
+/// Every defined quantity replaced by its expression, again inside those, a few levels deep.
+fn substituted(node: &Node, definitions: &BTreeMap<String, Node>, depth: usize) -> Node {
+    if let Node::Variable { name, index, .. } = node {
+        if let Some(expression) = definitions.get(&Node::variable_key(name, index)) {
+            if depth < 8 {
+                let inner = substituted(expression, definitions, depth + 1);
+                return Node::Group { inner: Box::new(inner), position: Node::SYNTHETIC };
+            }
+        }
+        return node.clone();
+    }
+    node.clone().map_children(&mut |child| substituted(&child, definitions, depth))
+}
+
+/// Sample values that are neither small integers nor alike, so no coincidence makes two
+/// different equations agree.
+fn sample(point: usize, variable: usize) -> RBig {
+    let n = (point * 7919 + variable * 104_729 + 31) % 211 + 3;
+    let d = (point * 13 + variable * 29) % 17 + 2;
+    let sign = if (point + variable).is_multiple_of(3) { -1 } else { 1 };
+    RBig::from_parts(IBig::from(sign * n as i64), UBig::from(d as u64))
+}
+
+const POINTS: usize = 8;
+
+struct Checker {
+    definitions: BTreeMap<String, Node>,
+}
+
+impl Checker {
+    /// Whether `typed` and `expected` (both `left − right`, definitions put in) are the same
+    /// equation when the quantities in `fixed` have those values.
+    fn same(&self, typed: &Node, expected: &Node, fixed: &BTreeMap<String, RBig>) -> bool {
+        let mut variables: Vec<String> = collect_variables(typed).union(&collect_variables(expected)).cloned().collect();
+        variables.retain(|v| !fixed.contains_key(v));
+        let environment = |point: usize| {
+            let mut env = fixed.clone();
+            for (k, v) in variables.iter().enumerate() {
+                env.insert(v.clone(), sample(point, k));
+            }
+            env
+        };
+        // The typed equation must not hold always: `0 = 0` says nothing.
+        if (0..POINTS).all(|p| eval_rational(typed, &environment(p)).is_none_or(|t| t == RBig::ZERO)) {
+            return false;
+        }
+        // Solved for a quantity the expected equation is linear in, its solution makes the typed
+        // one hold too: the two have the same solutions, up to a factor taken as not zero.
+        let xs = [RBig::from_parts(IBig::from(3), UBig::from(7u8)), RBig::from_parts(IBig::from(-5), UBig::from(3u8)), RBig::from(4)];
+        let with = |env: &BTreeMap<String, RBig>, v: &str, x: &RBig| {
+            let mut env = env.clone();
+            env.insert(v.to_string(), x.clone());
+            env
+        };
+        let expected_variables = collect_variables(expected);
+        for unknown in variables.iter().filter(|v| expected_variables.contains(*v)) {
+            let mut checked = 0;
+            let mut linear = true;
+            for point in 0..POINTS {
+                let env = environment(point);
+                let f: Option<Vec<RBig>> = xs.iter().map(|x| eval_rational(expected, &with(&env, unknown, x))).collect();
+                let Some(f) = f else { continue };
+                let a = (&f[1] - &f[0]) / (&xs[1] - &xs[0]);
+                let b = &f[0] - &a * &xs[0];
+                if &a * &xs[2] + &b != f[2] {
+                    linear = false;
+                    break;
+                }
+                if a == RBig::ZERO {
+                    continue;
+                }
+                let root = -b / a;
+                match eval_rational(typed, &with(&env, unknown, &root)) {
+                    Some(t) if t != RBig::ZERO => return false,
+                    Some(_) => checked += 1,
+                    None => {}
+                }
+            }
+            if linear && checked >= 3 {
+                return true;
+            }
+        }
+        // Nothing to solve for: equal up to a constant factor.
+        self.proportional(typed, expected, &environment)
+    }
+
+    fn proportional(&self, typed: &Node, expected: &Node, environment: &dyn Fn(usize) -> BTreeMap<String, RBig>) -> bool {
+        let mut ratio: Option<RBig> = None;
+        for point in 0..POINTS {
+            let env = environment(point);
+            let (Some(t), Some(e)) = (eval_rational(typed, &env), eval_rational(expected, &env)) else { continue };
+            match (t == RBig::ZERO, e == RBig::ZERO) {
+                (true, true) => continue,
+                (false, false) => {}
+                _ => return false,
+            }
+            let r = t / e;
+            if ratio.as_ref().is_some_and(|q| *q != r) {
+                return false;
+            }
+            ratio = Some(r);
+        }
+        ratio.is_some()
+    }
+
+    fn prepared(&self, terms: &[(bool, Node)]) -> Node {
+        substituted(&sum(terms), &self.definitions, 0)
+    }
+}
+
+pub fn check_equation(request: &EquationCheckRequest) -> Result<EquationCheckResponse> {
+    let response = |verdict, expected, term, symbols| EquationCheckResponse { verdict, expected, term, symbols };
+    let (left, right) = match read(&request.equation)? {
+        Input::Equation(left, right) => (left, right),
+        Input::Expression(_) => return Ok(response(Verdict::NoEquation, None, None, Vec::new())),
+    };
+    let mut definitions = BTreeMap::new();
+    for (symbol, definition) in &request.definitions {
+        definitions.insert(key_of(symbol)?, expression(definition)?);
+    }
+    let mut values = BTreeMap::new();
+    for (symbol, value) in &request.values {
+        let number = eval_rational(&expression(value)?, &BTreeMap::new()).ok_or_else(|| QuantusError::other(format!("{value}: not a number")))?;
+        values.insert(key_of(symbol)?, number);
+    }
+    let checker = Checker { definitions };
+    let expected: Vec<Vec<(bool, Node)>> = request
+        .expected
+        .iter()
+        .map(|e| equation(e).map(|(l, r)| difference(&l, &r)))
+        .collect::<Result<_>>()?;
+    let typed = difference(&left, &right);
+
+    // Quantities nobody knows.
+    let mut known: BTreeSet<String> = BTreeSet::new();
+    for terms in &expected {
+        known.extend(collect_variables(&sum(terms)));
+    }
+    for (key, definition) in &checker.definitions {
+        known.insert(key.clone());
+        known.extend(collect_variables(definition));
+    }
+    known.extend(values.keys().cloned());
+    let unknown: Vec<String> = collect_variables(&sum(&typed)).into_iter().filter(|v| !known.contains(v)).map(|v| latex_of(&v)).collect();
+    if !unknown.is_empty() {
+        return Ok(response(Verdict::UnknownSymbols, None, None, unknown));
+    }
+
+    let prepared: Vec<Node> = expected.iter().map(|e| checker.prepared(e)).collect();
+    let passes = if values.is_empty() { vec![BTreeMap::new()] } else { vec![BTreeMap::new(), values] };
+    let find = |typed: &[(bool, Node)]| -> Option<usize> {
+        let typed = checker.prepared(typed);
+        passes.iter().find_map(|fixed| prepared.iter().position(|e| checker.same(&typed, e, fixed)))
+    };
+    if let Some(index) = find(&typed) {
+        return Ok(response(Verdict::Right, Some(index), None, Vec::new()));
+    }
+
+    let shown = |node: &Node| serializer::expression(node);
+    // One term turned round, or one too many.
+    for k in 0..typed.len() {
+        let mut turned = typed.clone();
+        turned[k].0 = !turned[k].0;
+        if let Some(index) = find(&turned) {
+            return Ok(response(Verdict::Sign, Some(index), Some(shown(&typed[k].1)), Vec::new()));
+        }
+    }
+    if typed.len() > 1 {
+        for k in 0..typed.len() {
+            let mut fewer = typed.clone();
+            fewer.remove(k);
+            if let Some(index) = find(&fewer) {
+                return Ok(response(Verdict::Extra, Some(index), Some(shown(&typed[k].1)), Vec::new()));
+            }
+        }
+    }
+    // One term of an expected equation missing, on whichever side.
+    for (index, terms) in expected.iter().enumerate() {
+        for (minus, term) in terms {
+            for sign in [*minus, !*minus] {
+                let mut more = typed.clone();
+                more.push((sign, term.clone()));
+                let more = checker.prepared(&more);
+                if passes.iter().any(|fixed| checker.same(&more, &prepared[index], fixed)) {
+                    return Ok(response(Verdict::Missing, Some(index), Some(shown(term)), Vec::new()));
+                }
+            }
+        }
+    }
+    Ok(response(Verdict::Wrong, None, None, Vec::new()))
+}

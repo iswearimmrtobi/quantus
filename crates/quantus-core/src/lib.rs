@@ -5,6 +5,7 @@ pub mod analysis;
 pub mod api;
 pub mod basen;
 pub mod constants;
+pub mod equation_check;
 pub mod error;
 pub mod forms;
 pub mod functions;

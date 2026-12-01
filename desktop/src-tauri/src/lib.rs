@@ -52,6 +52,7 @@ fn app<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
             commands::search_library,
             commands::solve_circuit,
             commands::solve_kirchhoff,
+            commands::check_equation,
             commands::geometry,
             commands::geometry_view,
             commands::logic,

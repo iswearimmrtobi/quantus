@@ -1,0 +1,89 @@
+//! The equation check: equivalent forms count, a slip is named by its term.
+
+use std::collections::BTreeMap;
+
+use quantus_core::api::{check_equation, EquationCheckRequest, EquationVerdict as Verdict};
+
+fn check(equation: &str, expected: &[&str], definitions: &[(&str, &str)], values: &[(&str, &str)]) -> (Verdict, Option<usize>, Option<String>, Vec<String>) {
+    let map = |pairs: &[(&str, &str)]| pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect::<BTreeMap<_, _>>();
+    let request = EquationCheckRequest {
+        equation: equation.into(),
+        expected: expected.iter().map(|e| e.to_string()).collect(),
+        definitions: map(definitions),
+        values: map(values),
+    };
+    let r = check_equation(&request).expect("checked");
+    (r.verdict, r.expected, r.term, r.symbols)
+}
+
+const JUNCTIONS: [&str; 2] = ["I_{1} + I_{2} - I_{3} = 0", "-I_{1} - I_{2} + I_{3} = 0"];
+const LOOP: &str = "U_{V1} - U_{R1} - U_{R3} = 0";
+
+#[test]
+fn the_order_the_side_and_a_factor_do_not_matter() {
+    for typed in ["I_1 + I_2 = I_3", "I_3 = I_2 + I_1", "2I_1 + 2I_2 - 2I_3 = 0", "I_3 - I_1 - I_2 = 0", "0 = I_1 + I_2 - I_3"] {
+        let (verdict, expected, ..) = check(typed, &JUNCTIONS, &[], &[]);
+        assert_eq!(verdict, Verdict::Right, "{typed}");
+        assert_eq!(expected, Some(0), "{typed}");
+    }
+}
+
+#[test]
+fn the_dropped_junction_counts_as_one_of_the_expected() {
+    let (verdict, expected, ..) = check("I_3 = I_1 + I_2", &["I_{1} - I_{4} = 0", "I_{1} + I_{2} - I_{3} = 0"], &[], &[]);
+    assert_eq!((verdict, expected), (Verdict::Right, Some(1)));
+}
+
+#[test]
+fn an_equation_solved_for_a_quantity_is_the_same_equation() {
+    let expected = ["U_{q1} - R_{1} I_{1} - U_{\\mathrm{AB}} = 0"];
+    for typed in ["I_1 = \\frac{U_{q1} - U_{AB}}{R_1}", "R_1 = \\frac{U_{q1} - U_{\\text{AB}}}{I_1}", "U_{AB} = U_{q1} - R_1 \\cdot I_1"] {
+        assert_eq!(check(typed, &expected, &[], &[]).0, Verdict::Right, "{typed}");
+    }
+    assert_eq!(check("0 = 0", &expected, &[], &[]).0, Verdict::Wrong);
+}
+
+#[test]
+fn definitions_let_both_forms_of_a_rule_count() {
+    let definitions = [("U_{R1}", "R_{1} I_{1}"), ("U_{R3}", "R_{3} I_{3}"), ("U_{V1}", "U_{1}")];
+    for typed in ["U_{V1} = U_{R1} + U_{R3}", "R_1 I_1 + R_3 I_3 = U_1", "U_{V1} - R_1 I_1 - U_{R3} = 0"] {
+        assert_eq!(check(typed, &[LOOP], &definitions, &[]).0, Verdict::Right, "{typed}");
+    }
+}
+
+#[test]
+fn numbers_may_stand_for_known_quantities() {
+    let values = [("U_{V1}", "12"), ("R_{1}", "4{,}7")];
+    let definitions = [("U_{R1}", "R_{1} I_{1}")];
+    assert_eq!(check("12 = 4{,}7 I_1 + U_{R3}", &[LOOP], &definitions, &values).0, Verdict::Right);
+    assert_eq!(check("12 = 4{,}8 I_1 + U_{R3}", &[LOOP], &definitions, &values).0, Verdict::Wrong);
+}
+
+#[test]
+fn a_term_with_the_wrong_sign_is_named() {
+    let (verdict, expected, term, _) = check("U_{V1} + U_{R1} - U_{R3} = 0", &[LOOP], &[], &[]);
+    assert_eq!((verdict, expected, term.as_deref()), (Verdict::Sign, Some(0), Some("U_{R1}")));
+}
+
+#[test]
+fn a_term_too_many_or_missing_is_named() {
+    let (verdict, _, term, _) = check("I_1 + I_2 + I_4 = I_3", &["I_{1} + I_{2} - I_{3} = 0", "I_{4} - I_{5} = 0"], &[], &[]);
+    assert_eq!((verdict, term.as_deref()), (Verdict::Extra, Some("I_{4}")));
+    let (verdict, _, term, _) = check("U_{V1} = U_{R1}", &[LOOP], &[], &[]);
+    assert_eq!((verdict, term.as_deref()), (Verdict::Missing, Some("U_{R3}")));
+}
+
+#[test]
+fn unknown_quantities_and_expressions_are_told() {
+    let (verdict, _, _, symbols) = check("I_1 + I_7 = I_3", &JUNCTIONS, &[], &[]);
+    assert_eq!((verdict, symbols), (Verdict::UnknownSymbols, vec!["I_{7}".to_string()]));
+    assert_eq!(check("I_1 + I_2", &JUNCTIONS, &[], &[]).0, Verdict::NoEquation);
+    assert_eq!(check("I_1 = I_2", &JUNCTIONS, &[], &[]).0, Verdict::Wrong);
+}
+
+#[test]
+fn a_power_balance_is_checked_without_a_quantity_to_solve_for() {
+    let expected = ["U_{1} I_{1} = R_{1} I_{1}^{2} + R_{2} I_{1}^{2}"];
+    assert_eq!(check("I_1^2 (R_1 + R_2) = U_1 I_1", &expected, &[], &[]).0, Verdict::Right);
+    assert_eq!(check("U_1 I_1 = R_1 I_1^2", &expected, &[], &[]).0, Verdict::Missing);
+}

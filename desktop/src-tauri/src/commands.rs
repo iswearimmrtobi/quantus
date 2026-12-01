@@ -12,7 +12,7 @@ use std::{fs, io};
 
 use quantus_core::api::{
     self, AnalysisRequest, AnalysisResponse, ApiError, AreaRequest, AreaResponse, CalculationRequest,
-    CalcRequest, CalculationResponse, HistoryEntry, ModeInputs, NewSessionRequest, SessionInfo, CircuitRequest, FreeVariable, SolveRequest, CircuitResponse, ConstantCategory, DistributionRequest, DistributionResponse, EngineeringRequest, EngineeringResponse, GeometryRequest, GeometryResponse, LogicRequest, LogicResponse, ViewRequest, ViewResponse, KirchhoffRequest, KirchhoffResponse,
+    CalcRequest, CalculationResponse, HistoryEntry, ModeInputs, NewSessionRequest, SessionInfo, CircuitRequest, FreeVariable, SolveRequest, CircuitResponse, ConstantCategory, DistributionRequest, DistributionResponse, EngineeringRequest, EngineeringResponse, GeometryRequest, GeometryResponse, LogicRequest, LogicResponse, ViewRequest, ViewResponse, KirchhoffRequest, KirchhoffResponse, EquationCheckRequest, EquationCheckResponse,
     LinearSystemRequest, LinearSystemResponse, IntersectionRequest, IntersectionResponse, SampleRequest, SampleResponse, SplineRequest, SplineResponse, StatisticsRequest, StatisticsResponse, TableRequest, TableResponse, TangentRequest, TangentResponse, UnitCategory,
     VariableResponse,
 };
@@ -209,6 +209,12 @@ pub fn solve_kirchhoff(
 ) -> Result<KirchhoffResponse, ApiError> {
     let settings = engine.with(|store| api::get_settings(store));
     api::kirchhoff(&settings, &request)
+}
+
+/// Whether a typed equation is one of the equations that hold, or the term that is off. Stateless.
+#[tauri::command]
+pub fn check_equation(request: EquationCheckRequest) -> Result<EquationCheckResponse, ApiError> {
+    api::check_equation(&request)
 }
 
 /// The curve sketch of a function. Like `solve_circuit` it touches no session.
