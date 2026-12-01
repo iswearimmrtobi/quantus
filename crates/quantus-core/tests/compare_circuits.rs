@@ -151,3 +151,37 @@ fn a_resistor_by_its_rating_is_its_resistance() {
     wrong[2] = json!({ "id": "R2", "kind": "resistor", "ratedU": "6V", "ratedP": "6W", "pa": { "x": 4, "y": 0 }, "pb": { "x": 4, "y": 4 } });
     assert_eq!(compare(reference(), wrong).difference, Some(Difference::Value { part: "R2".into(), reference: "R2".into() }));
 }
+
+fn compare_open(reference: Vec<Value>, learner: Vec<Value>, open: &[&str]) -> CompareResponse {
+    let request: CompareRequest = serde_json::from_value(json!({ "reference": reference, "learner": learner, "open": open })).unwrap();
+    compare_circuits(&Settings::default(), &request).unwrap()
+}
+
+#[test]
+fn an_open_part_may_be_drawn_without_its_value_or_with_the_right_one() {
+    let mut empty = reference();
+    empty[2] = part("R2", "", (4, 0), (4, 4));
+    let answer = compare_open(reference(), empty.clone(), &["R2"]);
+    assert_eq!(answer.difference, None);
+    assert_eq!(answer.mapping.unwrap()["R2"], "R2");
+    // With the series parts drawn in the other order too.
+    let mut swapped = vec![part("V1", "12V", (0, 0), (0, 4)), part("R2", "", (0, 0), (4, 0)), part("R1", "1\\Omega", (4, 0), (4, 4)), part("W1", "", (4, 4), (0, 4))];
+    assert_eq!(compare_open(reference(), swapped.clone(), &["R2"]).difference, None);
+    swapped[2] = part("R1", "5\\Omega", (4, 0), (4, 4));
+    swapped[1] = part("R2", "1\\Omega", (0, 0), (4, 0));
+    assert_eq!(compare_open(reference(), swapped, &["R2"]).difference, None);
+
+    assert_eq!(compare_open(reference(), reference(), &["R2"]).difference, None);
+
+    let mut wrong = reference();
+    wrong[2] = part("R2", "6\\Omega", (4, 0), (4, 4));
+    assert_eq!(compare_open(reference(), wrong, &["R2"]).difference, Some(Difference::Value { part: "R2".into(), reference: "R2".into() }));
+}
+
+#[test]
+fn a_part_not_open_drawn_without_a_value_has_another_value() {
+    let mut empty = reference();
+    empty[2] = part("R2", "", (4, 0), (4, 4));
+    assert_eq!(compare(reference(), empty.clone()).difference, Some(Difference::Value { part: "R2".into(), reference: "R2".into() }));
+    assert_eq!(compare_open(reference(), empty, &["R1"]).difference, Some(Difference::Value { part: "R2".into(), reference: "R2".into() }));
+}

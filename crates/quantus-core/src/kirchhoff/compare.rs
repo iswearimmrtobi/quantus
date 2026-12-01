@@ -7,6 +7,9 @@
 //! is that pairing; else the first difference: a part missing, one too many, one with another
 //! value, or a part connected elsewhere. Parts in series may come in any order: each chain of them
 //! is put in one order before the circuits are compared.
+//!
+//! A part of the reference may be open: the task does not give its value, so it may be drawn
+//! without one, or with the right one.
 
 use std::collections::BTreeMap;
 
@@ -30,6 +33,8 @@ pub struct CompareRequest {
     pub learner: Vec<KirchhoffElement>,
     /// Points of the reference, in grid steps, to find in the drawing.
     pub points: Vec<Point>,
+    /// IDs of reference parts that may be drawn without a value.
+    pub open: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -64,9 +69,24 @@ pub enum Difference {
 /// The search gives up after this many steps; a drawing a learner makes is far smaller.
 const BUDGET: usize = 200_000;
 
+/// A part as compared: `blank` if drawn without a value, or open in the reference and drawn
+/// without one or with its value; then its value does not count.
+#[derive(Clone, Debug)]
+struct Item {
+    part: Part,
+    blank: bool,
+}
+
+impl std::ops::Deref for Item {
+    type Target = Part;
+    fn deref(&self) -> &Part {
+        &self.part
+    }
+}
+
 /// A drawing as parts between nodes.
 struct Circuit {
-    parts: Vec<Part>,
+    parts: Vec<Item>,
     /// The nodes of each part's terminals `a` and `b`.
     ends: Vec<(usize, usize)>,
     nodes: usize,
@@ -74,13 +94,32 @@ struct Circuit {
     places: Vec<Vec<Point>>,
 }
 
-fn circuit_of(calculator: &LatexCalculator, elements: &[KirchhoffElement]) -> Result<Circuit> {
+/// The part a resistor or a source drawn without any value would be, else none.
+fn blank_part(element: &KirchhoffElement) -> Option<Part> {
+    let e = &element.element;
+    let empty = |text: &Option<String>| text.as_deref().is_none_or(|t| t.trim().is_empty());
+    let kind = match e.kind.as_str() {
+        "resistor" if empty(&e.r) && empty(&e.rated_u) && empty(&e.rated_p) => Kind::Resistor,
+        "voltageSource" if empty(&e.u) => Kind::VoltageSource,
+        "currentSource" if empty(&e.i) => Kind::CurrentSource,
+        _ => return None,
+    };
+    Some(Part { id: e.id.clone(), kind, value: crate::num::Value::zero(), internal: None, reversed: element.reversed })
+}
+
+/// The parts of `elements`; those named in `open` blank, and with `open` empty, a part drawn
+/// without a value blank too.
+fn circuit_of(calculator: &LatexCalculator, elements: &[KirchhoffElement], open: Option<&[String]>) -> Result<Circuit> {
     let mut edges = Vec::new();
     let mut parts = Vec::new();
     for element in elements {
-        if let Some(part) = part_of(calculator, element)? {
-            edges.push(Edge { id: part.id.clone(), a: element.pa, b: element.pb, wire: part.kind == Kind::Wire });
-            parts.push(part);
+        let item = match (open, blank_part(element)) {
+            (None, Some(part)) => Some(Item { part, blank: true }),
+            _ => part_of(calculator, element)?.map(|part| Item { blank: open.is_some_and(|o| o.contains(&part.id)), part }),
+        };
+        if let Some(item) = item {
+            edges.push(Edge { id: item.id.clone(), a: element.pa, b: element.pb, wire: item.kind == Kind::Wire });
+            parts.push(item);
         }
     }
     if parts.iter().all(|p| p.kind == Kind::Wire) {
@@ -106,9 +145,30 @@ fn same_value(a: &Option<crate::num::Value>, b: &Option<crate::num::Value>) -> b
     }
 }
 
-/// The same kind and the same value (with the same internal resistance for a source).
-fn alike(a: &Part, b: &Part) -> bool {
+/// The same kind and the same value (with the same internal resistance for a source); two blank
+/// parts by their kind alone.
+fn same(a: &Part, b: &Part) -> bool {
     a.kind == b.kind && a.value.sub(&b.value).is_zero() && same_value(&a.internal, &b.internal)
+}
+
+fn alike(a: &Item, b: &Item) -> bool {
+    match (a.blank, b.blank) {
+        (true, true) => a.kind == b.kind,
+        (false, false) => same(a, b),
+        _ => false,
+    }
+}
+
+/// The learner's parts drawn with the value of an open part, and of no other part of the
+/// reference, made blank as well: then they pair with it as one drawn without a value does.
+fn with_open_values(mut learner: Circuit, reference: &Circuit) -> Circuit {
+    for item in learner.parts.iter_mut().filter(|i| !i.blank) {
+        let matching = |blank: bool| reference.parts.iter().any(|r| r.blank == blank && same(r, item));
+        if matching(true) && !matching(false) {
+            item.blank = true;
+        }
+    }
+    learner
 }
 
 /// Whether the learner's circuit `learner` is the reference circuit `reference`.
@@ -117,8 +177,8 @@ pub fn compare_circuits(settings: &Settings, request: &CompareRequest) -> Result
     let settings = Settings { mode: Mode::Kirchhoff, ..settings.clone() };
     let calculator = LatexCalculator::new(settings.precision).with_settings(settings);
     let mut classes = Vec::new();
-    let reference = circuit_of(&calculator, &request.reference)?;
-    let learner = circuit_of(&calculator, &request.learner)?;
+    let reference = circuit_of(&calculator, &request.reference, Some(&request.open))?;
+    let learner = with_open_values(circuit_of(&calculator, &request.learner, None)?, &reference);
     let difference = |difference| Ok(CompareResponse { mapping: None, difference: Some(difference), points: Vec::new() });
 
     // Each part of the reference paired with one alike, in order; what is left over differs.
@@ -171,7 +231,7 @@ pub fn compare_circuits(settings: &Settings, request: &CompareRequest) -> Result
 }
 
 /// The index of the parts alike `part` in `classes`, a new one if none is yet.
-fn class(part: &Part, classes: &mut Vec<Part>) -> usize {
+fn class(part: &Item, classes: &mut Vec<Item>) -> usize {
     classes.iter().position(|c| alike(c, part)).unwrap_or_else(|| {
         classes.push(part.clone());
         classes.len() - 1
@@ -181,7 +241,7 @@ fn class(part: &Part, classes: &mut Vec<Part>) -> usize {
 /// The circuit with each chain of parts in series (joined by nodes no other part touches) put in
 /// one order: by `classes`, a source by the way it points along the chain, the chain walked the way
 /// that gives the smaller order. Series parts drawn in another order then give the same circuit.
-fn in_order(mut circuit: Circuit, classes: &mut Vec<Part>) -> Circuit {
+fn in_order(mut circuit: Circuit, classes: &mut Vec<Item>) -> Circuit {
     let mut degree = vec![0usize; circuit.nodes];
     for &(a, b) in &circuit.ends {
         degree[a] += 1;
