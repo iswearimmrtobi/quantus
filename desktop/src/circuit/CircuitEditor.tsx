@@ -68,6 +68,8 @@ interface Props {
   frames?: Frame[];
   /** Changes the frames; without it they can only be looked at. */
   onFramesChange?(next: Frame[]): void;
+  /** The labels a frame may have, chosen from a list instead of typed. */
+  frameLabels?: string[];
   /** Read-only: a part tapped (not a wire). */
   onTapPart?(element: EditorElement): void;
   /** Read-only: a wire tapped, at the point of it nearest the tap. */
@@ -106,6 +108,7 @@ export function CircuitEditor({
   readOnly,
   frames,
   onFramesChange,
+  frameLabels,
   onTapPart,
   onTapWire,
   onTapFace,
@@ -168,6 +171,7 @@ export function CircuitEditor({
       readOnly={readOnly}
       frames={frames}
       onFramesChange={onFramesChange}
+      frameLabels={frameLabels}
       taps={{ part: onTapPart, wire: onTapWire, face: onTapFace, node: onTapNode, frame: onTapFrame }}
       stageExtras={
         !hide?.shown && (

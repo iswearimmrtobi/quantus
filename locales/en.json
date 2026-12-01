@@ -132,6 +132,7 @@
     "app.schematic.frame.add.hint": "Draws a frame around the chosen parts that together model one real thing, such as a battery; its terminals are where wires leave it",
     "app.schematic.frame.default": "Device",
     "app.schematic.frame.label": "Label",
+    "app.schematic.frame.choose": "Choose …",
     "app.schematic.frame.closed": "Closed: a box with its terminals only",
     "app.schematic.frame.terminals": "Names of the terminals",
     "app.schematic.frame.crosses": "A frame may hold another one whole, but not cross it.",

@@ -14,6 +14,8 @@ and the versions follow [Semantic Versioning](https://semver.org/).
 - Core: a resistor can be given by its rating, the voltage and power on its rating plate, instead
   of its resistance: `R = U_N² / P_N`, so its power follows the voltage it really gets.
 - Circuit editor: a resistor's inspector takes its rated voltage and power instead of its resistance.
+- Circuit editor: the labels a frame may have can be given as a list; its inspector then offers
+  them to choose from instead of a text field, and a new frame waits for one to be chosen.
 - Circuit editor: a part's name can be changed in its inspector; a name another part has, or one
   that is not letters and digits, is marked and not taken. Its frames follow the new name.
 - Core: `compare_circuits` tells whether a drawing is the circuit a reference describes, however it

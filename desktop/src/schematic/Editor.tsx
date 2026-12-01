@@ -90,6 +90,8 @@ export interface SchematicEditorProps<E extends Placeable, K extends string, S> 
   frames?: Frame[];
   /** Changes the frames; without it they can only be looked at. */
   onFramesChange?(next: Frame[]): void;
+  /** The labels a frame may have, chosen from a list instead of typed; a new frame has none yet. */
+  frameLabels?: string[];
   /**
    * Read-only, what a tap lands on, for each kind handled: the thing is highlighted while pressed
    * and counts when the pointer is let go over it.
@@ -314,7 +316,7 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
   const shownFrame = (editFrames && !chosen && frameLayout.find((f) => f.frame.id === frameInspected)) || null;
   const addFrame = () => {
     if (!editFrames) return;
-    const frame = frameAround(elements, selection, kit, t('schematic.frame.default'), frames);
+    const frame = frameAround(elements, selection, kit, props.frameLabels ? '' : t('schematic.frame.default'), frames);
     const next = [...frames, frame];
     const refused = crossingFrames(frameLayouts(next, elements, kit)).some((pair) => pair.includes(frame.id));
     setFrameRefused(refused);
@@ -504,6 +506,7 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
             <InspectorPopover box={shownFrame.rect} view={view} canvas={canvas}>
               <FrameInspector
                 frame={shownFrame.frame}
+                labels={props.frameLabels}
                 onChange={(next) => editFrames(frames.map((f) => (f.id === next.id ? next : f)))}
                 onRemove={() => {
                   editFrames(frames.filter((f) => f.id !== shownFrame.frame.id));

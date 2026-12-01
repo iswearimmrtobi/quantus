@@ -82,6 +82,15 @@ describe('frame terminal names', () => {
   });
 });
 
+describe('frame labels to choose from', () => {
+  it('offers the labels, after the current one where it is not among them', async () => {
+    const { labelOptions } = await import('./FrameInspector');
+    expect(labelOptions(['Battery', 'Lamp'], 'Lamp')).toEqual(['Battery', 'Lamp']);
+    expect(labelOptions(['Battery', 'Lamp'], '')).toEqual(['', 'Battery', 'Lamp']);
+    expect(labelOptions(['Battery', 'Lamp'], 'Device')).toEqual(['Device', 'Battery', 'Lamp']);
+  });
+});
+
 describe('renamedInFrames', () => {
   it('renames a part in the members and terminals of its frames', () => {
     const frame = { id: 'F1', label: 'Battery', members: ['V1', 'R1', 'W1'], terminals: [{ part: 'R1', pin: 1, name: 'A' }] };

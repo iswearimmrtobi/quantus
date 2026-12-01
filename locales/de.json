@@ -132,6 +132,7 @@
     "app.schematic.frame.add.hint": "Zeichnet einen Rahmen um die gewählten Bauteile, die zusammen ein reales Ding modellieren, etwa eine Batterie; seine Anschlüsse liegen, wo Leitungen ihn verlassen",
     "app.schematic.frame.default": "Gerät",
     "app.schematic.frame.label": "Beschriftung",
+    "app.schematic.frame.choose": "Wählen …",
     "app.schematic.frame.closed": "Geschlossen: nur ein Kasten mit seinen Anschlüssen",
     "app.schematic.frame.terminals": "Namen der Anschlüsse",
     "app.schematic.frame.crosses": "Ein Rahmen darf einen anderen ganz enthalten, ihn aber nicht schneiden.",
