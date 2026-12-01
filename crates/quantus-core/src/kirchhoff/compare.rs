@@ -9,7 +9,7 @@
 //! is put in one order before the circuits are compared.
 //!
 //! A part of the reference may be open: the task does not give its value, so it may be drawn
-//! without one, or with the right one.
+//! with any value or none (the learner's own working, checked elsewhere).
 
 use std::collections::BTreeMap;
 
@@ -70,7 +70,7 @@ pub enum Difference {
 const BUDGET: usize = 200_000;
 
 /// A part as compared: `blank` if drawn without a value, or open in the reference and drawn
-/// without one or with its value; then its value does not count.
+/// with any value; then its value does not count.
 #[derive(Clone, Debug)]
 struct Item {
     part: Part,
@@ -159,12 +159,14 @@ fn alike(a: &Item, b: &Item) -> bool {
     }
 }
 
-/// The learner's parts drawn with the value of an open part, and of no other part of the
-/// reference, made blank as well: then they pair with it as one drawn without a value does.
+/// The learner's parts with a value no part of the reference given a value has, made blank where
+/// the reference has an open part of their kind: the value is the learner's own working (rounded,
+/// or carried from an earlier wrong result), and they pair with it as one drawn without a value does.
 fn with_open_values(mut learner: Circuit, reference: &Circuit) -> Circuit {
     for item in learner.parts.iter_mut().filter(|i| !i.blank) {
-        let matching = |blank: bool| reference.parts.iter().any(|r| r.blank == blank && same(r, item));
-        if matching(true) && !matching(false) {
+        let open = reference.parts.iter().any(|r| r.blank && r.kind == item.kind);
+        let given = reference.parts.iter().any(|r| !r.blank && same(r, item));
+        if open && !given {
             item.blank = true;
         }
     }

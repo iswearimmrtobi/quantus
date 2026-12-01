@@ -158,7 +158,7 @@ fn compare_open(reference: Vec<Value>, learner: Vec<Value>, open: &[&str]) -> Co
 }
 
 #[test]
-fn an_open_part_may_be_drawn_without_its_value_or_with_the_right_one() {
+fn an_open_part_may_be_drawn_with_any_value_or_none() {
     let mut empty = reference();
     empty[2] = part("R2", "", (4, 0), (4, 4));
     let answer = compare_open(reference(), empty.clone(), &["R2"]);
@@ -173,9 +173,19 @@ fn an_open_part_may_be_drawn_without_its_value_or_with_the_right_one() {
 
     assert_eq!(compare_open(reference(), reference(), &["R2"]).difference, None);
 
+    // A value of the learner's own working, rounded or wrong, counts as none.
+    let mut rounded = reference();
+    rounded[2] = part("R2", "4.98\\Omega", (4, 0), (4, 4));
+    let answer = compare_open(reference(), rounded, &["R2"]);
+    assert_eq!(answer.difference, None);
+    assert_eq!(answer.mapping.unwrap()["R2"], "R2");
+}
+
+#[test]
+fn a_part_given_still_needs_its_value_beside_an_open_one() {
     let mut wrong = reference();
-    wrong[2] = part("R2", "6\\Omega", (4, 0), (4, 4));
-    assert_eq!(compare_open(reference(), wrong, &["R2"]).difference, Some(Difference::Value { part: "R2".into(), reference: "R2".into() }));
+    wrong[1] = part("R1", "2\\Omega", (0, 0), (4, 0));
+    assert_eq!(compare_open(reference(), wrong, &["R2"]).difference.map(|d| matches!(d, Difference::Value { .. })), Some(true));
 }
 
 #[test]
@@ -184,4 +194,17 @@ fn a_part_not_open_drawn_without_a_value_has_another_value() {
     empty[2] = part("R2", "", (4, 0), (4, 4));
     assert_eq!(compare(reference(), empty.clone()).difference, Some(Difference::Value { part: "R2".into(), reference: "R2".into() }));
     assert_eq!(compare_open(reference(), empty, &["R1"]).difference, Some(Difference::Value { part: "R2".into(), reference: "R2".into() }));
+}
+
+#[test]
+fn an_open_line_with_a_resistance_may_be_drawn_as_a_resistor() {
+    let line = json!({ "id": "L1", "kind": "wire", "material": "copper", "length": "10m", "area": "1.5mm^2", "pa": { "x": 4, "y": 0 }, "pb": { "x": 4, "y": 4 } });
+    let mut reference = reference();
+    reference[2] = line.clone();
+    let mut drawn = reference.clone();
+    drawn[2] = part("R2", "", (4, 0), (4, 4));
+    let answer = compare_open(reference.clone(), drawn, &["L1"]);
+    assert_eq!(answer.difference, None);
+    assert_eq!(answer.mapping.unwrap()["R2"], "L1");
+    assert_eq!(compare_open(reference.clone(), reference, &["L1"]).difference, None);
 }

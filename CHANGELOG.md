@@ -21,7 +21,7 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   answers with the pairing of the parts, or the first difference: a part missing, one too many,
   one with another value, or a part connected elsewhere. Points of the reference are found in the
   drawing on the node they belong to. A part of the reference can be open, for a value the task
-  does not give: drawn without a value, or with the right one, it is right.
+  does not give: drawn with any value of the learner's own working, or none, it is right.
 - Kirchhoff: with the terminals A and B placed on a circuit with sources, the answer is its
   equivalent source between them: the open-circuit voltage $U_0$, the internal resistance $R_i$
   with every source set to zero, and the short-circuit current $I_k$ (Thévenin and Norton).
