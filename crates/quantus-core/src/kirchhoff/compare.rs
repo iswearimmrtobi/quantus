@@ -18,7 +18,7 @@ use crate::text::Scope;
 use crate::Result;
 
 use super::branches::{Kind, Part};
-use super::graph::{Edge, Joined};
+use super::graph::{Edge, Joined, Point};
 use super::interface::{part_of, KirchhoffElement};
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -28,6 +28,8 @@ pub struct CompareRequest {
     pub reference: Vec<KirchhoffElement>,
     /// The circuit drawn.
     pub learner: Vec<KirchhoffElement>,
+    /// Points of the reference, in grid steps, to find in the drawing.
+    pub points: Vec<Point>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -37,6 +39,11 @@ pub struct CompareResponse {
     pub mapping: Option<BTreeMap<String, String>>,
     /// The first difference otherwise.
     pub difference: Option<Difference>,
+    /// With the pairing: for each of the request's points, a point of the drawing on the node it is
+    /// paired with; none for a point on no node (or between parts in series, which may come in any
+    /// order).
+    #[serde(default)]
+    pub points: Vec<Option<Point>>,
 }
 
 /// What keeps the drawing from being the reference circuit; `part` is the reference's for a part
@@ -63,6 +70,8 @@ struct Circuit {
     /// The nodes of each part's terminals `a` and `b`.
     ends: Vec<(usize, usize)>,
     nodes: usize,
+    /// The grid points of each node.
+    places: Vec<Vec<Point>>,
 }
 
 fn circuit_of(calculator: &LatexCalculator, elements: &[KirchhoffElement]) -> Result<Circuit> {
@@ -75,7 +84,7 @@ fn circuit_of(calculator: &LatexCalculator, elements: &[KirchhoffElement]) -> Re
         }
     }
     if parts.iter().all(|p| p.kind == Kind::Wire) {
-        return Ok(Circuit { parts: Vec::new(), ends: Vec::new(), nodes: 0 });
+        return Ok(Circuit { parts: Vec::new(), ends: Vec::new(), nodes: 0, places: Vec::new() });
     }
     // Joined into nodes without the checks of a circuit to solve: a drawing may have open ends.
     let joined = Joined::of(&edges);
@@ -85,7 +94,8 @@ fn circuit_of(calculator: &LatexCalculator, elements: &[KirchhoffElement]) -> Re
         .iter()
         .map(|link| parts.iter().find(|p| p.id == joined.edges[link.edge].id).expect("a link is a part").clone())
         .collect();
-    Ok(Circuit { parts, ends, nodes: joined.nodes.len() })
+    let places = joined.nodes.iter().map(|node| node.points.clone()).collect();
+    Ok(Circuit { parts, ends, nodes: joined.nodes.len(), places })
 }
 
 fn same_value(a: &Option<crate::num::Value>, b: &Option<crate::num::Value>) -> bool {
@@ -107,9 +117,9 @@ pub fn compare_circuits(settings: &Settings, request: &CompareRequest) -> Result
     let settings = Settings { mode: Mode::Kirchhoff, ..settings.clone() };
     let calculator = LatexCalculator::new(settings.precision).with_settings(settings);
     let mut classes = Vec::new();
-    let reference = in_order(circuit_of(&calculator, &request.reference)?, &mut classes);
-    let learner = in_order(circuit_of(&calculator, &request.learner)?, &mut classes);
-    let difference = |difference| Ok(CompareResponse { mapping: None, difference: Some(difference) });
+    let reference = circuit_of(&calculator, &request.reference)?;
+    let learner = circuit_of(&calculator, &request.learner)?;
+    let difference = |difference| Ok(CompareResponse { mapping: None, difference: Some(difference), points: Vec::new() });
 
     // Each part of the reference paired with one alike, in order; what is left over differs.
     let mut free: Vec<bool> = vec![true; learner.parts.len()];
@@ -134,19 +144,27 @@ pub fn compare_circuits(settings: &Settings, request: &CompareRequest) -> Result
         return difference(Difference::Extra { part: learner.parts[l].id.clone() });
     }
 
-    let mut search = Search {
-        reference: &reference,
-        learner: &learner,
-        to: vec![None; learner.nodes],
-        from: vec![None; reference.nodes],
-        used: vec![false; reference.parts.len()],
-        pairs: vec![0; learner.parts.len()],
-        deepest: 0,
-        steps: 0,
-    };
+    // As drawn first, so the nodes pair as they are; else with the series parts in one order.
+    let mut search = Search::new(&reference, &learner);
     if search.place(0) {
         let mapping = (0..learner.parts.len()).map(|l| (learner.parts[l].id.clone(), reference.parts[search.pairs[l]].id.clone())).collect();
-        return Ok(CompareResponse { mapping: Some(mapping), difference: None });
+        let points = request
+            .points
+            .iter()
+            .map(|p| {
+                let node = reference.places.iter().position(|places| places.contains(p))?;
+                Some(learner.places[search.from[node]?][0])
+            })
+            .collect();
+        return Ok(CompareResponse { mapping: Some(mapping), difference: None, points });
+    }
+    let (reference, learner) = (in_order(reference, &mut classes), in_order(learner, &mut classes));
+    let mut search = Search::new(&reference, &learner);
+    if search.place(0) {
+        let mapping = (0..learner.parts.len()).map(|l| (learner.parts[l].id.clone(), reference.parts[search.pairs[l]].id.clone())).collect();
+        // The nodes between series parts in another order are not the same: no points.
+        let points = request.points.iter().map(|_| None).collect();
+        return Ok(CompareResponse { mapping: Some(mapping), difference: None, points });
     }
     let part = learner.parts[search.deepest.min(learner.parts.len() - 1)].id.clone();
     difference(Difference::Connection { part })
@@ -229,7 +247,20 @@ struct Search<'a> {
     steps: usize,
 }
 
-impl Search<'_> {
+impl<'a> Search<'a> {
+    fn new(reference: &'a Circuit, learner: &'a Circuit) -> Self {
+        Search {
+            reference,
+            learner,
+            to: vec![None; learner.nodes],
+            from: vec![None; reference.nodes],
+            used: vec![false; reference.parts.len()],
+            pairs: vec![0; learner.parts.len()],
+            deepest: 0,
+            steps: 0,
+        }
+    }
+
     fn place(&mut self, l: usize) -> bool {
         if l == self.learner.parts.len() {
             return true;

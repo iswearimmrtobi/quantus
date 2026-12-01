@@ -19,7 +19,11 @@ fn part(id: &str, value: &str, a: (i64, i64), b: (i64, i64)) -> Value {
 }
 
 fn compare(reference: Vec<Value>, learner: Vec<Value>) -> CompareResponse {
-    let request: CompareRequest = serde_json::from_value(json!({ "reference": reference, "learner": learner })).unwrap();
+    compare_at(reference, learner, json!([]))
+}
+
+fn compare_at(reference: Vec<Value>, learner: Vec<Value>, points: Value) -> CompareResponse {
+    let request: CompareRequest = serde_json::from_value(json!({ "reference": reference, "learner": learner, "points": points })).unwrap();
     compare_circuits(&Settings::default(), &request).unwrap()
 }
 
@@ -117,4 +121,20 @@ fn compares_a_drawing_with_open_ends() {
     let mut open = reference();
     open.remove(2);
     assert_eq!(compare(reference(), open).difference, Some(Difference::Missing { part: "R2".into() }));
+}
+
+#[test]
+fn finds_the_points_of_the_reference_in_the_drawing() {
+    let moved: Vec<Value> = reference()
+        .into_iter()
+        .map(|mut p| {
+            for end in ["pa", "pb"] {
+                p[end]["x"] = json!(p[end]["x"].as_i64().unwrap() + 10);
+            }
+            p
+        })
+        .collect();
+    // The point between R1 and R2, and one on no node.
+    let answer = compare_at(reference(), moved, json!([{ "x": 4, "y": 0 }, { "x": 9, "y": 9 }]));
+    assert_eq!(answer.points, vec![Some(quantus_core::kirchhoff::Point::new(14, 0)), None]);
 }
