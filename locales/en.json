@@ -1219,7 +1219,6 @@
     "core.electro.reverse.target_cannot_reached": "the target cannot be reached",
     "core.electro.reverse.unknown": "Unknown: {}",
     "core.electro.reverse.unknown_supply_voltage_missing": "Unknown: the supply voltage is missing",
-    "core.electro.solve.ac_not_yet": "{}: AC circuits can't be solved yet.",
     "core.electro.solve.depends": "depends on {ids}",
     "core.electro.solve.did_not_converge": "did not converge",
     "core.electro.solve.element_exists_twice": "Element {} exists twice.",

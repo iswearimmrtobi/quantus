@@ -1,4 +1,10 @@
-//! Linear DC solver: modified nodal analysis on exact values, with the Known/Unknown logic.
+//! Circuit solver: modified nodal analysis, with the Known/Unknown logic.
+//!
+//! An AC circuit is solved once per frequency of its sources (a harmonic), with every other
+//! source switched off, and the results are added up (superposition). At 0 Hz the arithmetic is
+//! exact; above, admittances iωC, 1/(iωL) and 1/Z make it complex, and the solve rounds to
+//! `precision + 8` digits after every step, so those results are converged rather than exact
+//! and two runs are compared with a tolerance, as for a power load.
 //!
 //! Every parameter that is missing becomes an unknown. The network is solved once with test
 //! values for all unknowns, then once more per unknown with that one changed. A result is known
@@ -180,22 +186,9 @@ pub fn solve(circuit: &Circuit) -> Result<Solution> {
 }
 
 /// Like [`solve`]; `precision` is the number of significant digits the results of a circuit with
-/// a power load are converged to (a linear circuit is exact anyway).
+/// a power load or an AC source are converged to (a DC circuit without a load is exact anyway).
 pub fn solve_at(circuit: &Circuit, precision: usize) -> Result<Solution> {
     let model = Model::new(circuit)?;
-    // Until the phasor solver is complete (AC A3).
-    for element in &circuit.elements {
-        if matches!(
-            element.kind,
-            ElementKind::VoltageSource { ac: Some(_), .. }
-                | ElementKind::CurrentSource { ac: Some(_), .. }
-                | ElementKind::Capacitor { .. }
-                | ElementKind::Inductor { .. }
-                | ElementKind::Impedance { .. }
-        ) {
-            return Err(QuantusError::other(msg!("core.electro.solve.ac_not_yet", element.id)));
-        }
-    }
     let nonlinear = circuit.elements.iter().any(|e| matches!(e.kind, ElementKind::PowerLoad { .. }));
 
     let ac = has_ac(circuit)?;
@@ -1588,22 +1581,5 @@ mod tests {
         let root = magnitude(&Value::one().add(&Value::I)).unwrap();
         assert!(at_most(&root, &Value::ratio(1415, 1000)).unwrap() && !at_most(&root, &Value::ratio(1414, 1000)).unwrap());
         assert_eq!(magnitude(&Value::int(-2)).unwrap(), Value::int(2));
-    }
-
-    // Until the phasor solver (AC A3) is there.
-    #[test]
-    fn ac_parts_and_sources_are_refused_for_now() {
-        let ac = Some(crate::electro::Ac { frequency: q(50, "Hz"), phase: None });
-        for kind in [
-            ElementKind::Capacitor { c: q(1, "F") },
-            ElementKind::Inductor { l: q(1, "H") },
-            ElementKind::Impedance { z: q(1, "Ω") },
-            ElementKind::VoltageSource { u: q(1, "V"), internal_resistance: None, ac: ac.clone() },
-            ElementKind::CurrentSource { i: q(1, "A"), internal_conductance: None, ac: ac.clone() },
-        ] {
-            let c = circuit(&[0, 1], vec![source("U1", 1, 0, Some(5)), element("X1", 1, 0, kind)]);
-            let error = solve(&c).unwrap_err().to_string();
-            assert!(error.contains("X1") && error.contains("AC"), "{error}");
-        }
     }
 }

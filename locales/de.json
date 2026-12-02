@@ -1219,7 +1219,6 @@
     "core.electro.reverse.target_cannot_reached": "the target cannot be reached",
     "core.electro.reverse.unknown": "Unbekannt: {}",
     "core.electro.reverse.unknown_supply_voltage_missing": "Unbekannt: Versorgungsspannung fehlt",
-    "core.electro.solve.ac_not_yet": "{}: Wechselstromschaltungen lassen sich noch nicht berechnen.",
     "core.electro.solve.depends": "hängt von {ids} ab",
     "core.electro.solve.did_not_converge": "nicht konvergiert",
     "core.electro.solve.element_exists_twice": "Das Bauteil {} kommt doppelt vor.",
