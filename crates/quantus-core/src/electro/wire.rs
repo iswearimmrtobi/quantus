@@ -25,6 +25,9 @@ pub struct Wire {
     pub c_per_m: Option<PhysicalQuantity>,
 }
 
+/// An inductance and a capacitance, in this order (or both per metre).
+type Pair = (PhysicalQuantity, PhysicalQuantity);
+
 /// What the user should know about a resistance that was computed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Warning {
@@ -119,7 +122,7 @@ impl Wire {
 
     /// The inductance and capacitance per metre `(L', C')` in H/m and F/m, or `None` if neither
     /// is given; the other one is then 0.
-    pub fn per_metre(&self) -> Result<Option<(PhysicalQuantity, PhysicalQuantity)>> {
+    pub fn per_metre(&self) -> Result<Option<Pair>> {
         if self.l_per_m.is_none() && self.c_per_m.is_none() {
             return Ok(None);
         }
@@ -138,7 +141,7 @@ impl Wire {
 
     /// The wire's inductance L = L'·length in H and capacitance C = C'·length in F, or `None`
     /// without L' and C'. Without a length there are none either, and a note says so.
-    pub fn inductance_capacitance(&self) -> Result<(Option<(PhysicalQuantity, PhysicalQuantity)>, Vec<Warning>)> {
+    pub fn inductance_capacitance(&self) -> Result<(Option<Pair>, Vec<Warning>)> {
         let Some((l, c)) = self.per_metre()? else { return Ok((None, vec![])) };
         let Some(length) = &self.length else { return Ok((None, vec![Warning::PerMetreWithoutLength])) };
         let length = length.to(&find("m").expect("unit is registered"))?;

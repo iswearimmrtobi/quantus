@@ -200,17 +200,17 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - `a → m`: `Resistor(R)`, or `Short` if R = 0
   - `m → b`: `Inductor(L)`, or a direct connection if L = 0 (then `m` is merged into `b`)
   - `a → GROUND` and `b → GROUND`: `Capacitor(C/2)` each, if C > 0
-  - The element's current is the current at `a` (the first branch); the power is the sum, as
-    for the potentiometer (`seen`).
+  - The element's current is the current into `a`: the series branch (the first, as for the
+    potentiometer, `seen`) plus the C/2 at `a`, so Kirchhoff holds at `a`. The power is the sum.
 - [x] At DC: unchanged (`R` only).
 - [x] Note `core.electro.wire.capacitance_to_ground`: "C' is taken against ground".
-- [ ] Tests:
+- [x] Tests:
   - `a_cable_with_inductance_drops_more_at_50_hz`: compare with a hand calculation,
     |Z| = √(R² + (ωL)²)
   - `a_cable_capacitance_draws_current_without_a_load`: an open-ended cable carries
     I = U·ωC/2·…; check the current at the source against a hand formula
   - `a_pi_wire_is_plain_at_dc`
-- [ ] Check as in A3.
+- [x] Check as in A3.
 
 ### A5 Interface: requests (`electro/interface.rs`)
 - [ ] `ElementRequest` gains `c`, `l`, `z`, `f` and `phase` (`Option<String>`). Update its doc

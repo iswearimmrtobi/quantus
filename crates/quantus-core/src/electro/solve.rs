@@ -678,7 +678,8 @@ impl<'a> Model<'a> {
             };
             match &element.kind {
                 ElementKind::Resistor { .. } => branches.push(resistive(n, a, b, main())),
-                // π-model: R and L in series from `a` to `b`, half of C from each end to ground.
+                // π-model: R and L in series from `a` to `b`, half of C from each end to ground; the
+                // series branch comes first.
                 // At 0 Hz the inductance is a short and the capacitance open.
                 ElementKind::Wire(_) => {
                     let r = self.wire_resistance[n].clone();
@@ -942,10 +943,14 @@ impl<'a> Model<'a> {
                 _ => unreachable!("a passive branch has an admittance"),
             };
             let slot = &mut elements[branch.element];
-            // The first branch of a potentiometer or a π-wire is the one at `a`.
+            // The first branch of a potentiometer or a π-wire is the one at `a`. The current into
+            // a π-wire at `a` also feeds its capacitance there.
+            let element = &self.circuit.elements[branch.element];
             if !seen[branch.element] {
                 seen[branch.element] = true;
                 slot[1] = i.clone();
+            } else if matches!(element.kind, ElementKind::Wire(_)) && matches!(branch.kind, BranchKind::Capacitor(_)) && branch.a == element.a {
+                slot[1] = slot[1].add(&i);
             }
             // S = U·I*, which is U·I at 0 Hz.
             let power = if ac { v.mul(&i.conjugate().expect("a phasor is a + b·i")) } else { v.mul(&i) };
@@ -1811,6 +1816,78 @@ mod tests {
         assert_eq!(node(&s, 2), &depends);
         assert_eq!(result(&s, "R1").current, depends);
         assert_eq!(result(&s, "C1").reactive, depends);
+    }
+
+    /// A wire of 1 m with R = `ohms` and the given L' in H/m and C' in F/m.
+    fn pi_wire(id: &str, a: u32, b: u32, ohms: i64, l: Value, c: Value) -> Element {
+        let per_metre = |symbol: &str| unit(symbol).divide(&unit("m"));
+        let wire = Wire {
+            length: q(1, "m"),
+            r_override: q(ohms, "Ω"),
+            l_per_m: Some(PhysicalQuantity::new(l, per_metre("H"))),
+            c_per_m: Some(PhysicalQuantity::new(c, per_metre("F"))),
+            ..Wire::default()
+        };
+        element(id, a, b, ElementKind::Wire(Box::new(wire)))
+    }
+
+    /// |x|².
+    fn squared(x: &Value) -> Value {
+        let (re, im) = x.re_im().unwrap();
+        re.mul(&re).add(&im.mul(&im))
+    }
+
+    #[test]
+    fn a_cable_with_inductance_drops_more_at_50_hz() {
+        // 10 V over a cable of 1 Ω and ωL = 4 Ω and a 2 Ω load: |Z| = √((1 + 2)² + 4²) = 5 Ω.
+        let l = Value::int(4).div(&Value::int(100).mul(&Value::Pi)).unwrap();
+        let cable = |source: Element| {
+            circuit(&[0, 1, 2], vec![source, pi_wire("W1", 1, 2, 1, l.clone(), Value::zero()), resistor("R1", 2, 0, Some(2))])
+        };
+        let s = solve(&cable(ac_source("V1", 1, 0, 10, Some(50)))).unwrap();
+        let wire = result(&s, "W1");
+        // |I| = 2 A, |U_W| = 2·√(1² + 4²).
+        assert!(near(&squared(&known(&wire.current)), &Value::int(4), 45));
+        assert!(near(&squared(&known(&wire.voltage)), &Value::int(68), 45));
+        assert!(near(&known(&wire.power), &Value::int(4), 45));
+        assert!(near(&known(&wire.reactive), &Value::int(16), 45));
+        assert!(near(&squared(&known(node(&s, 2))), &Value::int(16), 45));
+        // The internal node stays inside.
+        assert_eq!(s.nodes.len(), 3);
+        // At DC only the resistance drops: 10 V · 1/3.
+        let s = solve(&cable(source("V1", 1, 0, Some(10)))).unwrap();
+        assert_eq!(known(&result(&s, "W1").voltage), Value::ratio(10, 3));
+    }
+
+    #[test]
+    fn a_cable_capacitance_draws_current_without_a_load() {
+        // 10 V at 50 Hz into an open cable of 1 Ω with ωC/2 = 1 S: the C/2 at the source takes
+        // 10·i A, the far one 10/(1 − i) = 5 + 5i A through the resistance.
+        let c = Value::int(2).div(&Value::int(100).mul(&Value::Pi)).unwrap();
+        let open = circuit(&[0, 1, 2], vec![ac_source("V1", 1, 0, 10, Some(50)), pi_wire("W1", 1, 2, 1, Value::zero(), c)]);
+        let s = solve(&open).unwrap();
+        // |5 + 15i|² = 250, at the source and into the cable.
+        assert!(near(&squared(&known(&result(&s, "V1").current)), &Value::int(250), 45));
+        let wire = result(&s, "W1");
+        assert!(near(&squared(&known(&wire.current)), &Value::int(250), 45));
+        // P = |5 + 5i|²·1 Ω = 50 W; Q = −(|10i|² + |5 + 5i|²) = −150 var.
+        assert!(near(&known(&wire.power), &Value::int(50), 45));
+        assert!(near(&known(&wire.reactive), &Value::int(-150), 45));
+        assert_eq!(wire.notes, vec!["C' is taken against ground".to_string()]);
+    }
+
+    #[test]
+    fn a_pi_wire_is_plain_at_dc() {
+        let plain = solve(&reference(Some(230))).unwrap();
+        let mut c = reference(Some(230));
+        for e in &mut c.elements {
+            if let ElementKind::Wire(w) = &mut e.kind {
+                let per_metre = |symbol: &str| unit(symbol).divide(&unit("m"));
+                w.l_per_m = Some(PhysicalQuantity::new(Value::ratio(1, 1_000_000), per_metre("H")));
+                w.c_per_m = Some(PhysicalQuantity::new(Value::ratio(1, 10_000_000_000), per_metre("F")));
+            }
+        }
+        assert_eq!(solve(&c).unwrap(), plain);
     }
 
     #[test]
