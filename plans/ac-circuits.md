@@ -87,7 +87,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - `Impedance(Value)`: Z in Ω, may be complex
   - `VoltageSource { u, r }` and `CurrentSource { i, g }`: `u` and `i` become phasors (`Value`,
     possibly complex). The type is unchanged.
-- [ ] `Model::new`:
+- [x] `Model::new`:
   - `Capacitor`: `nonnegative(c, F)` in slot `which: 0`.
   - `Inductor`: `nonnegative(l, H)` in slot `which: 0`.
   - `Impedance`: converted to Ω. The check that Re z ≥ 0 uses `real_part()`, with the new error
@@ -96,7 +96,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
     `Model.frequency: Vec<Option<Value>>`. Its phase is converted to rad (a plain number counts as
     degrees; that is done in A6), 0 if absent, and kept in `Model.phase: Vec<Value>`.
   - A missing frequency is **not** a slot. It is held in `Model.missing_frequency: Vec<usize>`.
-- [ ] `Model::frequencies()`: the distinct exact frequencies of all sources, DC (0) first, then
+- [x] `Model::frequencies()`: the distinct exact frequencies of all sources, DC (0) first, then
   ascending. A DC source counts as 0, and an AC source at `0 Hz` joins it.
 - [ ] `Model::lower(values, loads, active: f)`:
   - Lowers only the sources of frequency `f`. A source of another frequency is switched off: a

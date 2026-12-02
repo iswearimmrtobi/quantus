@@ -80,7 +80,9 @@ pub struct Solution {
     pub elements: Vec<ElementResult>,
 }
 
-/// A parameter of an element: `which` 0 is its main value (R, U, I, R_total), 1 the potentiometer position.
+/// A parameter of an element: `which` 0 is its main value (R, U, I, R_total, P, C, L, Z), 1 the
+/// potentiometer position. The frequency of an AC source is not one: without it no harmonic can
+/// be split off, so it is held apart ([`Model::missing_frequency`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct Slot {
     element: usize,
@@ -126,6 +128,19 @@ pub fn solve(circuit: &Circuit) -> Result<Solution> {
 /// a power load are converged to (a linear circuit is exact anyway).
 pub fn solve_at(circuit: &Circuit, precision: usize) -> Result<Solution> {
     let model = Model::new(circuit)?;
+    // Until the phasor solver is complete (AC A3).
+    for element in &circuit.elements {
+        if matches!(
+            element.kind,
+            ElementKind::VoltageSource { ac: Some(_), .. }
+                | ElementKind::CurrentSource { ac: Some(_), .. }
+                | ElementKind::Capacitor { .. }
+                | ElementKind::Inductor { .. }
+                | ElementKind::Impedance { .. }
+        ) {
+            return Err(QuantusError::other(msg!("core.electro.solve.ac_not_yet", element.id)));
+        }
+    }
     let nonlinear = circuit.elements.iter().any(|e| matches!(e.kind, ElementKind::PowerLoad { .. }));
 
     let unknown: Vec<Slot> = model.params.iter().filter(|(_, v)| v.is_none()).map(|(s, _)| *s).collect();
@@ -273,7 +288,7 @@ fn test_value(which: u8, n: usize, changed: bool, load: bool) -> Value {
     }
 }
 
-/// The circuit with its parameters converted to exact values in Ω, V and A.
+/// The circuit with its parameters converted to exact values in Ω, V, A, W, F, H, Hz and rad.
 struct Model<'a> {
     circuit: &'a Circuit,
     /// `None` is a missing parameter.
@@ -283,6 +298,14 @@ struct Model<'a> {
     wire_resistance: Vec<Value>,
     notes: Vec<Vec<String>>,
     index: HashMap<u32, usize>,
+    /// The frequency of each element: 0 for a DC source, `None` for an element that is no source
+    /// and for an AC source whose frequency is missing.
+    frequency: Vec<Option<Value>>,
+    /// The phase of each AC source, 0 for every other element and for a source at 0 Hz, which
+    /// is a DC source of its value.
+    phase: Vec<Value>,
+    /// The AC sources whose frequency is missing.
+    missing_frequency: Vec<usize>,
 }
 
 impl<'a> Model<'a> {
@@ -322,17 +345,32 @@ impl<'a> Model<'a> {
         let mut internal = Vec::new();
         let mut wire_resistance = Vec::new();
         let mut notes = Vec::new();
+        let mut frequency = Vec::new();
+        let mut phase = Vec::new();
+        let mut missing_frequency = Vec::new();
         for (n, element) in circuit.elements.iter().enumerate() {
             let main = Slot { element: n, which: 0 };
             let mut note = Vec::new();
             let mut inner = Value::zero();
             let mut wire = Value::zero();
-            if matches!(
-                element.kind,
-                ElementKind::VoltageSource { ac: Some(_), .. } | ElementKind::CurrentSource { ac: Some(_), .. }
-            ) {
-                return Err(QuantusError::other(msg!("core.electro.solve.ac_not_yet", element.id)));
+            let (mut f, mut angle) = (None, Value::zero());
+            if let ElementKind::VoltageSource { ac, .. } | ElementKind::CurrentSource { ac, .. } = &element.kind {
+                f = Some(Value::zero());
+                if let Some(ac) = ac {
+                    f = nonnegative(&ac.frequency, &unit("Hz"), &element.id)?;
+                    match &f {
+                        None => missing_frequency.push(n),
+                        Some(f) if f.is_zero() => {}
+                        Some(_) => {
+                            if let Some(p) = &ac.phase {
+                                angle = p.to(&unit("rad"))?.value;
+                            }
+                        }
+                    }
+                }
             }
+            frequency.push(f);
+            phase.push(angle);
             match &element.kind {
                 ElementKind::Resistor { r } => {
                     params.insert(main, nonnegative(r, &ohm, &element.id)?);
@@ -365,15 +403,51 @@ impl<'a> Model<'a> {
                     }
                     params.insert(Slot { element: n, which: 1 }, position.clone());
                 }
-                ElementKind::Capacitor { .. } | ElementKind::Inductor { .. } | ElementKind::Impedance { .. } => {
-                    return Err(QuantusError::other(msg!("core.electro.solve.ac_not_yet", element.id)));
+                ElementKind::Capacitor { c } => {
+                    params.insert(main, nonnegative(c, &unit("F"), &element.id)?);
+                }
+                ElementKind::Inductor { l } => {
+                    params.insert(main, nonnegative(l, &unit("H"), &element.id)?);
+                }
+                ElementKind::Impedance { z } => {
+                    let z = z.as_ref().map(|z| z.to(&ohm)).transpose()?.map(|z| z.value);
+                    if let Some(z) = &z {
+                        let negative = || QuantusError::other(msg!("core.electro.solve.impedance_negative_real", element.id));
+                        if z.real_part().ok_or_else(negative)?.is_negative()? {
+                            return Err(negative());
+                        }
+                    }
+                    params.insert(main, z);
                 }
             }
             internal.push(inner);
             wire_resistance.push(wire);
             notes.push(note);
         }
-        Ok(Model { circuit, params, internal, wire_resistance, notes, index })
+        Ok(Model { circuit, params, internal, wire_resistance, notes, index, frequency, phase, missing_frequency })
+    }
+
+    /// The distinct frequencies of the sources in ascending order, so DC (0) first if there is a
+    /// DC source or an AC source at 0 Hz. A circuit without a source has the DC one.
+    fn frequencies(&self) -> Result<Vec<Value>> {
+        let mut list: Vec<Value> = Vec::new();
+        for f in self.frequency.iter().flatten() {
+            if list.iter().any(|g| g.sub(f).is_zero()) {
+                continue;
+            }
+            let mut at = list.len();
+            for (k, g) in list.iter().enumerate() {
+                if f.sub(g).is_negative()? {
+                    at = k;
+                    break;
+                }
+            }
+            list.insert(at, f.clone());
+        }
+        if list.is_empty() {
+            list.push(Value::zero());
+        }
+        Ok(list)
     }
 
     /// The branches of the network for complete parameters.
@@ -1048,6 +1122,56 @@ mod tests {
         let s = solve(&c).unwrap();
         assert!(close(&known(node(&s, 2)), 9, 40));
         assert!(matches!(result(&s, "R2").current, Output::Unknown(_)));
+    }
+
+    fn ac_source(id: &str, a: u32, b: u32, volts: i64, hertz: Option<i64>) -> Element {
+        let ac = crate::electro::Ac { frequency: hertz.and_then(|f| q(f, "Hz")), phase: None };
+        element(id, a, b, ElementKind::VoltageSource { u: q(volts, "V"), internal_resistance: None, ac: Some(ac) })
+    }
+
+    fn ohms(re: i64, im: i64) -> Option<PhysicalQuantity> {
+        Some(PhysicalQuantity::new(Value::int(re).add(&Value::int(im).mul(&Value::I)), unit("Ω")))
+    }
+
+    #[test]
+    fn the_frequencies_are_distinct_and_ascending() {
+        let c = circuit(
+            &[0, 1, 2, 3],
+            vec![
+                ac_source("V1", 1, 0, 1, Some(1000)),
+                ac_source("V2", 2, 1, 1, Some(50)),
+                source("V3", 3, 2, Some(1)),
+                ac_source("V4", 3, 0, 1, Some(50)),
+                ac_source("V5", 3, 0, 1, Some(0)),
+                ac_source("V6", 3, 0, 1, None),
+            ],
+        );
+        let model = Model::new(&c).unwrap();
+        assert_eq!(model.frequencies().unwrap(), vec![Value::zero(), Value::int(50), Value::int(1000)]);
+        assert_eq!(model.missing_frequency, vec![5]);
+        assert_eq!(Model::new(&circuit(&[0], vec![])).unwrap().frequencies().unwrap(), vec![Value::zero()]);
+    }
+
+    #[test]
+    fn the_phase_is_kept_in_radians_and_dropped_at_0_hz() {
+        let phased = |hertz| {
+            let ac = crate::electro::Ac { frequency: q(hertz, "Hz"), phase: q(2, "rad") };
+            circuit(&[0, 1], vec![element("V1", 1, 0, ElementKind::VoltageSource { u: q(1, "V"), internal_resistance: None, ac: Some(ac) })])
+        };
+        assert_eq!(Model::new(&phased(50)).unwrap().phase, vec![Value::int(2)]);
+        assert_eq!(Model::new(&phased(0)).unwrap().phase, vec![Value::zero()]);
+    }
+
+    #[test]
+    fn an_impedance_with_negative_resistance_is_refused() {
+        let c = |z| circuit(&[0, 1], vec![ac_source("V1", 1, 0, 1, Some(50)), element("Z1", 1, 0, ElementKind::Impedance { z })]);
+        assert_eq!(
+            solve(&c(ohms(-3, 4))).unwrap_err().to_string(),
+            "The real part of the impedance of Z1 must not be negative."
+        );
+        assert!(Model::new(&c(ohms(0, -4))).is_ok());
+        let farads = circuit(&[0, 1], vec![element("C1", 1, 0, ElementKind::Capacitor { c: q(-1, "F") })]);
+        assert!(Model::new(&farads).is_err());
     }
 
     // Until the phasor solver (AC A3) is there.
