@@ -56,10 +56,9 @@ fn the_theme_list_previews_keeps_and_restores() {
 
     press(&mut app, &OPEN);
     let Some(Edit::Themes { names, selected: 0, .. }) = edit(&app) else { panic!("no themes: {:?}", edit(&app)) };
-    assert_eq!(
-        names,
-        &["Dunkel", "Hell", "Schwarz", "Papier", "Hoher Kontrast dunkel", "Hoher Kontrast hell", "broken (!)", "Abendrot"]
-    );
+    assert_eq!(names.len(), quantus_themes::BUILT_IN.len() + 2);
+    assert_eq!(names[..4], ["Dunkel", "Hell", "Schwarz", "Papier"]);
+    assert_eq!(names[names.len() - 2..], ["broken (!)", "Abendrot"]);
     let _ = Frame::new(&app);
 
     // ↓ shows the light theme at once, ← goes back to the dark one.

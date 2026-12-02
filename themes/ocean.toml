@@ -1,0 +1,60 @@
+# Deep navy with teal and sea-green, coral for errors.
+
+name = { en = "Ocean", de = "Ozean" }
+
+[colors]
+background = "#0b1d2b"
+surface = "#0f2536"
+surface-raised = "#143044"
+surface-hover = "#1a3a52"
+hairline = "#1d3e57"
+hairline-strong = "#2f5c7d"
+text = "#e6f4fa"
+text-muted = "#9cc3d6"
+text-faint = "#557b92"
+primary = "#4fd1c5"
+primary-dim = "#154a4e"
+accent = "#7fb8ff"
+accent-dim = "#1f3e66"
+danger = "#ff8a7a"
+glow = "#4fd1c530"
+overlay = "#04101859"
+overlay-strong = "#04101899"
+point-zero = "#4fd1c5"
+point-y-intercept = "#7fb8ff"
+point-max = "#ff8a7a"
+point-min = "#a9a2ff"
+point-inflection = "#8ee0a8"
+point-saddle = "#ffd27f"
+geometry-0 = "#4fd1c5"
+geometry-1 = "#7fb8ff"
+geometry-2 = "#ff8a7a"
+geometry-3 = "#ffd27f"
+geometry-4 = "#8ee0a8"
+geometry-5 = "#a9a2ff"
+geometry-6 = "#f0a070"
+geometry-7 = "#e6f4fa"
+
+[handheld]
+result = "#4fd1c5"
+error = "#ff8a7a"
+shift = "#ffd27f"
+alpha = "#8ee0a8"
+unit = "#7fb8ff"
+# One pair per mode tile, in the order of the mode menu: the tile, and the chosen tile.
+tiles = [
+    ["#2b5a42", "#3c7c5c"],
+    ["#2b565a", "#3c777c"],
+    ["#2b3b5a", "#3c527c"],
+    ["#2b5a48", "#3c7c63"],
+    ["#2b515a", "#3c707c"],
+    ["#2b365a", "#3c4a7c"],
+    ["#2b5a4d", "#3c7c6b"],
+    ["#2b4b5a", "#3c687c"],
+    ["#2b305a", "#3c437c"],
+    ["#2b5a52", "#3c7c72"],
+    ["#2b465a", "#3c617c"],
+    ["#39394c", "#4f4f69"],
+    ["#2b5a58", "#3c7c79"],
+    ["#344150", "#495a6f"],
+]

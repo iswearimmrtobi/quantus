@@ -6,7 +6,7 @@ title: Themes
 # Themes
 
 A theme sets every colour of Quantus: the background, the text, the results, the curves and points
-of the graphs, and on the handheld the menus and mode tiles. Quantus comes with six themes:
+of the graphs, and on the handheld the menus and mode tiles. Quantus comes with these themes:
 
 | Theme | Id | Looks |
 |---|---|---|
@@ -16,6 +16,27 @@ of the graphs, and on the handheld the menus and mode tiles. Quantus comes with 
 | **Paper** | `paper` | warm off-white with ink blue and rust instead of purple |
 | **High contrast dark** | `contrast-dark` | white on black, strong lines, graph colours that colour-blind eyes tell apart |
 | **High contrast light** | `contrast-light` | the same in black on white; also the one for the handheld in sunlight |
+| **Colour-blind dark** | `colorblind-dark` | Dark, with graph colours that every kind of colour blindness tells apart (Okabe–Ito) |
+| **Colour-blind light** | `colorblind-light` | the same for Light |
+| **Graphite** | `graphite` | neutral grey without a tint, one blue accent |
+| **Night** | `night` | dim amber on dark brown, little blue light, for reading in bed |
+| **Blueprint** | `blueprint` | white and pale cyan on deep blueprint blue |
+| **Chalkboard** | `chalkboard` | chalk white and pastel chalk on a slate-green board |
+| **Ocean** | `ocean` | deep navy with teal, coral for errors |
+| **Forest** | `forest` | dark moss green with gold and leaf green |
+| **Synthwave** | `synthwave` | deep violet with neon pink and cyan |
+| **Rosé** | `rose` | light, soft pink with berry and plum |
+| **Phosphor** | `phosphor` | a green CRT terminal |
+| **Amber** | `amber` | an amber CRT terminal |
+| **LCD** | `lcd` | an old calculator's display: dark ink on grey-green |
+| **Solarized dark** | `solarized-dark` | after [Solarized](https://ethanschoonover.com/solarized/) by Ethan Schoonover |
+| **Solarized light** | `solarized-light` | the same, light |
+| **Nord** | `nord` | after [Nord](https://www.nordtheme.com/) by Arctic Ice Studio |
+| **Gruvbox dark** | `gruvbox-dark` | after [Gruvbox](https://github.com/morhetz/gruvbox) by Pavel Pertsev |
+| **Gruvbox light** | `gruvbox-light` | the same, light |
+| **Dracula** | `dracula` | after [Dracula](https://draculatheme.com/) by Zeno Rocha |
+| **Catppuccin Mocha** | `catppuccin-mocha` | after [Catppuccin](https://catppuccin.com/), dark |
+| **Catppuccin Latte** | `catppuccin-latte` | the same, light |
 
 You can add your own: a theme is one small text file, and the same file works in the desktop app
 and on the handheld. [Theme files](../reference/themes.md) describes how to write one.

@@ -7,6 +7,10 @@ and the versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- 21 more built-in themes: Colour-blind dark and light (graph colours from the Okabe–Ito palette),
+  Graphite, Night, Blueprint, Chalkboard, Ocean, Forest, Synthwave, Rosé, Phosphor, Amber and LCD,
+  and after known editor palettes Solarized dark and light, Nord, Gruvbox dark and light, Dracula,
+  and Catppuccin Mocha and Latte.
 - Core: a resistor can be given by its rating, the voltage and power on its rating plate, instead
   of its resistance: `R = U_N² / P_N`, so its power follows the voltage it really gets.
 - Circuit editor: a resistor's inspector takes its rated voltage and power instead of its resistance.

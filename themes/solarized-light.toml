@@ -1,0 +1,62 @@
+# Solarized, light.
+# Colours of Solarized by Ethan Schoonover (MIT), https://ethanschoonover.com/solarized/
+
+name = { en = "Solarized light", de = "Solarized hell" }
+base = "light"
+
+[colors]
+background = "#fdf6e3"
+surface = "#fffcf2"
+surface-raised = "#eee8d5"
+surface-hover = "#e6dfc9"
+hairline = "#e3dcc6"
+hairline-strong = "#cbc3aa"
+text = "#073642"
+text-muted = "#586e75"
+text-faint = "#93a1a1"
+primary = "#268bd2"
+primary-dim = "#d5e6ef"
+accent = "#6c71c4"
+accent-dim = "#e4e1f0"
+danger = "#dc322f"
+glow = "#00000000"
+overlay = "#07364233"
+overlay-strong = "#07364266"
+point-zero = "#859900"
+point-y-intercept = "#268bd2"
+point-max = "#dc322f"
+point-min = "#6c71c4"
+point-inflection = "#d33682"
+point-saddle = "#b58900"
+geometry-0 = "#268bd2"
+geometry-1 = "#859900"
+geometry-2 = "#dc322f"
+geometry-3 = "#b58900"
+geometry-4 = "#2aa198"
+geometry-5 = "#d33682"
+geometry-6 = "#cb4b16"
+geometry-7 = "#6c71c4"
+
+[handheld]
+result = "#268bd2"
+error = "#dc322f"
+shift = "#b58900"
+alpha = "#859900"
+unit = "#6c71c4"
+# One pair per mode tile, in the order of the mode menu: the tile, and the chosen tile.
+tiles = [
+    ["#ede0d4", "#e0ccb8"],
+    ["#ede5d4", "#e0d4b8"],
+    ["#edead4", "#e0dcb8"],
+    ["#ede1d4", "#e0ceb8"],
+    ["#ede6d4", "#e0d5b8"],
+    ["#edebd4", "#e0ddb8"],
+    ["#ede2d4", "#e0cfb8"],
+    ["#ede7d4", "#e0d7b8"],
+    ["#edecd4", "#e0dfb8"],
+    ["#ede3d4", "#e0d1b8"],
+    ["#ede8d4", "#e0d9b8"],
+    ["#e5e5dc", "#d4d4c4"],
+    ["#ede4d4", "#e0d2b8"],
+    ["#e8e5d9", "#d8d4c0"],
+]

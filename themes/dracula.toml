@@ -1,0 +1,61 @@
+# Dracula: dark blue-grey with purple, pink and neon green.
+# Colours of Dracula by Zeno Rocha (MIT), https://draculatheme.com/
+
+name = { en = "Dracula", de = "Dracula" }
+
+[colors]
+background = "#21222c"
+surface = "#282a36"
+surface-raised = "#343746"
+surface-hover = "#44475a"
+hairline = "#3a3d4e"
+hairline-strong = "#6272a4"
+text = "#f8f8f2"
+text-muted = "#b4b8d0"
+text-faint = "#6272a4"
+primary = "#bd93f9"
+primary-dim = "#4a3d6b"
+accent = "#ff79c6"
+accent-dim = "#5a3550"
+danger = "#ff5555"
+glow = "#bd93f930"
+overlay = "#0c0c1059"
+overlay-strong = "#0c0c1099"
+point-zero = "#50fa7b"
+point-y-intercept = "#8be9fd"
+point-max = "#ff5555"
+point-min = "#bd93f9"
+point-inflection = "#ff79c6"
+point-saddle = "#f1fa8c"
+geometry-0 = "#bd93f9"
+geometry-1 = "#50fa7b"
+geometry-2 = "#ff79c6"
+geometry-3 = "#f1fa8c"
+geometry-4 = "#8be9fd"
+geometry-5 = "#ffb86c"
+geometry-6 = "#ff5555"
+geometry-7 = "#f8f8f2"
+
+[handheld]
+result = "#bd93f9"
+error = "#ff5555"
+shift = "#ffb86c"
+alpha = "#50fa7b"
+unit = "#8be9fd"
+# One pair per mode tile, in the order of the mode menu: the tile, and the chosen tile.
+tiles = [
+    ["#483267", "#654691"], # purple
+    ["#323f67", "#465891"], # blue
+    ["#325e67", "#468491"], # teal
+    ["#326751", "#469171"], # green
+    ["#5a6732", "#7e9146"], # olive
+    ["#675532", "#917846"], # amber
+    ["#673f32", "#915846"], # rust
+    ["#67323b", "#914652"], # red
+    ["#67325e", "#914684"], # plum
+    ["#323267", "#464691"], # indigo
+    ["#325167", "#467191"], # steel
+    ["#424757", "#5c647a"], # slate
+    ["#3b6732", "#529146"], # moss
+    ["#553c5d", "#765582"], # mauve
+]

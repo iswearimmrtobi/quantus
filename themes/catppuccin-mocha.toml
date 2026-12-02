@@ -1,0 +1,61 @@
+# Catppuccin Mocha: soothing pastels on dark blue-grey.
+# Colours of Catppuccin (MIT), https://catppuccin.com/
+
+name = { en = "Catppuccin Mocha", de = "Catppuccin Mocha" }
+
+[colors]
+background = "#181825"
+surface = "#1e1e2e"
+surface-raised = "#313244"
+surface-hover = "#45475a"
+hairline = "#313244"
+hairline-strong = "#45475a"
+text = "#cdd6f4"
+text-muted = "#a6adc8"
+text-faint = "#6c7086"
+primary = "#cba6f7"
+primary-dim = "#45375e"
+accent = "#f5c2e7"
+accent-dim = "#4f3d52"
+danger = "#f38ba8"
+glow = "#cba6f730"
+overlay = "#11111b59"
+overlay-strong = "#11111b99"
+point-zero = "#a6e3a1"
+point-y-intercept = "#89b4fa"
+point-max = "#f38ba8"
+point-min = "#b4befe"
+point-inflection = "#f5c2e7"
+point-saddle = "#f9e2af"
+geometry-0 = "#cba6f7"
+geometry-1 = "#a6e3a1"
+geometry-2 = "#f38ba8"
+geometry-3 = "#f9e2af"
+geometry-4 = "#89b4fa"
+geometry-5 = "#f5c2e7"
+geometry-6 = "#fab387"
+geometry-7 = "#94e2d5"
+
+[handheld]
+result = "#cba6f7"
+error = "#f38ba8"
+shift = "#fab387"
+alpha = "#a6e3a1"
+unit = "#89b4fa"
+# One pair per mode tile, in the order of the mode menu: the tile, and the chosen tile.
+tiles = [
+    ["#483267", "#654691"], # purple
+    ["#323f67", "#465891"], # blue
+    ["#325e67", "#468491"], # teal
+    ["#326751", "#469171"], # green
+    ["#5a6732", "#7e9146"], # olive
+    ["#675532", "#917846"], # amber
+    ["#673f32", "#915846"], # rust
+    ["#67323b", "#914652"], # red
+    ["#67325e", "#914684"], # plum
+    ["#323267", "#464691"], # indigo
+    ["#325167", "#467191"], # steel
+    ["#424757", "#5c647a"], # slate
+    ["#3b6732", "#529146"], # moss
+    ["#553c5d", "#765582"], # mauve
+]

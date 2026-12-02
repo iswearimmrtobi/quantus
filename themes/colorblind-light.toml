@@ -1,0 +1,21 @@
+# Light, with the marks of plots and constructions in the Okabe-Ito colours, which stay
+# apart for every kind of colour blindness.
+
+name = { en = "Colour-blind light", de = "Farbenblind hell" }
+base = "light"
+
+[colors]
+point-zero = "#009e73"
+point-y-intercept = "#0072b2"
+point-max = "#d55e00"
+point-min = "#cc79a7"
+point-inflection = "#e69f00"
+point-saddle = "#56b4e9"
+geometry-0 = "#0072b2"
+geometry-1 = "#e69f00"
+geometry-2 = "#009e73"
+geometry-3 = "#d55e00"
+geometry-4 = "#cc79a7"
+geometry-5 = "#56b4e9"
+geometry-6 = "#1d1b26"
+geometry-7 = "#8a7a00"

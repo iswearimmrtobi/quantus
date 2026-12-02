@@ -1,0 +1,61 @@
+# An old calculator's display: dark grey ink on grey-green, almost without colour.
+
+name = { en = "LCD", de = "LCD" }
+base = "light"
+
+[colors]
+background = "#c5cfb4"
+surface = "#ccd6bb"
+surface-raised = "#bdc7aa"
+surface-hover = "#b3bea0"
+hairline = "#a9b494"
+hairline-strong = "#8c9877"
+text = "#1d2218"
+text-muted = "#3e4834"
+text-faint = "#6f7a5f"
+primary = "#2a3324"
+primary-dim = "#b0bb9c"
+accent = "#384330"
+accent-dim = "#a8b391"
+danger = "#6b1f1a"
+glow = "#00000000"
+overlay = "#1d221833"
+overlay-strong = "#1d221866"
+point-zero = "#1f4a2a"
+point-y-intercept = "#1f3a5a"
+point-max = "#6b1f1a"
+point-min = "#3a2a5a"
+point-inflection = "#2a3324"
+point-saddle = "#5a4a10"
+geometry-0 = "#1d2218"
+geometry-1 = "#1f3a5a"
+geometry-2 = "#6b1f1a"
+geometry-3 = "#1f4a2a"
+geometry-4 = "#5a4a10"
+geometry-5 = "#3a2a5a"
+geometry-6 = "#4a5a20"
+geometry-7 = "#5a3a2a"
+
+[handheld]
+result = "#1d2218"
+error = "#6b1f1a"
+shift = "#5a4a10"
+alpha = "#1f4a2a"
+unit = "#1f3a5a"
+# One pair per mode tile, in the order of the mode menu: the tile, and the chosen tile.
+tiles = [
+    ["#bac4ab", "#a1b08d"],
+    ["#c4cdb7", "#abb899"],
+    ["#b2bea2", "#9aa984"],
+    ["#cbd3c0", "#b2bea2"],
+    ["#bfc9b1", "#a6b493"],
+    ["#b5c0a5", "#9cab87"],
+    ["#c6cfba", "#adba9c"],
+    ["#bac4ab", "#a1b08d"],
+    ["#c4cdb7", "#abb899"],
+    ["#b2bea2", "#9aa984"],
+    ["#cbd3c0", "#b2bea2"],
+    ["#bfc9b1", "#a6b493"],
+    ["#b5c0a5", "#9cab87"],
+    ["#c6cfba", "#adba9c"],
+]

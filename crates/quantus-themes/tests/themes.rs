@@ -1,4 +1,6 @@
-use quantus_themes::{built_in, default_theme, find, list, parse, Color, BUILT_IN, COLORS, HANDHELD, TILES};
+use quantus_themes::{
+    built_in, default_theme, find, list, parse, Color, BUILT_IN, COLORS, HANDHELD, TILES,
+};
 
 #[test]
 fn built_in_themes_are_complete_and_without_warnings() {
@@ -19,7 +21,11 @@ fn contrast(a: Color, b: Color) -> f64 {
     let luminance = |c: Color| {
         let channel = |v: u8| {
             let v = f64::from(v) / 255.0;
-            if v <= 0.040_45 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+            if v <= 0.040_45 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
         };
         0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b)
     };
@@ -31,11 +37,18 @@ fn contrast(a: Color, b: Color) -> f64 {
 fn built_in_themes_have_readable_text() {
     for (id, _) in BUILT_IN {
         let theme = built_in(id).unwrap();
-        let least = if id.starts_with("contrast-") { 7.0 } else { 4.5 };
+        let least = if id.starts_with("contrast-") {
+            7.0
+        } else {
+            4.5
+        };
         for text in ["text", "text-muted"] {
             for ground in ["background", "surface"] {
                 let ratio = contrast(theme.color(text), theme.color(ground));
-                assert!(ratio >= least, "{id}: {text} on {ground} is {ratio:.2}:1, needs {least}:1");
+                assert!(
+                    ratio >= least,
+                    "{id}: {text} on {ground} is {ratio:.2}:1, needs {least}:1"
+                );
             }
         }
     }
@@ -74,7 +87,15 @@ fn a_theme_starts_from_its_base() {
 #[test]
 fn colours_may_have_an_opacity() {
     let theme = parse("mine", "[colors]\nglow = \"#FFFFFF80\"").unwrap();
-    assert_eq!(theme.color("glow"), Color { r: 255, g: 255, b: 255, a: 128 });
+    assert_eq!(
+        theme.color("glow"),
+        Color {
+            r: 255,
+            g: 255,
+            b: 255,
+            a: 128
+        }
+    );
     let vars = theme.css_vars();
     assert!(vars.contains(&("--glow".to_string(), "#ffffff80".to_string())));
     assert!(vars.contains(&("--background".to_string(), "#17161d".to_string())));
@@ -96,9 +117,16 @@ fn broken_files_say_why() {
 
 #[test]
 fn unknown_keys_are_warnings() {
-    let theme = parse("mine", "author = \"me\"\n[colors]\nbackgrund = \"#000000\"\n[handheld]\nfoo = \"#000000\"").unwrap();
+    let theme = parse(
+        "mine",
+        "author = \"me\"\n[colors]\nbackgrund = \"#000000\"\n[handheld]\nfoo = \"#000000\"",
+    )
+    .unwrap();
     assert_eq!(theme.warnings.len(), 3, "{:?}", theme.warnings);
-    assert!(theme.warnings.iter().any(|w| w.contains("colors.backgrund")));
+    assert!(theme
+        .warnings
+        .iter()
+        .any(|w| w.contains("colors.backgrund")));
 }
 
 #[test]
@@ -106,14 +134,50 @@ fn users_themes_follow_the_built_in_ones_and_may_replace_them() {
     let user = vec![
         ("zebra".to_string(), "name = \"Zebra\"".to_string()),
         ("broken".to_string(), "[colors]\ntext = \"x\"".to_string()),
-        ("light".to_string(), "name = \"My light\"\nbase = \"light\"".to_string()),
+        (
+            "light".to_string(),
+            "name = \"My light\"\nbase = \"light\"".to_string(),
+        ),
     ];
     let entries = list(user.clone());
     let ids: Vec<&str> = entries.iter().map(|e| e.id.as_str()).collect();
-    assert_eq!(ids, ["dark", "light", "black", "paper", "contrast-dark", "contrast-light", "broken", "zebra"]);
+    assert_eq!(
+        ids,
+        [
+            "dark",
+            "light",
+            "black",
+            "paper",
+            "contrast-dark",
+            "contrast-light",
+            "colorblind-dark",
+            "colorblind-light",
+            "graphite",
+            "night",
+            "blueprint",
+            "chalkboard",
+            "ocean",
+            "forest",
+            "synthwave",
+            "rose",
+            "phosphor",
+            "amber",
+            "lcd",
+            "solarized-dark",
+            "solarized-light",
+            "nord",
+            "gruvbox-dark",
+            "gruvbox-light",
+            "dracula",
+            "catppuccin-mocha",
+            "catppuccin-latte",
+            "broken",
+            "zebra"
+        ]
+    );
     assert!(!entries[1].built_in);
     assert_eq!(entries[1].theme.as_ref().unwrap().name("en"), "My light");
-    assert!(entries[6].theme.is_err());
+    assert!(entries[BUILT_IN.len()].theme.is_err());
 
     assert_eq!(find("light", user.clone()).unwrap().name("en"), "My light");
     assert_eq!(find("dark", user.clone()).unwrap().name("en"), "Dark");

@@ -1,0 +1,61 @@
+# Gruvbox, dark: retro warm brown with yellow and orange.
+# Colours of Gruvbox by Pavel Pertsev (MIT), https://github.com/morhetz/gruvbox
+
+name = { en = "Gruvbox dark", de = "Gruvbox dunkel" }
+
+[colors]
+background = "#282828"
+surface = "#32302f"
+surface-raised = "#3c3836"
+surface-hover = "#504945"
+hairline = "#45403d"
+hairline-strong = "#665c54"
+text = "#ebdbb2"
+text-muted = "#bdae93"
+text-faint = "#7c6f64"
+primary = "#fabd2f"
+primary-dim = "#5a4a1e"
+accent = "#fe8019"
+accent-dim = "#5e3a1e"
+danger = "#fb4934"
+glow = "#fabd2f30"
+overlay = "#10101059"
+overlay-strong = "#10101099"
+point-zero = "#8ec07c"
+point-y-intercept = "#83a598"
+point-max = "#fb4934"
+point-min = "#d3869b"
+point-inflection = "#fe8019"
+point-saddle = "#fabd2f"
+geometry-0 = "#fabd2f"
+geometry-1 = "#8ec07c"
+geometry-2 = "#fb4934"
+geometry-3 = "#83a598"
+geometry-4 = "#d3869b"
+geometry-5 = "#fe8019"
+geometry-6 = "#b8bb26"
+geometry-7 = "#ebdbb2"
+
+[handheld]
+result = "#fabd2f"
+error = "#fb4934"
+shift = "#fe8019"
+alpha = "#8ec07c"
+unit = "#83a598"
+# One pair per mode tile, in the order of the mode menu: the tile, and the chosen tile.
+tiles = [
+    ["#403253", "#584573"], # purple
+    ["#323a53", "#455073"], # blue
+    ["#324d53", "#456b73"], # teal
+    ["#325345", "#457360"], # green
+    ["#4b5332", "#677345"], # olive
+    ["#534832", "#736345"], # amber
+    ["#533a32", "#735045"], # rust
+    ["#533237", "#73454d"], # red
+    ["#53324d", "#73456b"], # plum
+    ["#323253", "#454573"], # indigo
+    ["#324553", "#456073"], # steel
+    ["#3c3f49", "#535765"], # slate
+    ["#375332", "#4d7345"], # moss
+    ["#47384c", "#634e6a"], # mauve
+]

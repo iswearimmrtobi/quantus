@@ -1,0 +1,60 @@
+# A slate-green board, chalk-white text and pastel chalk for plots.
+
+name = { en = "Chalkboard", de = "Tafel" }
+
+[colors]
+background = "#263830"
+surface = "#2b3f36"
+surface-raised = "#33493f"
+surface-hover = "#3b5348"
+hairline = "#3f574b"
+hairline-strong = "#5a7468"
+text = "#f4f1e8"
+text-muted = "#c3cbbf"
+text-faint = "#7f9488"
+primary = "#f7e48b"
+primary-dim = "#4f5a3a"
+accent = "#f4a9c0"
+accent-dim = "#5a4650"
+danger = "#ff9d8a"
+glow = "#f7e48b25"
+overlay = "#10191466"
+overlay-strong = "#101914aa"
+point-zero = "#a8e6c1"
+point-y-intercept = "#9fd0f5"
+point-max = "#ff9d8a"
+point-min = "#c8b5f2"
+point-inflection = "#f4a9c0"
+point-saddle = "#f7e48b"
+geometry-0 = "#f4f1e8"
+geometry-1 = "#9fd0f5"
+geometry-2 = "#f7e48b"
+geometry-3 = "#f4a9c0"
+geometry-4 = "#a8e6c1"
+geometry-5 = "#ffc48a"
+geometry-6 = "#c8b5f2"
+geometry-7 = "#d8ee9a"
+
+[handheld]
+result = "#f7e48b"
+error = "#ff9d8a"
+shift = "#ffc48a"
+alpha = "#a8e6c1"
+unit = "#9fd0f5"
+# One pair per mode tile, in the order of the mode menu: the tile, and the chosen tile.
+tiles = [
+    ["#4a3c5d", "#62507c"], # purple
+    ["#3c445d", "#505b7c"], # blue
+    ["#3c585d", "#50757c"], # teal
+    ["#3c5d4f", "#507c6a"], # green
+    ["#555d3c", "#717c50"], # olive
+    ["#5d523c", "#7c6d50"], # amber
+    ["#5d443c", "#7c5b50"], # rust
+    ["#5d3c41", "#7c5057"], # red
+    ["#5d3c58", "#7c5075"], # plum
+    ["#3c3c5d", "#50507c"], # indigo
+    ["#3c4f5d", "#506a7c"], # steel
+    ["#464953", "#5d626f"], # slate
+    ["#415d3c", "#577c50"], # moss
+    ["#524257", "#6d5973"], # mauve
+]

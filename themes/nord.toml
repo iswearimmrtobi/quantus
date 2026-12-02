@@ -1,0 +1,61 @@
+# Nord: arctic blue-grey with frost blue.
+# Colours of Nord by Arctic Ice Studio (MIT), https://www.nordtheme.com/
+
+name = { en = "Nord", de = "Nord" }
+
+[colors]
+background = "#2e3440"
+surface = "#3b4252"
+surface-raised = "#434c5e"
+surface-hover = "#4c566a"
+hairline = "#4c566a"
+hairline-strong = "#616e88"
+text = "#eceff4"
+text-muted = "#b3bccc"
+text-faint = "#7b88a1"
+primary = "#88c0d0"
+primary-dim = "#3f5563"
+accent = "#b48ead"
+accent-dim = "#4f4559"
+danger = "#bf616a"
+glow = "#88c0d030"
+overlay = "#1a1e2659"
+overlay-strong = "#1a1e2699"
+point-zero = "#a3be8c"
+point-y-intercept = "#81a1c1"
+point-max = "#bf616a"
+point-min = "#8fbcbb"
+point-inflection = "#b48ead"
+point-saddle = "#ebcb8b"
+geometry-0 = "#88c0d0"
+geometry-1 = "#a3be8c"
+geometry-2 = "#bf616a"
+geometry-3 = "#ebcb8b"
+geometry-4 = "#81a1c1"
+geometry-5 = "#b48ead"
+geometry-6 = "#d08770"
+geometry-7 = "#8fbcbb"
+
+[handheld]
+result = "#88c0d0"
+error = "#bf616a"
+shift = "#ebcb8b"
+alpha = "#a3be8c"
+unit = "#81a1c1"
+# One pair per mode tile, in the order of the mode menu: the tile, and the chosen tile.
+tiles = [
+    ["#544568", "#6c5a87"], # purple
+    ["#454e68", "#5a6587"], # blue
+    ["#456268", "#5a7f87"], # teal
+    ["#45685a", "#5a8774"], # green
+    ["#5f6845", "#7b875a"], # olive
+    ["#685c45", "#87785a"], # amber
+    ["#684e45", "#87655a"], # rust
+    ["#68454b", "#875a61"], # red
+    ["#684562", "#875a7f"], # plum
+    ["#454568", "#5a5a87"], # indigo
+    ["#455a68", "#5a7487"], # steel
+    ["#50535e", "#676c79"], # slate
+    ["#4b6845", "#61875a"], # moss
+    ["#5c4c61", "#77637e"], # mauve
+]

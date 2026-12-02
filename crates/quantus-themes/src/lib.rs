@@ -64,8 +64,62 @@ pub const BUILT_IN: &[(&str, &str)] = &[
     ("light", include_str!("../../../themes/light.toml")),
     ("black", include_str!("../../../themes/black.toml")),
     ("paper", include_str!("../../../themes/paper.toml")),
-    ("contrast-dark", include_str!("../../../themes/contrast-dark.toml")),
-    ("contrast-light", include_str!("../../../themes/contrast-light.toml")),
+    (
+        "contrast-dark",
+        include_str!("../../../themes/contrast-dark.toml"),
+    ),
+    (
+        "contrast-light",
+        include_str!("../../../themes/contrast-light.toml"),
+    ),
+    (
+        "colorblind-dark",
+        include_str!("../../../themes/colorblind-dark.toml"),
+    ),
+    (
+        "colorblind-light",
+        include_str!("../../../themes/colorblind-light.toml"),
+    ),
+    ("graphite", include_str!("../../../themes/graphite.toml")),
+    ("night", include_str!("../../../themes/night.toml")),
+    ("blueprint", include_str!("../../../themes/blueprint.toml")),
+    (
+        "chalkboard",
+        include_str!("../../../themes/chalkboard.toml"),
+    ),
+    ("ocean", include_str!("../../../themes/ocean.toml")),
+    ("forest", include_str!("../../../themes/forest.toml")),
+    ("synthwave", include_str!("../../../themes/synthwave.toml")),
+    ("rose", include_str!("../../../themes/rose.toml")),
+    ("phosphor", include_str!("../../../themes/phosphor.toml")),
+    ("amber", include_str!("../../../themes/amber.toml")),
+    ("lcd", include_str!("../../../themes/lcd.toml")),
+    (
+        "solarized-dark",
+        include_str!("../../../themes/solarized-dark.toml"),
+    ),
+    (
+        "solarized-light",
+        include_str!("../../../themes/solarized-light.toml"),
+    ),
+    ("nord", include_str!("../../../themes/nord.toml")),
+    (
+        "gruvbox-dark",
+        include_str!("../../../themes/gruvbox-dark.toml"),
+    ),
+    (
+        "gruvbox-light",
+        include_str!("../../../themes/gruvbox-light.toml"),
+    ),
+    ("dracula", include_str!("../../../themes/dracula.toml")),
+    (
+        "catppuccin-mocha",
+        include_str!("../../../themes/catppuccin-mocha.toml"),
+    ),
+    (
+        "catppuccin-latte",
+        include_str!("../../../themes/catppuccin-latte.toml"),
+    ),
 ];
 
 /// A colour with its opacity, 255 being opaque.
@@ -89,7 +143,12 @@ impl Color {
             return None;
         }
         let byte = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).ok();
-        Some(Color { r: byte(0)?, g: byte(2)?, b: byte(4)?, a: if hex.len() == 8 { byte(6)? } else { 255 } })
+        Some(Color {
+            r: byte(0)?,
+            g: byte(2)?,
+            b: byte(4)?,
+            a: if hex.len() == 8 { byte(6)? } else { 255 },
+        })
     }
 }
 
@@ -139,17 +198,27 @@ impl Theme {
 
     /// The colour of a key of `[colors]` ([`COLORS`]).
     pub fn color(&self, key: &str) -> Color {
-        self.colors.get(key).copied().unwrap_or(Color::rgb(255, 0, 255))
+        self.colors
+            .get(key)
+            .copied()
+            .unwrap_or(Color::rgb(255, 0, 255))
     }
 
     /// The colour of a one-colour key of `[handheld]` ([`HANDHELD`]).
     pub fn handheld(&self, key: &str) -> Color {
-        self.handheld.colors.get(key).copied().unwrap_or(Color::rgb(255, 0, 255))
+        self.handheld
+            .colors
+            .get(key)
+            .copied()
+            .unwrap_or(Color::rgb(255, 0, 255))
     }
 
     /// The CSS variables to set: `("--background", "#17161d")`, …
     pub fn css_vars(&self) -> Vec<(String, String)> {
-        COLORS.iter().map(|key| (format!("--{key}"), self.color(key).to_string())).collect()
+        COLORS
+            .iter()
+            .map(|key| (format!("--{key}"), self.color(key).to_string()))
+            .collect()
     }
 }
 
@@ -170,8 +239,10 @@ fn built_ins() -> &'static [Theme] {
     THEMES.get_or_init(|| {
         let mut themes: Vec<Theme> = Vec::new();
         for (id, text) in BUILT_IN {
-            let theme = read(id, text, |base| themes.iter().find(|t| t.id == base).cloned())
-                .unwrap_or_else(|e| panic!("themes/{id}.toml: {e}"));
+            let theme = read(id, text, |base| {
+                themes.iter().find(|t| t.id == base).cloned()
+            })
+            .unwrap_or_else(|e| panic!("themes/{id}.toml: {e}"));
             themes.push(theme);
         }
         themes
@@ -208,10 +279,18 @@ pub fn list(user: impl IntoIterator<Item = (String, String)>) -> Vec<Entry> {
     user.sort_by(|a, b| a.0.cmp(&b.0));
     let mut entries: Vec<Entry> = built_ins()
         .iter()
-        .map(|t| Entry { id: t.id.clone(), built_in: true, theme: Ok(t.clone()) })
+        .map(|t| Entry {
+            id: t.id.clone(),
+            built_in: true,
+            theme: Ok(t.clone()),
+        })
         .collect();
     for (id, text) in user {
-        let entry = Entry { theme: parse(&id, &text), id, built_in: false };
+        let entry = Entry {
+            theme: parse(&id, &text),
+            id,
+            built_in: false,
+        };
         match entries.iter_mut().find(|e| e.id == entry.id) {
             Some(slot) => *slot = entry,
             None => entries.push(entry),
@@ -224,14 +303,18 @@ pub fn list(user: impl IntoIterator<Item = (String, String)>) -> Vec<Entry> {
 pub fn find(id: &str, user: impl IntoIterator<Item = (String, String)>) -> Result<Theme, Error> {
     match user.into_iter().find(|(name, _)| name == id) {
         Some((_, text)) => parse(id, &text),
-        None => built_in(id).ok_or_else(|| Error(format!("there is no theme \u{201c}{id}\u{201d}"))),
+        None => {
+            built_in(id).ok_or_else(|| Error(format!("there is no theme \u{201c}{id}\u{201d}")))
+        }
     }
 }
 
 /// Reads the file `text` of the theme `id`, looking up its base with `base`. The built-in
 /// default theme has no base and has to give every key.
 fn read(id: &str, text: &str, base: impl Fn(&str) -> Option<Theme>) -> Result<Theme, Error> {
-    let table: Table = text.parse().map_err(|e: toml::de::Error| Error(e.message().to_string()))?;
+    let table: Table = text
+        .parse()
+        .map_err(|e: toml::de::Error| Error(e.message().to_string()))?;
     let mut warnings = Vec::new();
 
     let base_id = match table.get("base") {
@@ -240,9 +323,11 @@ fn read(id: &str, text: &str, base: impl Fn(&str) -> Option<Theme>) -> Result<Th
         Some(_) => return Err(Error("base: must be the id of a theme, in quotes".into())),
     };
     let base = match base_id {
-        Some(name) => {
-            Some(base(name).ok_or_else(|| Error(format!("base: there is no built-in theme \u{201c}{name}\u{201d}")))?)
-        }
+        Some(name) => Some(base(name).ok_or_else(|| {
+            Error(format!(
+                "base: there is no built-in theme \u{201c}{name}\u{201d}"
+            ))
+        })?),
         None => None,
     };
 
@@ -256,7 +341,11 @@ fn read(id: &str, text: &str, base: impl Fn(&str) -> Option<Theme>) -> Result<Th
                 _ => Err(Error(format!("name.{code}: must be text in quotes"))),
             })
             .collect::<Result<_, _>>()?,
-        Some(_) => return Err(Error("name: must be text, or a table of texts per language".into())),
+        Some(_) => {
+            return Err(Error(
+                "name: must be text, or a table of texts per language".into(),
+            ))
+        }
     };
 
     let dark = match (table.get("dark"), &base) {
@@ -300,7 +389,10 @@ fn read(id: &str, text: &str, base: impl Fn(&str) -> Option<Theme>) -> Result<Th
         names,
         dark,
         colors,
-        handheld: Handheld { colors: handheld_colors, tiles },
+        handheld: Handheld {
+            colors: handheld_colors,
+            tiles,
+        },
         warnings,
     })
 }
@@ -310,7 +402,14 @@ fn colors_of_handheld(
     base: Option<&Theme>,
     warnings: &mut Vec<String>,
 ) -> Result<BTreeMap<String, Color>, Error> {
-    colors("handheld", section, HANDHELD, base.map(|b| &b.handheld.colors), &["tiles"], warnings)
+    colors(
+        "handheld",
+        section,
+        HANDHELD,
+        base.map(|b| &b.handheld.colors),
+        &["tiles"],
+        warnings,
+    )
 }
 
 /// The colours of `section` over those of the base; without a base, every key must be there.
@@ -342,23 +441,41 @@ fn colors(
 
 fn color(key: &str, value: &Value) -> Result<Color, Error> {
     match value {
-        Value::String(text) => Color::parse(text)
-            .ok_or_else(|| Error(format!("{key}: \u{201c}{text}\u{201d} is not a colour, write #rrggbb or #rrggbbaa"))),
-        _ => Err(Error(format!("{key}: must be a colour in quotes, \"#rrggbb\""))),
+        Value::String(text) => Color::parse(text).ok_or_else(|| {
+            Error(format!(
+                "{key}: \u{201c}{text}\u{201d} is not a colour, write #rrggbb or #rrggbbaa"
+            ))
+        }),
+        _ => Err(Error(format!(
+            "{key}: must be a colour in quotes, \"#rrggbb\""
+        ))),
     }
 }
 
 fn tiles(value: &Value) -> Result<[(Color, Color); TILES], Error> {
-    let shape = || Error(format!("handheld.tiles: must be {TILES} pairs of colours, [[\"#rrggbb\", \"#rrggbb\"], …]"));
-    let Value::Array(pairs) = value else { return Err(shape()) };
+    let shape = || {
+        Error(format!(
+            "handheld.tiles: must be {TILES} pairs of colours, [[\"#rrggbb\", \"#rrggbb\"], …]"
+        ))
+    };
+    let Value::Array(pairs) = value else {
+        return Err(shape());
+    };
     if pairs.len() != TILES {
         return Err(shape());
     }
     let mut tiles = [(Color::rgb(0, 0, 0), Color::rgb(0, 0, 0)); TILES];
     for (i, pair) in pairs.iter().enumerate() {
-        let Value::Array(pair) = pair else { return Err(shape()) };
-        let [tile, chosen] = pair.as_slice() else { return Err(shape()) };
-        tiles[i] = (color(&format!("handheld.tiles[{i}]"), tile)?, color(&format!("handheld.tiles[{i}]"), chosen)?);
+        let Value::Array(pair) = pair else {
+            return Err(shape());
+        };
+        let [tile, chosen] = pair.as_slice() else {
+            return Err(shape());
+        };
+        tiles[i] = (
+            color(&format!("handheld.tiles[{i}]"), tile)?,
+            color(&format!("handheld.tiles[{i}]"), chosen)?,
+        );
     }
     Ok(tiles)
 }

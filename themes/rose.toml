@@ -1,0 +1,61 @@
+# Soft pink-white with berry and plum.
+
+name = { en = "Rosé", de = "Rosé" }
+base = "light"
+
+[colors]
+background = "#fbf1f3"
+surface = "#fffafb"
+surface-raised = "#f6e6ea"
+surface-hover = "#f0dae0"
+hairline = "#ecd6dc"
+hairline-strong = "#dbb9c3"
+text = "#2e1a22"
+text-muted = "#6e4a58"
+text-faint = "#b394a0"
+primary = "#b0306a"
+primary-dim = "#f6d6e3"
+accent = "#7a3a8c"
+accent-dim = "#ecdcf2"
+danger = "#c02a3a"
+glow = "#00000000"
+overlay = "#2e1a2233"
+overlay-strong = "#2e1a2266"
+point-zero = "#1c8f73"
+point-y-intercept = "#3a6fc8"
+point-max = "#c02a3a"
+point-min = "#7a3a8c"
+point-inflection = "#b0306a"
+point-saddle = "#b07a00"
+geometry-0 = "#b0306a"
+geometry-1 = "#1c8f73"
+geometry-2 = "#3a6fc8"
+geometry-3 = "#b07a00"
+geometry-4 = "#7a3a8c"
+geometry-5 = "#c4602a"
+geometry-6 = "#c02a3a"
+geometry-7 = "#5f8f1f"
+
+[handheld]
+result = "#b0306a"
+error = "#c02a3a"
+shift = "#9a6414"
+alpha = "#2c7a55"
+unit = "#7a3a8c"
+# One pair per mode tile, in the order of the mode menu: the tile, and the chosen tile.
+tiles = [
+    ["#ead9f2", "#dbbee9"],
+    ["#f2d9ea", "#e9bedc"],
+    ["#f2d9da", "#e9bec0"],
+    ["#edd9f2", "#e0bee9"],
+    ["#f2d9e7", "#e9bed6"],
+    ["#f2dbd9", "#e9c1be"],
+    ["#f0d9f2", "#e6bee9"],
+    ["#f2d9e4", "#e9bed1"],
+    ["#f2ded9", "#e9c7be"],
+    ["#f2d9f1", "#e9bee7"],
+    ["#f2d9e1", "#e9becb"],
+    ["#ebe4e0", "#dcd1cb"],
+    ["#f2d9ee", "#e9bee2"],
+    ["#eddee1", "#e1c7cb"],
+]

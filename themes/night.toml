@@ -1,0 +1,60 @@
+# Dim and warm, with little blue light: amber text on dark brown, for reading in bed.
+
+name = { en = "Night", de = "Nacht" }
+
+[colors]
+background = "#120d08"
+surface = "#18110b"
+surface-raised = "#20170f"
+surface-hover = "#291e13"
+hairline = "#2d2116"
+hairline-strong = "#463424"
+text = "#e8c9a0"
+text-muted = "#b8946a"
+text-faint = "#6e5640"
+primary = "#e0a060"
+primary-dim = "#4a3018"
+accent = "#e8b878"
+accent-dim = "#4a3820"
+danger = "#e07a5a"
+glow = "#00000000"
+overlay = "#05030259"
+overlay-strong = "#05030299"
+point-zero = "#b8c070"
+point-y-intercept = "#e8c9a0"
+point-max = "#e07a5a"
+point-min = "#d08a9a"
+point-inflection = "#e0a060"
+point-saddle = "#f0d070"
+geometry-0 = "#e0a060"
+geometry-1 = "#b8c070"
+geometry-2 = "#e07a5a"
+geometry-3 = "#f0d070"
+geometry-4 = "#d08a9a"
+geometry-5 = "#e8c9a0"
+geometry-6 = "#c07040"
+geometry-7 = "#a0a860"
+
+[handheld]
+result = "#e0a060"
+error = "#e07a5a"
+shift = "#f0d070"
+alpha = "#b8c070"
+unit = "#e8b878"
+# One pair per mode tile, in the order of the mode menu: the tile, and the chosen tile.
+tiles = [
+    ["#452121", "#602e2e"],
+    ["#452f21", "#60422e"],
+    ["#453d21", "#60552e"],
+    ["#452421", "#60322e"],
+    ["#453221", "#60452e"],
+    ["#453f21", "#60592e"],
+    ["#452721", "#60362e"],
+    ["#453421", "#60492e"],
+    ["#454221", "#605d2e"],
+    ["#452921", "#603a2e"],
+    ["#453721", "#604d2e"],
+    ["#3a3a2c", "#51513d"],
+    ["#452c21", "#603e2e"],
+    ["#3e3728", "#564d38"],
+]
