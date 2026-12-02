@@ -193,7 +193,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   `c_per_m`, which are already parsed.
 - [x] Wire inductance L = L'·length and capacitance C = C'·length. A missing length means no
   L or C, and a note.
-- [ ] `Model` gets internal nodes. `index` gains IDs above the largest node, one per π-wire, kept
+- [x] `Model` gets internal nodes. `index` gains IDs above the largest node, one per π-wire, kept
   in `Model.internal_nodes`. `run_linear` sizes its matrix from `index.len()`, and the response
   leaves internal nodes out.
 - [ ] `lower` at ω > 0 for a wire with L or C, with `m` its internal node:
@@ -202,7 +202,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - `a → GROUND` and `b → GROUND`: `Capacitor(C/2)` each, if C > 0
   - The element's current is the current at `a` (the first branch); the power is the sum, as
     for the potentiometer (`seen`).
-- [ ] At DC: unchanged (`R` only).
+- [x] At DC: unchanged (`R` only).
 - [ ] Note `core.electro.wire.capacitance_to_ground`: "C' is taken against ground".
 - [ ] Tests:
   - `a_cable_with_inductance_drops_more_at_50_hz`: compare with a hand calculation,

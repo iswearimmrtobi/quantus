@@ -458,8 +458,14 @@ struct Model<'a> {
     /// Series resistance and parallel conductance of the sources, 0 if none.
     internal: Vec<Value>,
     wire_resistance: Vec<Value>,
+    /// The inductance in H and capacitance in F of each wire, 0 if none (and for other elements).
+    wire_lc: Vec<(Value, Value)>,
     notes: Vec<Vec<String>>,
+    /// The position of each node: those of the circuit, then the internal ones.
     index: HashMap<u32, usize>,
+    /// The internal node of each wire with an inductance, between its resistance and its
+    /// inductance (π-model); its ID is above every node of the circuit, and no result shows it.
+    internal_nodes: Vec<Option<u32>>,
     /// The frequency of each element: 0 for a DC source, `None` for an element that is no source
     /// and for an AC source whose frequency is missing.
     frequency: Vec<Option<Value>>,
@@ -506,6 +512,7 @@ impl<'a> Model<'a> {
         let mut params = BTreeMap::new();
         let mut internal = Vec::new();
         let mut wire_resistance = Vec::new();
+        let mut wire_lc = Vec::new();
         let mut notes = Vec::new();
         let mut frequency = Vec::new();
         let mut phase = Vec::new();
@@ -515,6 +522,7 @@ impl<'a> Model<'a> {
             let mut note = Vec::new();
             let mut inner = Value::zero();
             let mut wire = Value::zero();
+            let mut lc = (Value::zero(), Value::zero());
             let (mut f, mut angle) = (None, Value::zero());
             if let ElementKind::VoltageSource { ac, .. } | ElementKind::CurrentSource { ac, .. } = &element.kind {
                 f = Some(Value::zero());
@@ -540,7 +548,11 @@ impl<'a> Model<'a> {
                 ElementKind::Wire(w) => {
                     let (r, warnings) = w.resistance()?;
                     wire = r.value;
-                    note = warnings.iter().map(|w| w.text(&element.id)).collect();
+                    let (per_length, more) = w.inductance_capacitance()?;
+                    if let Some((l, c)) = per_length {
+                        lc = (l.value, c.value);
+                    }
+                    note = warnings.iter().chain(&more).map(|w| w.text(&element.id)).collect();
                 }
                 ElementKind::VoltageSource { u, internal_resistance, .. } => {
                     params.insert(main, u.as_ref().map(|u| u.to(&volt)).transpose()?.map(|u| u.value));
@@ -584,9 +596,25 @@ impl<'a> Model<'a> {
             }
             internal.push(inner);
             wire_resistance.push(wire);
+            wire_lc.push(lc);
             notes.push(note);
         }
-        Ok(Model { circuit, params, internal, wire_resistance, notes, index, frequency, phase, missing_frequency })
+
+        let mut internal_nodes = Vec::new();
+        let mut next = circuit.nodes.iter().copied().max().unwrap_or(GROUND);
+        for (l, _) in &wire_lc {
+            if l.is_zero() {
+                internal_nodes.push(None);
+                continue;
+            }
+            next = next.wrapping_add(1);
+            while index.contains_key(&next) {
+                next = next.wrapping_add(1);
+            }
+            index.insert(next, index.len());
+            internal_nodes.push(Some(next));
+        }
+        Ok(Model { circuit, params, internal, wire_resistance, wire_lc, notes, index, internal_nodes, frequency, phase, missing_frequency })
     }
 
     /// The distinct frequencies of the sources in ascending order, so DC (0) first if there is a
@@ -642,7 +670,14 @@ impl<'a> Model<'a> {
             };
             match &element.kind {
                 ElementKind::Resistor { .. } => branches.push(resistive(n, a, b, main())),
-                ElementKind::Wire(_) => branches.push(resistive(n, a, b, self.wire_resistance[n].clone())),
+                ElementKind::Wire(_) => match self.internal_nodes[n] {
+                    None => branches.push(resistive(n, a, b, self.wire_resistance[n].clone())),
+                    // At 0 Hz the inductance is a short.
+                    Some(m) => {
+                        branches.push(resistive(n, a, m, self.wire_resistance[n].clone()));
+                        branches.push(Branch { element: n, a: m, b, kind: BranchKind::Short });
+                    }
+                },
                 ElementKind::VoltageSource { .. } if !driving => branches.push(resistive(n, a, b, self.internal[n].clone())),
                 ElementKind::VoltageSource { .. } => branches.push(Branch {
                     element: n,
@@ -810,7 +845,7 @@ impl<'a> Model<'a> {
         let node_row = |id: u32| -> Option<usize> {
             (id != GROUND).then(|| self.index[&id] - usize::from(self.index[&GROUND] < self.index[&id]))
         };
-        let nodes = self.circuit.nodes.len() - 1;
+        let nodes = self.index.len() - 1;
         let mut current_row = vec![None; branches.len()];
         let mut size = nodes;
         for (n, branch) in branches.iter().enumerate() {
@@ -886,7 +921,7 @@ impl<'a> Model<'a> {
                 _ => unreachable!("a passive branch has an admittance"),
             };
             let slot = &mut elements[branch.element];
-            // The first branch of a potentiometer is the one at `a`.
+            // The first branch of a potentiometer or a π-wire is the one at `a`.
             if !seen[branch.element] {
                 seen[branch.element] = true;
                 slot[1] = i.clone();
@@ -961,7 +996,7 @@ impl<'a> Model<'a> {
     /// a node behind it floats; above, a capacitor, an inductor and an impedance connect. A
     /// series LC at resonance across a voltage source is a short circuit.
     fn diagnose(&self, branches: &[Branch]) -> QuantusError {
-        let mut reached = vec![false; self.circuit.nodes.len()];
+        let mut reached = vec![false; self.index.len()];
         reached[self.index[&GROUND]] = true;
         loop {
             let mut grew = false;
@@ -977,7 +1012,8 @@ impl<'a> Model<'a> {
                 break;
             }
         }
-        match reached.iter().position(|r| !r) {
+        // An internal node hangs between two nodes of its wire, so one of those floats as well.
+        match reached[..self.circuit.nodes.len()].iter().position(|r| !r) {
             Some(n) => QuantusError::other(msg!("core.electro.solve.node_not_connected", self.circuit.nodes[n])),
             None => QuantusError::other(msg!("core.electro.solve.short_circuit")),
         }
