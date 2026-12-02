@@ -198,7 +198,7 @@ pub fn solve_at(circuit: &Circuit, precision: usize) -> Result<Solution> {
     }
     let nonlinear = circuit.elements.iter().any(|e| matches!(e.kind, ElementKind::PowerLoad { .. }));
 
-    let ac = !model.missing_frequency.is_empty() || model.frequencies()?.iter().any(|f| !f.is_zero());
+    let ac = has_ac(circuit)?;
     if nonlinear && ac {
         // Superposition needs a linear network.
         return Err(QuantusError::other(msg!("core.electro.solve.load_with_ac")));
@@ -1047,6 +1047,12 @@ fn rounded(value: &Value, digits: usize) -> Result<Value> {
     let (re, im) = value.re_im().ok_or_else(|| QuantusError::other(format!("not a + b·i: {value}")))?;
     let part = |v: &Value| -> Result<Value> { Ok(Value::from_decimal(&v.decimal(digits)?)) };
     Ok(part(&re)?.add(&part(&im)?.mul(&Value::I)))
+}
+
+/// Whether the circuit has an AC source above 0 Hz, or one whose frequency is missing.
+pub(super) fn has_ac(circuit: &Circuit) -> Result<bool> {
+    let model = Model::new(circuit)?;
+    Ok(!model.missing_frequency.is_empty() || model.frequencies()?.iter().any(|f| !f.is_zero()))
 }
 
 /// 10^-(precision + 4): how closely Newton's method converges, and results of two runs agree.

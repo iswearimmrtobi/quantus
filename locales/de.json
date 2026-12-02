@@ -1213,6 +1213,7 @@
     "core.electro.reverse.more_than_one_unknown": "more than one unknown",
     "core.electro.reverse.node_does_not_exist": "Knoten {id} gibt es nicht",
     "core.electro.reverse.not_voltage_source": "{source} ist keine Spannungsquelle",
+    "core.electro.reverse.not_with_ac": "Rückwärtsrechnen geht mit Wechselquellen noch nicht.",
     "core.electro.reverse.parameter_already_given": "Der Parameter von {id} ist schon gegeben",
     "core.electro.reverse.parameter_does_not_fit": "Der Parameter passt nicht zu {id}",
     "core.electro.reverse.target_cannot_reached": "the target cannot be reached",

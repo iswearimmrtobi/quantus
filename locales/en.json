@@ -1213,6 +1213,7 @@
     "core.electro.reverse.more_than_one_unknown": "more than one unknown",
     "core.electro.reverse.node_does_not_exist": "Node {id} does not exist",
     "core.electro.reverse.not_voltage_source": "{source} is not a voltage source",
+    "core.electro.reverse.not_with_ac": "Reverse solving does not work with AC sources yet.",
     "core.electro.reverse.parameter_already_given": "The parameter of {id} is already given",
     "core.electro.reverse.parameter_does_not_fit": "The parameter does not fit {id}",
     "core.electro.reverse.target_cannot_reached": "the target cannot be reached",

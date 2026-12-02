@@ -13,7 +13,7 @@ use super::text::msg;
 use crate::units::{find, Unit};
 
 use super::circuit::{Circuit, ElementKind};
-use super::solve::{missing_parameters, solve_at, Output, Solution};
+use super::solve::{has_ac, missing_parameters, solve_at, Output, Solution};
 
 /// The parameter that is looked for, with the kind of element it belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,6 +72,9 @@ pub fn solve_for(circuit: &Circuit, element: &str, parameter: Parameter, target:
     let trial = |x: &Value| with_parameter(circuit, element, parameter, x);
     if missing_parameters(&trial(&Value::one())?)? > 0 {
         return Err(QuantusError::other(msg!("core.electro.reverse.more_than_one_unknown")));
+    }
+    if has_ac(circuit)? {
+        return Err(QuantusError::other(msg!("core.electro.reverse.not_with_ac")));
     }
     let goal = target_value(&target.measure, &target.value)?;
     // The inner solves converge a little further than the answer is looked for.
@@ -400,6 +403,12 @@ mod tests {
         w.area = q(2, "m");
         assert_eq!(message(&given, Parameter::Area, &drop(3)), "The parameter of W1 is already given");
         assert_eq!(message(&cable(Some(230)), Parameter::Power, &drop(3)), "The parameter does not fit W1");
+
+        // Not yet with an AC source.
+        let mut ac = cable(Some(230));
+        let ElementKind::VoltageSource { ac: source, .. } = &mut ac.elements[0].kind else { unreachable!() };
+        *source = Some(crate::electro::Ac { frequency: q(50, "Hz"), phase: None });
+        assert_eq!(message(&ac, Parameter::Area, &drop(3)), "Reverse solving does not work with AC sources yet.");
 
         // The target must have the unit of its measure.
         let volts = Target { measure: Measure::Current("R1".into()), value: q(1, "V").unwrap() };

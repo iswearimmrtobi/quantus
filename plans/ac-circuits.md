@@ -169,7 +169,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
 - [x] A missing frequency: `Reason::MissingFrequency(Vec<String>)` (new text
   `core.electro.solve.frequency_missing`). Every output except ground is Unknown with that reason,
   because no harmonic can be split off.
-- [ ] Reverse solving (`reverse.rs`) on a circuit with a frequency > 0: the error
+- [x] Reverse solving (`reverse.rs`) on a circuit with a frequency > 0: the error
   `core.electro.reverse.not_with_ac` (lifted in B5).
 - [ ] Remove the `ac_not_yet` refusal from A2.
 - [ ] Unit tests in `solve.rs` (named as sentences):
