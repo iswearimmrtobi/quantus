@@ -540,6 +540,9 @@ pub(crate) fn part_of(calculator: &LatexCalculator, element: &KirchhoffElement) 
             return Ok(Some(part(Kind::Resistor, r.to(&unit("Ω"))?.value, None)));
         }
         "resistor" | "voltageSource" | "currentSource" => {}
+        "capacitor" | "inductor" | "impedance" | "acVoltageSource" | "acCurrentSource" => {
+            return Err(QuantusError::other(msg!("core.kirchhoff.interface.no_ac_parts")))
+        }
         _ => {
             return Err(QuantusError::other(msg!(
                 "core.kirchhoff.interface.part_unsupported")))
@@ -557,6 +560,13 @@ pub(crate) fn part_of(calculator: &LatexCalculator, element: &KirchhoffElement) 
         Ok(v)
     };
     Ok(Some(match element_of(calculator, e)?.kind {
+        ElementKind::VoltageSource { ac: Some(_), .. }
+        | ElementKind::CurrentSource { ac: Some(_), .. }
+        | ElementKind::Capacitor { .. }
+        | ElementKind::Inductor { .. }
+        | ElementKind::Impedance { .. } => {
+            return Err(QuantusError::other(msg!("core.kirchhoff.interface.no_ac_parts")))
+        }
         ElementKind::Resistor { r } => part(Kind::Resistor, nonnegative(&r.ok_or_else(|| missing("R"))?, "Ω")?, None),
         ElementKind::VoltageSource { u, internal_resistance, .. } => {
             let internal = internal_resistance.map(|r| nonnegative(&r, "Ω")).transpose()?.filter(|r| !r.is_zero());

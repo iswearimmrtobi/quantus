@@ -68,4 +68,17 @@ pub enum ElementKind {
     PowerLoad {
         p: Option<PhysicalQuantity>,
     },
+    /// Ideal capacitor: `I = C·dV/dt` with `V = V(a) − V(b)` and `I` from `a` to `b`. Open at DC.
+    Capacitor {
+        c: Option<PhysicalQuantity>,
+    },
+    /// Ideal inductor: `V = L·dI/dt` with `V = V(a) − V(b)` and `I` from `a` to `b`. A short at DC.
+    Inductor {
+        l: Option<PhysicalQuantity>,
+    },
+    /// A fixed complex impedance: the phasors satisfy `V = Z·I` with `V = V(a) − V(b)` and `I`
+    /// from `a` to `b`. At DC it is its real part.
+    Impedance {
+        z: Option<PhysicalQuantity>,
+    },
 }

@@ -219,6 +219,16 @@ fn an_unsupported_part_is_named() {
 }
 
 #[test]
+fn an_ac_part_is_refused() {
+    for kind in ["capacitor", "inductor", "impedance", "acVoltageSource", "acCurrentSource"] {
+        let mut parts = two_sources();
+        parts.push(json!({ "id": "X1", "kind": kind, "pa": { "x": 12, "y": 0 }, "pb": { "x": 16, "y": 0 } }));
+        let message = error(parts);
+        assert!(message.starts_with("X1 ") && message.contains("AC sources"), "{kind}: {message}");
+    }
+}
+
+#[test]
 fn a_missing_value_is_named() {
     let mut parts = two_sources();
     parts[3] = part("R2", "", (4, 0), (8, 0));

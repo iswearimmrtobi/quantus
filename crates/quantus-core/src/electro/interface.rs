@@ -354,6 +354,8 @@ fn resistance_of(calculator: &LatexCalculator, circuit: &Circuit, result: &Eleme
         ElementKind::Potentiometer { r_total, .. } => r_total.clone(),
         ElementKind::PowerLoad { .. } => None,
         ElementKind::VoltageSource { .. } | ElementKind::CurrentSource { .. } => return Ok(None),
+        // Their behaviour is an impedance, not a resistance (AC A6).
+        ElementKind::Capacitor { .. } | ElementKind::Inductor { .. } | ElementKind::Impedance { .. } => return Ok(None),
     };
     if let Some(r) = given {
         return known(calculator, &r).map(Some);

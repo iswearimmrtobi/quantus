@@ -359,6 +359,9 @@ impl<'a> Model<'a> {
                     }
                     params.insert(Slot { element: n, which: 1 }, position.clone());
                 }
+                ElementKind::Capacitor { .. } | ElementKind::Inductor { .. } | ElementKind::Impedance { .. } => {
+                    return Err(QuantusError::other(msg!("core.electro.solve.ac_not_yet", element.id)));
+                }
             }
             internal.push(inner);
             wire_resistance.push(wire);
@@ -406,6 +409,9 @@ impl<'a> Model<'a> {
                     let total = main();
                     branches.push(resistive(n, a, *wiper, total.mul(&position)));
                     branches.push(resistive(n, *wiper, b, total.mul(&Value::one().sub(&position))));
+                }
+                ElementKind::Capacitor { .. } | ElementKind::Inductor { .. } | ElementKind::Impedance { .. } => {
+                    unreachable!("Model::new refuses AC parts")
                 }
             }
         }

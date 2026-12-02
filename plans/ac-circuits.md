@@ -67,9 +67,9 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
 - [x] Add `pub struct Ac { pub frequency: Option<PhysicalQuantity>, pub phase: Option<PhysicalQuantity> }`.
 - [x] `VoltageSource` and `CurrentSource` gain `ac: Option<Ac>` (`None` = DC). Fill `ac: None` at
   every construction: `interface.rs`, `reverse.rs`, the tests in `solve.rs`, and `kirchhoff/`.
-- [ ] Add `ElementKind::Capacitor { c }`, `Inductor { l }` and `Impedance { z }`, each an
+- [x] Add `ElementKind::Capacitor { c }`, `Inductor { l }` and `Impedance { z }`, each an
   `Option<PhysicalQuantity>`. Document the sign convention (a → b) as for the others.
-- [ ] Make every exhaustive `match` on `ElementKind` compile:
+- [x] Make every exhaustive `match` on `ElementKind` compile:
   - `solve.rs`: `Model::new`, `Model::lower`
   - `interface.rs`: `resistance_of`
   - `reverse.rs`
