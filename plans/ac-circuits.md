@@ -213,7 +213,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
 - [x] Check as in A3.
 
 ### A5 Interface: requests (`electro/interface.rs`)
-- [ ] `ElementRequest` gains `c`, `l`, `z`, `f` and `phase` (`Option<String>`). Update its doc
+- [x] `ElementRequest` gains `c`, `l`, `z`, `f` and `phase` (`Option<String>`). Update its doc
   comment's list of kinds.
 - [ ] In `element_of`:
   - `"capacitor"` → `Capacitor { c: given(&e.c, "C", "F") }`

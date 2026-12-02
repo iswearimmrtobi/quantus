@@ -33,9 +33,10 @@ pub struct CircuitRequest {
     pub precision: Option<i64>,
 }
 
-/// One element. `kind` is `resistor`, `wire`, `voltageSource`, `currentSource`, `potentiometer`
-/// or `powerLoad`; of the parameters only those of that kind are read, and a blank or absent
-/// one is missing.
+/// One element. `kind` is `resistor`, `wire`, `voltageSource`, `currentSource`,
+/// `acVoltageSource`, `acCurrentSource`, `potentiometer`, `powerLoad`, `capacitor`, `inductor`
+/// or `impedance`; of the parameters only those of that kind are read, and a blank or absent one
+/// is missing.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ElementRequest {
@@ -69,6 +70,16 @@ pub struct ElementRequest {
     pub position: Option<String>,
     /// Power load.
     pub p: Option<String>,
+    /// Capacitor: its capacitance.
+    pub c: Option<String>,
+    /// Inductor: its inductance.
+    pub l: Option<String>,
+    /// Impedance: complex, with `i` or `j` as the imaginary unit, or in polar form `5\angle 30°`.
+    pub z: Option<String>,
+    /// AC source: its frequency, and its phase (a plain number is in degrees). The amplitude is
+    /// `u` or `i`, an RMS value.
+    pub f: Option<String>,
+    pub phase: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
