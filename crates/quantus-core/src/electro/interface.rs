@@ -537,6 +537,14 @@ pub(crate) fn known(calculator: &LatexCalculator, q: &PhysicalQuantity) -> Resul
 /// A phasor `q` as its magnitude, which gets a prefix like a real value, and its phase in
 /// degrees: 0° or 180° for a real value, none for 0, whose argument is undefined.
 pub(crate) fn phasor(calculator: &LatexCalculator, q: &PhysicalQuantity) -> Result<ValueResponse> {
+    let (size, degrees) = polar(q)?;
+    let mut response = known(calculator, &size)?;
+    with_phase(calculator, &mut response, degrees)?;
+    Ok(response)
+}
+
+/// The magnitude of a phasor in its unit, and its phase in degrees (`None` for 0).
+fn polar(q: &PhysicalQuantity) -> Result<(PhysicalQuantity, Option<Value>)> {
     let q = q.simplify()?;
     let not_phasor = || QuantusError::other(msg!("core.eval.calculator.value_not_form_bi"));
     let (re, im) = q.value.re_im().ok_or_else(not_phasor)?;
@@ -551,13 +559,17 @@ pub(crate) fn phasor(calculator: &LatexCalculator, q: &PhysicalQuantity) -> Resu
         let argument = q.value.argument().ok_or_else(not_phasor)??;
         (modulus, Some(angles::to_degrees(&argument)?))
     };
-    let mut response = known(calculator, &PhysicalQuantity::new(size, q.unit))?;
+    Ok((PhysicalQuantity::new(size, q.unit), degrees))
+}
+
+/// Fills in the phase of `response` from `degrees`, if there is one.
+fn with_phase(calculator: &LatexCalculator, response: &mut ValueResponse, degrees: Option<Value>) -> Result<()> {
     if let Some(degrees) = degrees {
         let (value, _, shown) = calculator.present(&PhysicalQuantity::dimensionless(degrees))?;
         response.phase = Some(format!("{shown}^{{\\circ}}"));
         response.phase_value = Some(value.to_plain_string());
     }
-    Ok(response)
+    Ok(())
 }
 
 /// The electrical units a result is shown with a prefix in.
@@ -601,6 +613,8 @@ fn value_of(calculator: &LatexCalculator, circuit: &Circuit, output: &Output, ph
                 .elements
                 .iter()
                 .any(|e| e.id == *source && matches!(e.kind, ElementKind::CurrentSource { .. }));
+            // A phasor's ratio is its magnitude, with its phase beside it.
+            let (value, degrees) = if phasor { polar(value)? } else { (value.clone(), None) };
             // A ratio of two voltages (or currents) is shown as a percentage.
             let shown = if value.is_dimensionless() {
                 PhysicalQuantity::dimensionless(value.value.mul(&Value::int(100)))
@@ -609,20 +623,29 @@ fn value_of(calculator: &LatexCalculator, circuit: &Circuit, output: &Output, ph
             };
             let (number, _, result) = calculator.present(&with_prefix(shown.simplify()?, calculator.precision())?)?;
             let result = if value.is_dimensionless() { format!("{result}\\,\\%") } else { result };
-            let reading = result.replace("{,}", ",").replace("\\,\\mathrm{", " ").replace("\\,\\%", " %").replace('}', "");
-            Ok(ValueResponse {
-                status: "relative".into(),
-                result: Some(result),
+            let plain = |latex: &str| latex.replace("{,}", ",").replace("\\,\\mathrm{", " ").replace("\\,\\%", " %").replace('}', "");
+            let mut response = ValueResponse {
+                result: Some(result.clone()),
                 value: Some(number.to_plain_string()),
                 unit: Some(crate::units::registry::format(&shown.unit)),
                 source: Some(source.clone()),
-                phase: None,
-                phase_value: None,
+                ..ValueResponse::absent("relative")
+            };
+            with_phase(calculator, &mut response, degrees)?;
+            let reading = match &response.phase_value {
+                Some(_) => {
+                    let angle = response.phase.as_deref().unwrap_or_default().replace("^{\\circ}", "°");
+                    format!("{} ∠ {}", plain(&result), plain(&angle))
+                }
+                None => plain(&result),
+            };
+            Ok(ValueResponse {
                 text: Some(if current {
                     msg!("core.electro.interface.relative_current_unknown")
                 } else {
                     msg!("core.electro.interface.relative_voltage_unknown")
                 }),
+                ..response
             })
         }
     }
@@ -726,6 +749,24 @@ mod tests {
         // 0 has no phase.
         let r = phasor(&calculator, &volt(Value::zero())).unwrap();
         assert_eq!((r.phase, r.phase_value), (None, None));
+    }
+
+    #[test]
+    fn a_relative_ac_value_is_a_percentage_with_a_phase() {
+        let request: CircuitRequest = serde_json::from_str(
+            r#"{"precision": 4, "nodes": [0, 1, 2], "elements": [
+                {"id": "V1", "kind": "acVoltageSource", "a": 1, "b": 0, "f": "50Hz"},
+                {"id": "R1", "kind": "resistor", "a": 1, "b": 2, "r": "1000"},
+                {"id": "C1", "kind": "capacitor", "a": 2, "b": 0, "c": "\\frac{1}{100000\\pi}"}]}"#,
+        )
+        .unwrap();
+        let settings = Settings { mode: crate::settings::Mode::Electronics, ..Settings::default() };
+        let response = solve_circuit(&settings, &request).unwrap();
+        let c1 = response.elements.iter().find(|e| e.id == "C1").unwrap();
+        assert_eq!(c1.voltage.status, "relative");
+        assert_eq!(c1.voltage.result.as_deref(), Some("70{,}71\\,\\%"));
+        assert_eq!(c1.voltage.phase.as_deref(), Some("-45^{\\circ}"));
+        assert_eq!(c1.voltage.text.as_deref(), Some("relative, 70,71 % ∠ -45° (voltage unknown)"));
     }
 
     #[test]

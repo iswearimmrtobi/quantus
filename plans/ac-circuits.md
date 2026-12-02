@@ -259,7 +259,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - Done as `phasor(calculator, q)` beside `known`. Only phasors get a phase: U, I, node
     voltages, per-harmonic U and I, the impedance. P, Q, S stay signed real values, and the RMS
     totals of several harmonics have none. An AC circuit is presented with `exact_roots` off.
-- [ ] Relative AC values: the percentage of the magnitude, plus the phase.
+- [x] Relative AC values: the percentage of the magnitude, plus the phase.
 - [ ] `ElementResponse` gains:
   - `reactive: Option<ValueResponse>` and `apparent: Option<ValueResponse>`, both `None` for a DC
     circuit
