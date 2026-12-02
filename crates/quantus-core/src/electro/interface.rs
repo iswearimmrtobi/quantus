@@ -113,12 +113,26 @@ pub struct CircuitResponse {
     pub elements: Vec<ElementResponse>,
     /// The parameter found, if one was asked for; the values above are then those with it.
     pub reverse: Option<ReverseResponse>,
+    /// The frequencies of the sources in ascending order, `0 Hz` for DC; empty in a DC circuit.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub frequencies: Vec<ValueResponse>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct NodeResponse {
     pub id: u32,
+    pub voltage: ValueResponse,
+    /// The voltage at each frequency; empty unless there are several, when `voltage` is the RMS
+    /// total.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub harmonics: Vec<NodeHarmonicResponse>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct NodeHarmonicResponse {
+    pub frequency: ValueResponse,
     pub voltage: ValueResponse,
 }
 
@@ -503,7 +517,17 @@ fn respond(
     let nodes = solution
         .nodes
         .iter()
-        .map(|n| Ok(NodeResponse { id: n.id, voltage: total(&n.voltage)? }))
+        .map(|n| {
+            Ok(NodeResponse {
+                id: n.id,
+                voltage: total(&n.voltage)?,
+                harmonics: n
+                    .harmonics
+                    .iter()
+                    .map(|(f, v)| Ok(NodeHarmonicResponse { frequency: known(calculator, f)?, voltage: phasor(v)? }))
+                    .collect::<Result<Vec<_>>>()?,
+            })
+        })
         .collect::<Result<Vec<_>>>()?;
     let elements = solution
         .elements
@@ -535,7 +559,8 @@ fn respond(
             })
         })
         .collect::<Result<Vec<_>>>()?;
-    Ok(CircuitResponse { nodes, elements, reverse })
+    let frequencies = if ac { solution.frequencies.iter().map(|f| known(calculator, f)).collect::<Result<Vec<_>>>()? } else { Vec::new() };
+    Ok(CircuitResponse { nodes, elements, reverse, frequencies })
 }
 
 fn resistance_of(calculator: &LatexCalculator, circuit: &Circuit, result: &ElementResult) -> Result<Option<ValueResponse>> {
@@ -907,6 +932,25 @@ mod tests {
         assert_eq!(frequencies, ["0\\,\\mathrm{Hz}", "50\\,\\mathrm{Hz}"]);
         assert!(r1.harmonics[0].reactive.is_none());
         assert_eq!(r1.harmonics[1].voltage.phase.as_deref(), Some("0^{\\circ}"));
+        let listed: Vec<_> = response.frequencies.iter().map(|f| f.result.clone().unwrap()).collect();
+        assert_eq!(listed, frequencies);
+        let node = response.nodes.iter().find(|n| n.id == 2).unwrap();
+        assert_eq!((node.voltage.result.as_deref(), node.voltage.phase.as_deref()), (Some("4\\,\\mathrm{V}"), None));
+        assert_eq!(node.harmonics.len(), 2);
+        assert_eq!(node.harmonics[1].voltage.phase.as_deref(), Some("0^{\\circ}"));
+    }
+
+    #[test]
+    fn a_dc_circuit_leaves_every_ac_field_out() {
+        let response = respond_to(
+            r#"{"nodes": [0, 1], "elements": [
+                {"id": "V1", "kind": "voltageSource", "a": 1, "b": 0, "u": "10V"},
+                {"id": "R1", "kind": "resistor", "a": 1, "b": 0, "r": "5"}]}"#,
+        );
+        let json = serde_json::to_string(&response).unwrap();
+        for field in ["phase", "harmonics", "frequencies", "reactive", "apparent", "impedance"] {
+            assert!(!json.contains(field), "{field} in {json}");
+        }
     }
 
     #[test]
