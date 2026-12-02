@@ -512,7 +512,8 @@ fn respond(
     // Voltages and currents are phasors in an AC circuit and show their phase; with several
     // frequencies only those of each harmonic are, and the RMS totals have no phase.
     let several = solution.frequencies.len() > 1;
-    let phasor = |o: &Output| value_of(calculator, circuit, o, ac);
+    // The DC part of a mixed circuit is no phasor: −3 V stays −3 V.
+    let at = |f: &PhysicalQuantity, o: &Output| value_of(calculator, circuit, o, !f.value.is_zero());
     let total = |o: &Output| value_of(calculator, circuit, o, ac && !several);
     let nodes = solution
         .nodes
@@ -524,7 +525,7 @@ fn respond(
                 harmonics: n
                     .harmonics
                     .iter()
-                    .map(|(f, v)| Ok(NodeHarmonicResponse { frequency: known(calculator, f)?, voltage: phasor(v)? }))
+                    .map(|(f, v)| Ok(NodeHarmonicResponse { frequency: known(calculator, f)?, voltage: at(f, v)? }))
                     .collect::<Result<Vec<_>>>()?,
             })
         })
@@ -549,8 +550,8 @@ fn respond(
                     .map(|h| {
                         Ok(HarmonicResponse {
                             frequency: known(calculator, &h.frequency)?,
-                            voltage: phasor(&h.voltage)?,
-                            current: phasor(&h.current)?,
+                            voltage: at(&h.frequency, &h.voltage)?,
+                            current: at(&h.frequency, &h.current)?,
                             power: output(&h.power)?,
                             reactive: defined(&h.reactive, Kind::Var)?,
                         })
@@ -938,6 +939,8 @@ mod tests {
         assert_eq!((node.voltage.result.as_deref(), node.voltage.phase.as_deref()), (Some("4\\,\\mathrm{V}"), None));
         assert_eq!(node.harmonics.len(), 2);
         assert_eq!(node.harmonics[1].voltage.phase.as_deref(), Some("0^{\\circ}"));
+        // The DC part has no phase.
+        assert_eq!(r1.harmonics[0].voltage.phase, None);
     }
 
     #[test]
