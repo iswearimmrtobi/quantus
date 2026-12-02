@@ -299,6 +299,207 @@
         ]
       },
       "errorContains": "Z1 impedance: "
+    },
+    {
+      "name": "rc lowpass at the corner",
+      "request": {
+        "precision": 4,
+        "nodes": [0, 1, 2],
+        "elements": [
+          {"id": "V1", "kind": "acVoltageSource", "a": 1, "b": 0, "u": "10V", "f": "50Hz"},
+          {"id": "R1", "kind": "resistor", "a": 1, "b": 2, "r": "1k\\Omega"},
+          {"id": "C1", "kind": "capacitor", "a": 2, "b": 0, "c": "\\frac{1}{100000\\pi}\\,\\mathrm{F}"}
+        ]
+      },
+      "expect": {
+        "frequencies": [
+          {"result": "50\\,\\mathrm{Hz}"}
+        ],
+        "nodes": [
+          {"id": 2, "voltage": {"status": "known", "result": "7{,}071\\,\\mathrm{V}", "phase": "-45^{\\circ}", "phaseValue": "-45"}}
+        ],
+        "elements": [
+          {"id": "C1", "voltage": {"status": "known", "result": "7{,}071\\,\\mathrm{V}", "phase": "-45^{\\circ}"}, "current": {"status": "known", "result": "7{,}071\\,\\mathrm{mA}", "phase": "45^{\\circ}"}, "power": {"status": "known", "result": "0\\,\\mathrm{W}"}, "reactive": {"status": "known", "result": "-50\\,\\mathrm{mvar}"}, "apparent": {"status": "known", "result": "50\\,\\mathrm{mVA}"}, "impedance": {"status": "known", "result": "1\\,\\mathrm{k\\Omega }", "phase": "-90^{\\circ}"}},
+          {"id": "R1", "voltage": {"status": "known", "result": "7{,}071\\,\\mathrm{V}", "phase": "45^{\\circ}"}, "power": {"status": "known", "result": "50\\,\\mathrm{mW}"}, "impedance": {"status": "known", "result": "1\\,\\mathrm{k\\Omega }", "phase": "0^{\\circ}"}, "resistance": {"status": "known", "result": "1\\,\\mathrm{k\\Omega }"}}
+        ]
+      }
+    },
+    {
+      "name": "rl highpass",
+      "request": {
+        "precision": 4,
+        "nodes": [0, 1, 2],
+        "elements": [
+          {"id": "V1", "kind": "acVoltageSource", "a": 1, "b": 0, "u": "10V", "f": "50Hz"},
+          {"id": "R1", "kind": "resistor", "a": 1, "b": 2, "r": "100\\Omega"},
+          {"id": "L1", "kind": "inductor", "a": 2, "b": 0, "l": "\\frac{1}{\\pi}\\,\\mathrm{H}"}
+        ]
+      },
+      "expect": {
+        "elements": [
+          {"id": "L1", "voltage": {"status": "known", "result": "7{,}071\\,\\mathrm{V}", "phase": "45^{\\circ}"}, "current": {"status": "known", "result": "70{,}71\\,\\mathrm{mA}", "phase": "-45^{\\circ}"}, "reactive": {"status": "known", "result": "500\\,\\mathrm{mvar}"}, "impedance": {"status": "known", "result": "100\\,\\mathrm{\\Omega }", "phase": "90^{\\circ}"}},
+          {"id": "R1", "voltage": {"status": "known", "result": "7{,}071\\,\\mathrm{V}", "phase": "-45^{\\circ}"}}
+        ]
+      }
+    },
+    {
+      "name": "series rlc at resonance",
+      "request": {
+        "precision": 4,
+        "nodes": [0, 1, 2, 3],
+        "elements": [
+          {"id": "V1", "kind": "acVoltageSource", "a": 1, "b": 0, "u": "10V", "f": "50Hz"},
+          {"id": "R1", "kind": "resistor", "a": 1, "b": 2, "r": "10\\Omega"},
+          {"id": "L1", "kind": "inductor", "a": 2, "b": 3, "l": "\\frac{1}{\\pi}\\,\\mathrm{H}"},
+          {"id": "C1", "kind": "capacitor", "a": 3, "b": 0, "c": "\\frac{1}{10000\\pi}\\,\\mathrm{F}"}
+        ]
+      },
+      "expect": {
+        "nodes": [
+          {"id": 2, "voltage": {"status": "known", "result": "0\\,\\mathrm{V}"}},
+          {"id": 3, "voltage": {"status": "known", "result": "100\\,\\mathrm{V}", "phase": "-90^{\\circ}"}}
+        ],
+        "elements": [
+          {"id": "V1", "current": {"status": "known", "result": "1\\,\\mathrm{A}", "phase": "180^{\\circ}"}, "power": {"status": "known", "result": "-10\\,\\mathrm{W}"}, "reactive": {"status": "known", "result": "0\\,\\mathrm{var}"}},
+          {"id": "R1", "voltage": {"status": "known", "result": "10\\,\\mathrm{V}", "phase": "0^{\\circ}"}},
+          {"id": "L1", "voltage": {"status": "known", "result": "100\\,\\mathrm{V}", "phase": "90^{\\circ}"}, "reactive": {"status": "known", "result": "100\\,\\mathrm{var}"}},
+          {"id": "C1", "voltage": {"status": "known", "result": "100\\,\\mathrm{V}", "phase": "-90^{\\circ}"}, "reactive": {"status": "known", "result": "-100\\,\\mathrm{var}"}}
+        ]
+      }
+    },
+    {
+      "name": "parallel rlc at resonance",
+      "request": {
+        "precision": 4,
+        "nodes": [0, 1],
+        "elements": [
+          {"id": "V1", "kind": "acVoltageSource", "a": 1, "b": 0, "u": "10V", "f": "50Hz"},
+          {"id": "R1", "kind": "resistor", "a": 1, "b": 0, "r": "100\\Omega"},
+          {"id": "L1", "kind": "inductor", "a": 1, "b": 0, "l": "\\frac{1}{\\pi}\\,\\mathrm{H}"},
+          {"id": "C1", "kind": "capacitor", "a": 1, "b": 0, "c": "\\frac{1}{10000\\pi}\\,\\mathrm{F}"}
+        ]
+      },
+      "expect": {
+        "elements": [
+          {"id": "V1", "current": {"status": "known", "result": "100\\,\\mathrm{mA}", "phase": "180^{\\circ}"}, "apparent": {"status": "known", "result": "1\\,\\mathrm{VA}"}},
+          {"id": "L1", "current": {"status": "known", "result": "100\\,\\mathrm{mA}", "phase": "-90^{\\circ}"}},
+          {"id": "C1", "current": {"status": "known", "result": "100\\,\\mathrm{mA}", "phase": "90^{\\circ}"}}
+        ]
+      }
+    },
+    {
+      "name": "dc bias through a coupling capacitor",
+      "request": {
+        "precision": 4,
+        "nodes": [0, 1, 2, 3],
+        "elements": [
+          {"id": "V0", "kind": "voltageSource", "a": 1, "b": 0, "u": "3V"},
+          {"id": "V1", "kind": "acVoltageSource", "a": 2, "b": 1, "u": "4V", "f": "1kHz"},
+          {"id": "C1", "kind": "capacitor", "a": 2, "b": 3, "c": "1mF"},
+          {"id": "R1", "kind": "resistor", "a": 3, "b": 0, "r": "10\\Omega"}
+        ]
+      },
+      "expect": {
+        "frequencies": [
+          {"result": "0\\,\\mathrm{Hz}"},
+          {"result": "1000\\,\\mathrm{Hz}"}
+        ],
+        "nodes": [
+          {"id": 2, "voltage": {"status": "known", "result": "5\\,\\mathrm{V}"}, "harmonics": [{"frequency": {"result": "0\\,\\mathrm{Hz}"}, "voltage": {"status": "known", "result": "3\\,\\mathrm{V}"}}, {"frequency": {"result": "1000\\,\\mathrm{Hz}"}, "voltage": {"status": "known", "result": "4\\,\\mathrm{V}", "phase": "0^{\\circ}"}}]}
+        ],
+        "elements": [
+          {"id": "R1", "voltage": {"status": "known", "result": "3{,}999\\,\\mathrm{V}"}, "power": {"status": "known", "result": "1{,}6\\,\\mathrm{W}"}, "harmonics": [{"voltage": {"status": "known", "result": "0\\,\\mathrm{V}"}, "power": {"status": "known", "result": "0\\,\\mathrm{W}"}}, {"voltage": {"status": "known", "result": "3{,}999\\,\\mathrm{V}", "phase": "0{,}9118^{\\circ}"}, "reactive": {"status": "known", "result": "0\\,\\mathrm{var}"}}]},
+          {"id": "C1", "voltage": {"status": "known", "result": "3{,}001\\,\\mathrm{V}"}, "reactive": {"status": "known", "result": "-25{,}46\\,\\mathrm{mvar}"}, "harmonics": [{"voltage": {"status": "known", "result": "3\\,\\mathrm{V}"}}, {"voltage": {"status": "known", "result": "63{,}65\\,\\mathrm{mV}", "phase": "-89{,}09^{\\circ}"}}]}
+        ]
+      }
+    },
+    {
+      "name": "pi cable at 50 Hz",
+      "request": {
+        "precision": 4,
+        "nodes": [0, 1, 2],
+        "elements": [
+          {"id": "V1", "kind": "acVoltageSource", "a": 1, "b": 0, "u": "10V", "f": "50Hz"},
+          {"id": "W1", "kind": "wire", "a": 1, "b": 2, "length": "1\\,\\mathrm{m}", "rOverride": "1\\Omega", "lPerM": "\\frac{4}{100\\pi}\\,\\frac{\\mathrm{H}}{\\mathrm{m}}"},
+          {"id": "R1", "kind": "resistor", "a": 2, "b": 0, "r": "2\\Omega"}
+        ]
+      },
+      "expect": {
+        "nodes": [
+          {"id": 2, "voltage": {"status": "known", "result": "4\\,\\mathrm{V}", "phase": "-53{,}13^{\\circ}"}}
+        ],
+        "elements": [
+          {"id": "W1", "voltage": {"status": "known", "result": "8{,}246\\,\\mathrm{V}", "phase": "22{,}83^{\\circ}"}, "current": {"status": "known", "result": "2\\,\\mathrm{A}", "phase": "-53{,}13^{\\circ}"}, "power": {"status": "known", "result": "4\\,\\mathrm{W}"}, "reactive": {"status": "known", "result": "16\\,\\mathrm{var}"}, "resistance": {"status": "known", "result": "1\\,\\mathrm{\\Omega }"}}
+        ]
+      }
+    },
+    {
+      "name": "impedance rectangular and polar give the same",
+      "request": {
+        "precision": 4,
+        "nodes": [0, 1],
+        "elements": [
+          {"id": "V1", "kind": "acVoltageSource", "a": 1, "b": 0, "u": "10V", "f": "50Hz"},
+          {"id": "Z1", "kind": "impedance", "a": 1, "b": 0, "z": "1+j"},
+          {"id": "Z2", "kind": "impedance", "a": 1, "b": 0, "z": "\\sqrt{2}\\angle 45°"}
+        ]
+      },
+      "expect": {
+        "elements": [
+          {"id": "Z1", "current": {"status": "known", "result": "7{,}071\\,\\mathrm{A}", "phase": "-45^{\\circ}"}, "impedance": {"status": "known", "result": "1{,}414\\,\\mathrm{\\Omega }", "phase": "45^{\\circ}"}, "resistance": {"status": "known", "result": "1\\,\\mathrm{\\Omega }"}},
+          {"id": "Z2", "current": {"status": "known", "result": "7{,}071\\,\\mathrm{A}", "phase": "-45^{\\circ}"}, "impedance": {"status": "known", "result": "1{,}414\\,\\mathrm{\\Omega }", "phase": "45^{\\circ}"}, "resistance": {"status": "known", "result": "1\\,\\mathrm{\\Omega }"}}
+        ]
+      }
+    },
+    {
+      "name": "ac source without frequency",
+      "request": {
+        "nodes": [0, 1],
+        "elements": [
+          {"id": "V1", "kind": "acVoltageSource", "a": 1, "b": 0, "u": "10V"},
+          {"id": "R1", "kind": "resistor", "a": 1, "b": 0, "r": "5\\Omega"}
+        ]
+      },
+      "expect": {
+        "nodes": [
+          {"id": 0, "voltage": {"status": "known", "result": "0\\,\\mathrm{V}"}},
+          {"id": 1, "voltage": {"status": "unknown", "text": "Unknown: the frequency of V1 is missing"}}
+        ],
+        "elements": [
+          {"id": "R1", "voltage": {"status": "unknown", "text": "Unknown: the frequency of V1 is missing"}, "current": {"status": "unknown", "text": "Unknown: the frequency of V1 is missing"}, "power": {"status": "unknown", "text": "Unknown: the frequency of V1 is missing"}, "reactive": {"status": "unknown", "text": "Unknown: the frequency of V1 is missing"}, "impedance": {"status": "unknown", "text": "Unknown: the frequency of V1 is missing"}}
+        ]
+      }
+    },
+    {
+      "name": "power load next to ac",
+      "request": {
+        "nodes": [0, 1],
+        "elements": [
+          {"id": "V1", "kind": "acVoltageSource", "a": 1, "b": 0, "u": "230V", "f": "50Hz"},
+          {"id": "P1", "kind": "powerLoad", "a": 1, "b": 0, "p": "100W"}
+        ]
+      },
+      "error": "A constant-power load cannot be combined with an AC source."
+    },
+    {
+      "name": "relative ac source",
+      "request": {
+        "precision": 4,
+        "nodes": [0, 1, 2],
+        "elements": [
+          {"id": "V1", "kind": "acVoltageSource", "a": 1, "b": 0, "f": "50Hz"},
+          {"id": "R1", "kind": "resistor", "a": 1, "b": 2, "r": "1k\\Omega"},
+          {"id": "C1", "kind": "capacitor", "a": 2, "b": 0, "c": "\\frac{1}{100000\\pi}\\,\\mathrm{F}"}
+        ]
+      },
+      "expect": {
+        "nodes": [
+          {"id": 2, "voltage": {"status": "relative", "result": "70{,}71\\,\\%", "phase": "-45^{\\circ}", "source": "V1", "text": "relative, 70,71 % ∠ -45° (voltage unknown)"}}
+        ],
+        "elements": [
+          {"id": "R1", "voltage": {"status": "relative", "result": "70{,}71\\,\\%", "phase": "45^{\\circ}"}}
+        ]
+      }
     }
   ]
 }

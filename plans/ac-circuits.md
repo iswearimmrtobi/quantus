@@ -266,7 +266,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - `impedance: Option<ValueResponse>`: U/I as a complex value, for passive parts in an AC
     circuit with one harmonic
   - `harmonics: Vec<HarmonicResponse { frequency, voltage, current, power, reactive }>`, empty
-    unless there are several harmonics
+    unless there are several harmonics; the 0 Hz harmonic shows its values without a phase
 - [x] `resistance_of`:
   - Capacitor and inductor → `None` (the impedance shows their behaviour).
   - Impedance → `Re z`. Otherwise, as for a potentiometer without its value, `Re(U/I)`.
@@ -275,7 +275,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   gains `frequencies: Vec<ValueResponse>`. Both are empty in a DC circuit.
 - [x] Every new field is `#[serde(skip_serializing_if = …)]` when empty or `None`, so DC JSON is
   unchanged. Check with the existing golden cases and `desktop/src-tauri/src/tests.rs`.
-- [ ] Golden cases (the full picture):
+- [x] Golden cases (the full picture):
   - `rc lowpass at the corner`: |U_C| = U/√2, ∠ −45°, |U_R| = U/√2, ∠ +45°
   - `rl highpass`
   - `series rlc at resonance`: Z_total = R, |U_L| = |U_C| = Q·U
@@ -286,7 +286,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - `ac source without frequency`: unknown with the reason text
   - `power load next to ac`: an error
   - `relative ac source`: % ∠ φ
-- [ ] Check: `cargo test -p quantus-core --test electro`, `cargo clippy -p quantus-core --all-targets`.
+- [x] Check: `cargo test -p quantus-core --test electro`, `cargo clippy -p quantus-core --all-targets`.
 
 ### A7 Frontend: types and model
 - [ ] `desktop/src/api.ts`:
