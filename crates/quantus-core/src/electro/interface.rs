@@ -282,7 +282,9 @@ fn ac_of(calculator: &LatexCalculator, e: &ElementRequest) -> Result<Ac> {
     let phase = match e.phase.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
         None => None,
         Some(text) => {
-            let q = quantity(&in_degrees(calculator), text, &what(&msg!("core.electro.interface.phase")))?;
+            let what = what(&msg!("core.electro.interface.phase"));
+            let q = quantity(&in_degrees(calculator), text, &what)?;
+            checked(&q, "rad", &what)?;
             let rad = find("rad").expect("unit is registered");
             Some(if q.unit == Unit::ONE { PhysicalQuantity::new(angles::to_radians(&q.dimensionless_value()?)?, rad) } else { q })
         }
@@ -314,12 +316,24 @@ fn resistance(calculator: &LatexCalculator, e: &ElementRequest) -> Result<Option
     }
 }
 
-/// A blank text is a missing parameter. With a `unit`, a plain number is taken in it.
+/// A blank text is a missing parameter. With a `unit`, a plain number is taken in it, and a
+/// value in another dimension is an error that names the parameter.
 fn optional(calculator: &LatexCalculator, text: &Option<String>, what: &str, unit: Option<&str>) -> Result<Option<PhysicalQuantity>> {
     match text.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
-        Some(text) => in_unit(quantity(calculator, text, what)?, unit).map(Some),
+        Some(text) => {
+            let q = in_unit(quantity(calculator, text, what)?, unit)?;
+            if let Some(symbol) = unit {
+                checked(&q, symbol, what)?;
+            }
+            Ok(Some(q))
+        }
         None => Ok(None),
     }
+}
+
+/// An error naming `what` if `q` cannot be had in `unit`.
+fn checked(q: &PhysicalQuantity, unit: &str, what: &str) -> Result<()> {
+    q.to(&find(unit).expect("unit is registered")).map(|_| ()).map_err(|e| QuantusError::other(format!("{what}: {e}")))
 }
 
 /// A plain number in `unit`; anything with a unit, or without a `unit` to give, as it is.
@@ -335,7 +349,9 @@ fn in_unit(q: PhysicalQuantity, unit: Option<&str>) -> Result<PhysicalQuantity> 
 fn complex(calculator: &LatexCalculator, text: &Option<String>, what: &str) -> Result<Option<PhysicalQuantity>> {
     let Some(text) = text.as_deref().map(str::trim).filter(|t| !t.is_empty()) else { return Ok(None) };
     let calculator = in_degrees(calculator).with_imaginary_unit();
-    in_unit(quantity(&calculator, &j_as_i(text), what)?, Some("Ω")).map(Some)
+    let z = in_unit(quantity(&calculator, &j_as_i(text), what)?, Some("Ω"))?;
+    checked(&z, "Ω", what)?;
+    Ok(Some(z))
 }
 
 /// The engineers' `j` as the calculator's `i`: a `j` on its own, not part of a word or a command

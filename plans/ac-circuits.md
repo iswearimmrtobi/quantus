@@ -234,10 +234,13 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   `impedance`, `frequency`, `phase`) in every locale file.
 - [x] `desktop/src-tauri/src/commands.rs`: `ELEMENT_KINDS` gets the five new kinds, so files with
   them load.
-- [ ] Golden cases in `crates/quantus-core/tests/golden/electro.json` that only check the parsing
+- [x] Golden cases in `crates/quantus-core/tests/golden/electro.json` that only check the parsing
   (errors and known values): `"3+4j"` Ω, `"5\\angle 30°"`, `"10\\mu F"`, `"2mH"`, `"50Hz"`,
-  phase `"30"`, which is taken as degrees.
-- [ ] Check: `cargo test -p quantus-core --test electro`, `cargo test -p quantus-texts`.
+  phase `"30"`, which is taken as degrees. Until A6 a response cannot show a complex value, so the
+  cases use circuits with real results: C, L and Z at DC, an AC source on a resistor, and phase
+  `"180"` (in radians it would give a complex result). A value in the wrong dimension is refused
+  in the interface, naming the part and the field.
+- [x] Check: `cargo test -p quantus-core --test electro`, `cargo test -p quantus-texts`.
 
 ### A6 Interface: responses
 - [ ] `ValueResponse` gains `phase: Option<String>` (LaTeX, e.g. `-45{,}0^{\circ}`) and

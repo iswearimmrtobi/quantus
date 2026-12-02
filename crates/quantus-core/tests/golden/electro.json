@@ -183,6 +183,122 @@
         ]
       },
       "error": "R1: give the resistance or the rating, not both"
+    },
+    {
+      "name": "an impedance 3+4j is its real part, 3 Ω, at DC",
+      "request": {
+        "nodes": [0, 1],
+        "elements": [
+          {"id": "V1", "kind": "voltageSource", "a": 1, "b": 0, "u": "6V"},
+          {"id": "Z1", "kind": "impedance", "a": 1, "b": 0, "z": "3+4j"}
+        ]
+      },
+      "expect": {"elements": [{"id": "Z1", "current": {"result": "2\\,\\mathrm{A}"}}]}
+    },
+    {
+      "name": "an impedance 5∠30° is 5·cos 30° at DC",
+      "request": {
+        "precision": 5,
+        "nodes": [0, 1],
+        "elements": [
+          {"id": "V1", "kind": "voltageSource", "a": 1, "b": 0, "u": "10V"},
+          {"id": "Z1", "kind": "impedance", "a": 1, "b": 0, "z": "5\\angle 30°"}
+        ]
+      },
+      "expect": {"elements": [{"id": "Z1", "current": {"result": "2{,}3094\\,\\mathrm{A}"}}]}
+    },
+    {
+      "name": "a capacitor of 10 µF is open at DC",
+      "request": {
+        "nodes": [0, 1, 2],
+        "elements": [
+          {"id": "V1", "kind": "voltageSource", "a": 1, "b": 0, "u": "10V"},
+          {"id": "R1", "kind": "resistor", "a": 1, "b": 2, "r": "1k\\Omega"},
+          {"id": "C1", "kind": "capacitor", "a": 2, "b": 0, "c": "10\\mu F"}
+        ]
+      },
+      "expect": {
+        "nodes": [{"id": 2, "voltage": {"result": "10\\,\\mathrm{V}"}}],
+        "elements": [{"id": "R1", "current": {"result": "0\\,\\mathrm{A}"}}]
+      }
+    },
+    {
+      "name": "an inductor of 2 mH is a short at DC",
+      "request": {
+        "nodes": [0, 1, 2],
+        "elements": [
+          {"id": "V1", "kind": "voltageSource", "a": 1, "b": 0, "u": "10V"},
+          {"id": "R1", "kind": "resistor", "a": 1, "b": 2, "r": "5"},
+          {"id": "L1", "kind": "inductor", "a": 2, "b": 0, "l": "2mH"}
+        ]
+      },
+      "expect": {"elements": [{"id": "R1", "current": {"result": "2\\,\\mathrm{A}"}}, {"id": "L1", "voltage": {"result": "0\\,\\mathrm{V}"}}]}
+    },
+    {
+      "name": "an AC source of 230 V at 50 Hz drives 2 A through 115 Ω",
+      "request": {
+        "nodes": [0, 1],
+        "elements": [
+          {"id": "V1", "kind": "acVoltageSource", "a": 1, "b": 0, "u": "230V", "f": "50Hz"},
+          {"id": "R1", "kind": "resistor", "a": 1, "b": 0, "r": "115"}
+        ]
+      },
+      "expect": {"elements": [{"id": "R1", "current": {"result": "2\\,\\mathrm{A}"}}]}
+    },
+    {
+      "name": "a phase given as a plain number is in degrees",
+      "request": {
+        "nodes": [0, 1],
+        "elements": [
+          {"id": "V1", "kind": "acVoltageSource", "a": 1, "b": 0, "u": "230V", "f": "50Hz", "phase": "180"},
+          {"id": "R1", "kind": "resistor", "a": 1, "b": 0, "r": "115"}
+        ]
+      },
+      "expect": {"elements": [{"id": "R1", "voltage": {"result": "-230\\,\\mathrm{V}"}, "current": {"result": "-2\\,\\mathrm{A}"}}]}
+    },
+    {
+      "name": "a capacitance in henry is rejected",
+      "request": {
+        "nodes": [0, 1],
+        "elements": [
+          {"id": "V1", "kind": "voltageSource", "a": 1, "b": 0, "u": "230V"},
+          {"id": "C1", "kind": "capacitor", "a": 1, "b": 0, "c": "2mH"}
+        ]
+      },
+      "error": "C1 capacitance: Cannot convert mH (inductance) to F (capacitance)."
+    },
+    {
+      "name": "a frequency in volts is rejected",
+      "request": {
+        "nodes": [0, 1],
+        "elements": [
+          {"id": "V1", "kind": "acVoltageSource", "a": 1, "b": 0, "u": "230V", "f": "5V"},
+          {"id": "R1", "kind": "resistor", "a": 1, "b": 0, "r": "115"}
+        ]
+      },
+      "error": "V1 frequency: Cannot convert V (voltage) to Hz (frequency)."
+    },
+    {
+      "name": "a phase in volts is rejected",
+      "request": {
+        "nodes": [0, 1],
+        "elements": [
+          {"id": "I1", "kind": "acCurrentSource", "a": 1, "b": 0, "i": "1A", "f": "50Hz", "phase": "5V"},
+          {"id": "R1", "kind": "resistor", "a": 1, "b": 0, "r": "115"}
+        ]
+      },
+      "error": "I1 phase: Cannot convert V (voltage) to rad."
+    },
+    {
+      "name": "an impedance that does not parse names the part",
+      "request": {
+        "nodes": [0, 1],
+        "elements": [
+          {"id": "V1", "kind": "voltageSource", "a": 1, "b": 0, "u": "230V"},
+          {"id": "Z1", "kind": "impedance", "a": 1, "b": 0, "z": "3+"}
+        ]
+      },
+      "errorContains": "Z1 impedance: "
     }
   ]
 }
