@@ -71,6 +71,9 @@ pub enum Kind {
     AstronomicalUnit,
     Dalton,
     Percent,
+    // the units of reactive and apparent power, watts by another name; shown, not parsed
+    Var,
+    VoltAmpere,
     // read as units only with `extra_unit_letters`, since the letters are common variables
     Tonne,
     Inch,
@@ -201,6 +204,8 @@ impl Kind {
             Kind::Erg => "erg",
             Kind::Btu => "Btu",
             Kind::Horsepower => "hp",
+            Kind::Var => "var",
+            Kind::VoltAmpere => "VA",
             Kind::Fahrenheit => "\u{2109}",
             Kind::Stokes => "St",
             Kind::Maxwell => "Mx",
@@ -282,7 +287,7 @@ impl Kind {
             Kind::InchOfMercury => Origin::Of(Kind::Pascal.unit()),
             Kind::Erg => Origin::Of(Kind::Joule.unit()),
             Kind::Btu => Origin::Of(Kind::Joule.unit()),
-            Kind::Horsepower => Origin::Of(Kind::Watt.unit()),
+            Kind::Horsepower | Kind::Var | Kind::VoltAmpere => Origin::Of(Kind::Watt.unit()),
             Kind::Fahrenheit => Origin::Of(Kind::Kelvin.unit()),
             Kind::Stokes => Origin::Of(m().pow(2).divide(&s())),
             Kind::Maxwell => Origin::Of(Kind::Weber.unit()),
