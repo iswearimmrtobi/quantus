@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use crate::error::{QuantusError, Result};
 use crate::linear;
-use crate::num::{Value, DEFAULT_PRECISION};
+use crate::num::{MathFunction, Value, DEFAULT_PRECISION};
 use crate::quantity::PhysicalQuantity;
 use crate::units::{find, Unit};
 
@@ -100,8 +100,16 @@ struct Branch {
     kind: BranchKind,
 }
 
+/// The values of a branch at the frequency it is lowered for; `u` and `i` are phasors, complex
+/// at a frequency above 0.
 enum BranchKind {
     Resistor(Value),
+    /// C in F; only at a frequency above 0, where it is not open.
+    Capacitor(Value),
+    /// L in H; only at a frequency above 0, where it is no short.
+    Inductor(Value),
+    /// Z in Ω, possibly complex; only at a frequency above 0.
+    Impedance(Value),
     /// R = 0: a 0 V source.
     Short,
     VoltageSource { u: Value, r: Value },
@@ -450,35 +458,55 @@ impl<'a> Model<'a> {
         Ok(list)
     }
 
-    /// The branches of the network for complete parameters.
+    /// The branches of the network for complete parameters, at the frequency `active`.
     ///
-    /// A power load is its tangent from `loads` (current and parallel conductance), an open
-    /// circuit if it has none.
-    fn lower(&self, values: &BTreeMap<Slot, Value>, loads: &HashMap<usize, (Value, Value)>) -> Vec<Branch> {
+    /// Only the sources of that frequency drive; every other one is switched off, which leaves
+    /// its internal resistance or conductance. At 0 Hz a capacitor is open and an inductor a
+    /// short. A power load is its tangent from `loads` (current and parallel conductance), an
+    /// open circuit if it has none.
+    fn lower(&self, values: &BTreeMap<Slot, Value>, loads: &HashMap<usize, (Value, Value)>, active: &Value) -> Result<Vec<Branch>> {
         let resistive = |element: usize, a: u32, b: u32, r: Value| Branch {
             element,
             a,
             b,
             kind: if r.is_zero() { BranchKind::Short } else { BranchKind::Resistor(r) },
         };
+        let dc = active.is_zero();
         let mut branches = Vec::new();
         for (n, element) in self.circuit.elements.iter().enumerate() {
             let main = || values[&Slot { element: n, which: 0 }].clone();
             let (a, b) = (element.a, element.b);
+            let driving = self.frequency[n].as_ref().is_some_and(|f| f.sub(active).is_zero());
+            // U·(cos φ + i·sin φ).
+            let phasor = |value: Value| -> Result<Value> {
+                let phase = &self.phase[n];
+                if phase.is_zero() {
+                    return Ok(value);
+                }
+                let turn = phase.apply(MathFunction::Cos)?.add(&Value::I.mul(&phase.apply(MathFunction::Sin)?));
+                Ok(value.mul(&turn))
+            };
             match &element.kind {
                 ElementKind::Resistor { .. } => branches.push(resistive(n, a, b, main())),
                 ElementKind::Wire(_) => branches.push(resistive(n, a, b, self.wire_resistance[n].clone())),
+                ElementKind::VoltageSource { .. } if !driving => branches.push(resistive(n, a, b, self.internal[n].clone())),
                 ElementKind::VoltageSource { .. } => branches.push(Branch {
                     element: n,
                     a,
                     b,
-                    kind: BranchKind::VoltageSource { u: main(), r: self.internal[n].clone() },
+                    kind: BranchKind::VoltageSource { u: phasor(main())?, r: self.internal[n].clone() },
                 }),
+                ElementKind::CurrentSource { .. } if !driving => {
+                    let g = &self.internal[n];
+                    if !g.is_zero() {
+                        branches.push(resistive(n, a, b, Value::one().div(g)?));
+                    }
+                }
                 ElementKind::CurrentSource { .. } => branches.push(Branch {
                     element: n,
                     a,
                     b,
-                    kind: BranchKind::CurrentSource { i: main(), g: self.internal[n].clone() },
+                    kind: BranchKind::CurrentSource { i: phasor(main())?, g: self.internal[n].clone() },
                 }),
                 ElementKind::PowerLoad { .. } => {
                     let (i, g) = loads.get(&n).cloned().unwrap_or_else(|| (Value::zero(), Value::zero()));
@@ -490,12 +518,31 @@ impl<'a> Model<'a> {
                     branches.push(resistive(n, a, *wiper, total.mul(&position)));
                     branches.push(resistive(n, *wiper, b, total.mul(&Value::one().sub(&position))));
                 }
-                ElementKind::Capacitor { .. } | ElementKind::Inductor { .. } | ElementKind::Impedance { .. } => {
-                    unreachable!("Model::new refuses AC parts")
+                // Open at 0 Hz, and so is one of 0 F.
+                ElementKind::Capacitor { .. } => {
+                    let c = main();
+                    if !dc && !c.is_zero() {
+                        branches.push(Branch { element: n, a, b, kind: BranchKind::Capacitor(c) });
+                    }
+                }
+                ElementKind::Inductor { .. } => {
+                    let l = main();
+                    let kind = if dc || l.is_zero() { BranchKind::Short } else { BranchKind::Inductor(l) };
+                    branches.push(Branch { element: n, a, b, kind });
+                }
+                ElementKind::Impedance { .. } => {
+                    let z = main();
+                    if dc {
+                        let r = z.real_part().expect("Model::new checked the real part");
+                        branches.push(resistive(n, a, b, r));
+                    } else {
+                        let kind = if z.is_zero() { BranchKind::Short } else { BranchKind::Impedance(z) };
+                        branches.push(Branch { element: n, a, b, kind });
+                    }
                 }
             }
         }
-        branches
+        Ok(branches)
     }
 
     /// Solves the network, by Newton's method if it has a power load.
@@ -515,7 +562,7 @@ impl<'a> Model<'a> {
             .filter(|(_, p)| !p.is_zero())
             .collect();
         if loads.is_empty() {
-            return self.run_linear(values, &HashMap::new());
+            return self.run_linear(values, &HashMap::new(), &Value::zero(), precision);
         }
 
         let no_solution = || QuantusError::other(msg!("core.electro.solve.load_too_large"));
@@ -524,7 +571,7 @@ impl<'a> Model<'a> {
         let mut tangents = HashMap::new();
         let mut previous: Vec<Option<Value>> = vec![None; loads.len()];
         for _ in 0..MAX_ITERATIONS {
-            let mut run = match self.run_linear(values, &tangents) {
+            let mut run = match self.run_linear(values, &tangents, &Value::zero(), precision) {
                 Err(_) if !tangents.is_empty() => return Err(no_solution()),
                 run => run?,
             };
@@ -565,8 +612,39 @@ impl<'a> Model<'a> {
         Err(QuantusError::other(msg!("core.electro.solve.did_not_converge")))
     }
 
-    fn run_linear(&self, values: &BTreeMap<Slot, Value>, loads: &HashMap<usize, (Value, Value)>) -> Result<Run> {
-        let branches = self.lower(values, loads);
+    /// Solves the network at the frequency `f` in Hz. At 0 Hz the solve is exact. Above, every
+    /// admittance and source phasor is rounded to `precision + 8` digits and the complex system
+    /// is solved with rounding after every step (exact complex elimination grows too fast, see
+    /// the spec §6.5): the results are converged, not exact.
+    fn run_linear(&self, values: &BTreeMap<Slot, Value>, loads: &HashMap<usize, (Value, Value)>, f: &Value, precision: usize) -> Result<Run> {
+        let ac = !f.is_zero();
+        let digits = precision + 8;
+        let omega = Value::int(2).mul(&Value::Pi).mul(f);
+        let round = |v: Value| if ac { rounded(&v, digits) } else { Ok(v) };
+        let mut branches = self.lower(values, loads, f)?;
+        for branch in &mut branches {
+            match &mut branch.kind {
+                BranchKind::VoltageSource { u, .. } => *u = round(u.clone())?,
+                BranchKind::CurrentSource { i, .. } => *i = round(i.clone())?,
+                _ => {}
+            }
+        }
+        // The admittance of each passive branch: 1/R, iωC, 1/(iωL) = −i/(ωL), 1/Z = Z̄/|Z|².
+        let admittance = |kind: &BranchKind| -> Result<Option<Value>> {
+            let y = match kind {
+                BranchKind::Resistor(r) => Value::one().div(r)?,
+                BranchKind::Capacitor(c) => Value::I.mul(&omega.mul(c)),
+                BranchKind::Inductor(l) => Value::I.neg().div(&omega.mul(l))?,
+                BranchKind::Impedance(z) => {
+                    let (re, im) = z.re_im().expect("an impedance is a + b·i");
+                    let norm = re.mul(&re).add(&im.mul(&im));
+                    re.div(&norm)?.sub(&im.div(&norm)?.mul(&Value::I))
+                }
+                _ => return Ok(None),
+            };
+            round(y).map(Some)
+        };
+        let admittances = branches.iter().map(|b| admittance(&b.kind)).collect::<Result<Vec<_>>>()?;
         // Unknowns: the voltage of every node but ground, then one current per branch that
         // needs one.
         let node_row = |id: u32| -> Option<usize> {
@@ -590,14 +668,20 @@ impl<'a> Model<'a> {
         };
         for (n, branch) in branches.iter().enumerate() {
             let (ra, rb) = (node_row(branch.a), node_row(branch.b));
-            let stamp_conductance = |matrix: &mut Vec<Vec<Value>>, g: &Value| {
-                add(matrix, ra, ra, g);
-                add(matrix, rb, rb, g);
-                add(matrix, ra, rb, &g.neg());
-                add(matrix, rb, ra, &g.neg());
+            let stamp_admittance = |matrix: &mut Vec<Vec<Value>>, y: &Value| {
+                add(matrix, ra, ra, y);
+                add(matrix, rb, rb, y);
+                add(matrix, ra, rb, &y.neg());
+                add(matrix, rb, ra, &y.neg());
             };
+            if let Some(y) = &admittances[n] {
+                stamp_admittance(&mut matrix, y);
+                continue;
+            }
             match &branch.kind {
-                BranchKind::Resistor(r) => stamp_conductance(&mut matrix, &Value::one().div(r)?),
+                BranchKind::Resistor(_) | BranchKind::Capacitor(_) | BranchKind::Inductor(_) | BranchKind::Impedance(_) => {
+                    unreachable!("a passive branch has an admittance")
+                }
                 BranchKind::Short | BranchKind::VoltageSource { .. } => {
                     let c = current_row[n];
                     let (u, r) = match &branch.kind {
@@ -612,7 +696,7 @@ impl<'a> Model<'a> {
                     matrix[c.unwrap()][size] = u;
                 }
                 BranchKind::CurrentSource { i, g } => {
-                    stamp_conductance(&mut matrix, g);
+                    stamp_admittance(&mut matrix, g);
                     if let Some(r) = ra {
                         matrix[r][size] = matrix[r][size].sub(i);
                     }
@@ -623,7 +707,8 @@ impl<'a> Model<'a> {
             }
         }
 
-        let x = match linear::solve_square(matrix, size)? {
+        let solution = if ac { linear::solve_square_rounded(matrix, size, digits)? } else { linear::solve_square(matrix, size)? };
+        let x = match solution {
             Some(x) => x,
             None => return Err(self.diagnose(&branches)),
         };
@@ -633,10 +718,12 @@ impl<'a> Model<'a> {
         let mut seen = vec![false; self.circuit.elements.len()];
         for (n, branch) in branches.iter().enumerate() {
             let v = voltage(branch.a).sub(&voltage(branch.b));
-            let i = match &branch.kind {
-                BranchKind::Resistor(r) => v.div(r)?,
-                BranchKind::Short | BranchKind::VoltageSource { .. } => x[current_row[n].unwrap()].clone(),
-                BranchKind::CurrentSource { i, g } => i.add(&g.mul(&v)),
+            let i = match (&branch.kind, &admittances[n]) {
+                (BranchKind::Resistor(r), _) if !ac => v.div(r)?,
+                (_, Some(y)) => y.mul(&v),
+                (BranchKind::Short | BranchKind::VoltageSource { .. }, _) => x[current_row[n].unwrap()].clone(),
+                (BranchKind::CurrentSource { i, g }, _) => i.add(&g.mul(&v)),
+                _ => unreachable!("a passive branch has an admittance"),
             };
             let slot = &mut elements[branch.element];
             // The first branch of a potentiometer is the one at `a`.
@@ -644,7 +731,9 @@ impl<'a> Model<'a> {
                 seen[branch.element] = true;
                 slot[1] = i.clone();
             }
-            slot[2] = slot[2].add(&v.mul(&i));
+            // S = U·I*, which is U·I at 0 Hz.
+            let power = if ac { v.mul(&i.conjugate().expect("a phasor is a + b·i")) } else { v.mul(&i) };
+            slot[2] = slot[2].add(&power);
         }
         for (n, element) in self.circuit.elements.iter().enumerate() {
             elements[n][0] = voltage(element.a).sub(&voltage(element.b));
@@ -731,6 +820,13 @@ pub(super) fn missing_parameters(circuit: &Circuit) -> Result<usize> {
     let missing = model.params.values().filter(|v| v.is_none()).count();
     let linear = !model.circuit.elements.iter().any(|e| matches!(e.kind, ElementKind::PowerLoad { .. }));
     Ok(missing - usize::from(linear && model.relative_source().is_some()))
+}
+
+/// `value`, of the form `a + b·i`, with both parts rounded to `digits` significant digits.
+fn rounded(value: &Value, digits: usize) -> Result<Value> {
+    let (re, im) = value.re_im().ok_or_else(|| QuantusError::other(format!("not a + b·i: {value}")))?;
+    let part = |v: &Value| -> Result<Value> { Ok(Value::from_decimal(&v.decimal(digits)?)) };
+    Ok(part(&re)?.add(&part(&im)?.mul(&Value::I)))
 }
 
 /// 10^-(precision + 4): how closely Newton's method converges, and results of two runs agree.
@@ -1172,6 +1268,48 @@ mod tests {
         assert!(Model::new(&c(ohms(0, -4))).is_ok());
         let farads = circuit(&[0, 1], vec![element("C1", 1, 0, ElementKind::Capacitor { c: q(-1, "F") })]);
         assert!(Model::new(&farads).is_err());
+    }
+
+    /// The values of a model whose parameters are all given.
+    fn given(model: &Model) -> BTreeMap<Slot, Value> {
+        model.params.iter().map(|(s, v)| (*s, v.clone().expect("every parameter given"))).collect()
+    }
+
+    /// |a − b| below 10^−digits.
+    fn near(a: &Value, b: &Value, digits: i64) -> bool {
+        let d = a.sub(b);
+        let (re, im) = d.re_im().unwrap();
+        let size = re.mul(&re).add(&im.mul(&im));
+        at_most(&size, &Value::int(10).pow(&Value::int(-2 * digits)).unwrap()).unwrap()
+    }
+
+    /// 1 V at 50 Hz into 1 kΩ and C = 1/(2π·50·1000) F to ground: the corner of the low-pass.
+    fn rc_lowpass() -> Circuit {
+        let c = Value::one().div(&Value::int(100_000).mul(&Value::Pi)).unwrap();
+        circuit(
+            &[0, 1, 2],
+            vec![
+                ac_source("V1", 1, 0, 1, Some(50)),
+                resistor("R1", 1, 2, Some(1000)),
+                element("C1", 2, 0, ElementKind::Capacitor { c: Some(PhysicalQuantity::new(c, unit("F"))) }),
+            ],
+        )
+    }
+
+    #[test]
+    fn one_harmonic_is_solved_with_admittances() {
+        let c = rc_lowpass();
+        let model = Model::new(&c).unwrap();
+        let run = model.run_linear(&given(&model), &HashMap::new(), &Value::int(50), 50).unwrap();
+        // U_C = 1/(1 + i) = (1 − i)/2, I = U_C·iωC = (1 + i)/2000.
+        assert!(near(&run.nodes[2], &Value::ratio(1, 2).sub(&Value::ratio(1, 2).mul(&Value::I)), 50));
+        assert!(near(&run.elements[2][1], &Value::ratio(1, 2000).add(&Value::ratio(1, 2000).mul(&Value::I)), 50));
+        // S_C = U·I* = −i/2000: reactive only. The source delivers S = −(1 − i)/2000.
+        assert!(near(&run.elements[2][2], &Value::ratio(-1, 2000).mul(&Value::I), 50));
+        assert!(near(&run.elements[0][2], &Value::ratio(-1, 2000).add(&Value::ratio(1, 2000).mul(&Value::I)), 50));
+        // At 0 Hz the capacitor is open, and the 50 Hz source is switched off.
+        let run = model.run_linear(&given(&model), &HashMap::new(), &Value::zero(), 50).unwrap();
+        assert!(run.nodes.iter().all(Value::is_zero));
     }
 
     // Until the phasor solver (AC A3) is there.

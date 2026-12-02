@@ -81,7 +81,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   `cargo test -p quantus-texts`.
 
 ### A3 Solver: admittance branches at a frequency (`electro/solve.rs`)
-- [ ] `BranchKind` gains:
+- [x] `BranchKind` gains:
   - `Capacitor(Value)`: C in F
   - `Inductor(Value)`: L in H
   - `Impedance(Value)`: Z in Ω, may be complex
@@ -98,7 +98,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - A missing frequency is **not** a slot. It is held in `Model.missing_frequency: Vec<usize>`.
 - [x] `Model::frequencies()`: the distinct exact frequencies of all sources, DC (0) first, then
   ascending. A DC source counts as 0, and an AC source at `0 Hz` joins it.
-- [ ] `Model::lower(values, loads, active: f)`:
+- [x] `Model::lower(values, loads, active: f)`:
   - Lowers only the sources of frequency `f`. A source of another frequency is switched off: a
     V source becomes a `Resistor(r)`, or a `Short` if r = 0; an I source becomes a
     `Resistor(1/g)`, or nothing if g = 0.
@@ -107,7 +107,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - At ω > 0: C gives `Capacitor(c)`, L gives `Inductor(l)`, Z gives `Impedance(z)` (with
     `Short` for z = 0).
   - An AC source's phasor is `U·(cos φ + i·sin φ)` (`Value::apply(MathFunction::Cos)`/`Sin`).
-- [ ] `run_linear(values, loads, f)`:
+- [x] `run_linear(values, loads, f)`:
   - ω = 2π·f.
   - `stamp_conductance` becomes `stamp_admittance(y)`. The admittance of each branch is:
     - `Resistor(r)`: 1/r
@@ -124,7 +124,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
     its column counts as zero, so a singular matrix (an LC loop at resonance across a source) is
     still found and goes to `diagnose`. Tests in `linear.rs`: a 2×2 complex system, a singular one.
   - At ω = 0 the exact `solve_square` runs as today.
-- [ ] The power per element becomes complex: `v.mul(&i.conjugate())`. At DC this equals `v·i`,
+- [x] The power per element becomes complex: `v.mul(&i.conjugate())`. At DC this equals `v·i`,
   so DC results do not change.
 - [ ] `Run` becomes `Run { harmonics: Vec<Harmonic> }` with
   `Harmonic { frequency, nodes, elements: Vec<[U, I, S]> }`. `flat()` chains every harmonic, so
