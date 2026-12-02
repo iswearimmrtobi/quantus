@@ -116,15 +116,24 @@ enum BranchKind {
     CurrentSource { i: Value, g: Value },
 }
 
-/// Voltage, current and power per element, and the node voltages, in the order of the circuit.
-struct Run {
+/// The solution at one frequency: the node voltages, and voltage, current and power `U·I*` per
+/// element, in the order of the circuit; phasors above 0 Hz.
+struct Harmonic {
+    /// In Hz.
+    frequency: Value,
     nodes: Vec<Value>,
     elements: Vec<[Value; 3]>,
 }
 
+/// The network solved at every frequency of its sources, in the order of [`Model::frequencies`].
+struct Run {
+    harmonics: Vec<Harmonic>,
+}
+
 impl Run {
+    /// Every value of every harmonic, so two runs are compared value by value.
     fn flat(&self) -> Vec<&Value> {
-        self.nodes.iter().chain(self.elements.iter().flatten()).collect()
+        self.harmonics.iter().flat_map(|h| h.nodes.iter().chain(h.elements.iter().flatten())).collect()
     }
 }
 
@@ -150,6 +159,12 @@ pub fn solve_at(circuit: &Circuit, precision: usize) -> Result<Solution> {
         }
     }
     let nonlinear = circuit.elements.iter().any(|e| matches!(e.kind, ElementKind::PowerLoad { .. }));
+
+    let ac = !model.missing_frequency.is_empty() || model.frequencies()?.iter().any(|f| !f.is_zero());
+    if nonlinear && ac {
+        // Superposition needs a linear network.
+        return Err(QuantusError::other(msg!("core.electro.solve.load_with_ac")));
+    }
 
     let unknown: Vec<Slot> = model.params.iter().filter(|(_, v)| v.is_none()).map(|(s, _)| *s).collect();
     let relative = model.relative_source();
@@ -257,7 +272,7 @@ pub fn solve_at(circuit: &Circuit, precision: usize) -> Result<Solution> {
         // A consumer counts from `b` to `a` if its current flows that way (or, with none, its
         // voltage points that way); P = U·I stays as it is.
         let consumer = !matches!(element.kind, ElementKind::VoltageSource { .. } | ElementKind::CurrentSource { .. });
-        let [u, i, _] = &baseline.elements[n];
+        let [u, i, _] = &baseline.harmonics[0].elements[n];
         let turned = consumer && if i.is_zero() { u.is_negative()? } else { i.is_negative()? };
         elements.push(ElementResult {
             id: element.id.clone(),
@@ -545,7 +560,8 @@ impl<'a> Model<'a> {
         Ok(branches)
     }
 
-    /// Solves the network, by Newton's method if it has a power load.
+    /// Solves the network at each frequency of its sources, by Newton's method if it has a power
+    /// load (which only a DC circuit may have).
     ///
     /// Starting from the network without the loads, each step replaces a load by its tangent at
     /// the voltage `v` of the last step: `I = P/v` is `2P/v − P/v²·V`. For one load the voltage
@@ -562,7 +578,12 @@ impl<'a> Model<'a> {
             .filter(|(_, p)| !p.is_zero())
             .collect();
         if loads.is_empty() {
-            return self.run_linear(values, &HashMap::new(), &Value::zero(), precision);
+            let harmonics = self
+                .frequencies()?
+                .iter()
+                .map(|f| self.run_linear(values, &HashMap::new(), f, precision))
+                .collect::<Result<Vec<_>>>()?;
+            return Ok(Run { harmonics });
         }
 
         let no_solution = || QuantusError::other(msg!("core.electro.solve.load_too_large"));
@@ -605,7 +626,7 @@ impl<'a> Model<'a> {
                     run.elements[*n][1] = p.div(&v)?;
                     run.elements[*n][2] = p.clone();
                 }
-                return Ok(run);
+                return Ok(Run { harmonics: vec![run] });
             }
             tangents = next;
         }
@@ -616,7 +637,7 @@ impl<'a> Model<'a> {
     /// admittance and source phasor is rounded to `precision + 8` digits and the complex system
     /// is solved with rounding after every step (exact complex elimination grows too fast, see
     /// the spec §6.5): the results are converged, not exact.
-    fn run_linear(&self, values: &BTreeMap<Slot, Value>, loads: &HashMap<usize, (Value, Value)>, f: &Value, precision: usize) -> Result<Run> {
+    fn run_linear(&self, values: &BTreeMap<Slot, Value>, loads: &HashMap<usize, (Value, Value)>, f: &Value, precision: usize) -> Result<Harmonic> {
         let ac = !f.is_zero();
         let digits = precision + 8;
         let omega = Value::int(2).mul(&Value::Pi).mul(f);
@@ -739,7 +760,7 @@ impl<'a> Model<'a> {
             elements[n][0] = voltage(element.a).sub(&voltage(element.b));
         }
         let nodes = self.circuit.nodes.iter().map(|id| voltage(*id)).collect();
-        Ok(Run { nodes, elements })
+        Ok(Harmonic { frequency: f.clone(), nodes, elements })
     }
 
     /// The result for a network with a power load and a missing source: only the reference

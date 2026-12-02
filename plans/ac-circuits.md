@@ -126,10 +126,10 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - At ω = 0 the exact `solve_square` runs as today.
 - [x] The power per element becomes complex: `v.mul(&i.conjugate())`. At DC this equals `v·i`,
   so DC results do not change.
-- [ ] `Run` becomes `Run { harmonics: Vec<Harmonic> }` with
+- [x] `Run` becomes `Run { harmonics: Vec<Harmonic> }` with
   `Harmonic { frequency, nodes, elements: Vec<[U, I, S]> }`. `flat()` chains every harmonic, so
   the unknowns logic in `solve_at` compares all of them without other changes.
-- [ ] `Model::run(values, precision)`:
+- [x] `Model::run(values, precision)`:
   - Runs `run_linear` once for each frequency in `frequencies()`.
   - A PowerLoad together with any frequency > 0 is the error `core.electro.solve.load_with_ac`.
   - With DC only, the Newton loop runs as today, on the DC harmonic.

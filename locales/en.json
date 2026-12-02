@@ -1225,6 +1225,7 @@
     "core.electro.solve.element_uses_unknown_node": "Element {} uses the unknown node {node}.",
     "core.electro.solve.impedance_negative_real": "The real part of the impedance of {} must not be negative.",
     "core.electro.solve.load_too_large": "no solution: the load is too large",
+    "core.electro.solve.load_with_ac": "A constant-power load cannot be combined with an AC source.",
     "core.electro.solve.no_ground": "The circuit has no ground node 0.",
     "core.electro.solve.node_exists_twice": "Node {id} exists twice.",
     "core.electro.solve.node_not_connected": "Node {} is not connected",
