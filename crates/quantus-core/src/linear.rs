@@ -276,6 +276,106 @@ pub(crate) fn solve_square(matrix: Vec<Vec<Value>>, size: usize) -> Result<Optio
         .then(|| (0..size).map(|r| elimination.matrix[r][size].clone()).collect()))
 }
 
+/// An entry `re + im·i` of [`solve_square_rounded`], with rational parts.
+#[derive(Clone)]
+struct Complex {
+    re: RBig,
+    im: RBig,
+}
+
+impl Complex {
+    /// `value` must be of the form `a + b·i` with real `a` and `b`; both are rounded.
+    fn of(value: &Value, digits: usize) -> Result<Complex> {
+        let (re, im) = value.re_im().ok_or_else(|| crate::error::QuantusError::other(format!("not a + b·i: {value}")))?;
+        let part = |v: &Value| -> Result<RBig> { Ok(round(&v.decimal(digits)?.to_rational(), digits)) };
+        Ok(Complex { re: part(&re)?, im: part(&im)? })
+    }
+
+    /// `|re| + |im|`, a measure of the size without a square root.
+    fn size(&self) -> RBig {
+        self.re.clone().abs() + self.im.clone().abs()
+    }
+
+    fn is_zero(&self) -> bool {
+        self.re == RBig::ZERO && self.im == RBig::ZERO
+    }
+
+    fn sub(&self, other: &Complex) -> Complex {
+        Complex { re: &self.re - &other.re, im: &self.im - &other.im }
+    }
+
+    fn mul(&self, other: &Complex) -> Complex {
+        Complex {
+            re: &self.re * &other.re - &self.im * &other.im,
+            im: &self.re * &other.im + &self.im * &other.re,
+        }
+    }
+
+    /// `self / other` for a non-zero `other`: `self · conj(other) / |other|²`.
+    fn div(&self, other: &Complex) -> Complex {
+        let norm = &other.re * &other.re + &other.im * &other.im;
+        Complex {
+            re: (&self.re * &other.re + &self.im * &other.im) / &norm,
+            im: (&self.im * &other.re - &self.re * &other.im) / &norm,
+        }
+    }
+
+    fn rounded(self, digits: usize) -> Complex {
+        Complex { re: round(&self.re, digits), im: round(&self.im, digits) }
+    }
+
+    fn value(&self) -> Value {
+        Value::Rat(self.re.clone()).add(&Value::Rat(self.im.clone()).mul(&Value::I))
+    }
+}
+
+/// `value` rounded to `digits` significant digits.
+fn round(value: &RBig, digits: usize) -> RBig {
+    Value::Rat(value.clone()).decimal(digits).expect("a rational has a decimal").to_rational()
+}
+
+/// The solution of the square complex system `[A | b]` with `size` unknowns, by Gauss–Jordan
+/// elimination in which every entry is rounded to `digits` significant digits, real and
+/// imaginary part each, on the way in and after every row operation. Exact elimination of
+/// complex entries grows too fast (see the spec of the circuit solver, §6.5).
+///
+/// The pivot is the entry of largest `|Re| + |Im|` in its column. A pivot below 10^−(digits − 4)
+/// of the largest entry its column had at the start counts as zero, and the matrix is then
+/// singular: `None`.
+pub(crate) fn solve_square_rounded(matrix: Vec<Vec<Value>>, size: usize, digits: usize) -> Result<Option<Vec<Value>>> {
+    let mut m = matrix
+        .iter()
+        .map(|row| row.iter().map(|v| Complex::of(v, digits)).collect::<Result<Vec<_>>>())
+        .collect::<Result<Vec<_>>>()?;
+    let threshold = RBig::from_parts(IBig::ONE, UBig::from(10u8).pow(digits.saturating_sub(4)));
+    let scale: Vec<RBig> =
+        (0..size).map(|c| m.iter().map(|row| row[c].size()).max().unwrap_or(RBig::ZERO)).collect();
+    for column in 0..size {
+        let Some(pivot) = (column..size).max_by(|a, b| m[*a][column].size().cmp(&m[*b][column].size())) else {
+            return Ok(None);
+        };
+        let largest = m[pivot][column].size();
+        if largest == RBig::ZERO || largest < &threshold * &scale[column] {
+            return Ok(None);
+        }
+        m.swap(column, pivot);
+        let p = m[column][column].clone();
+        for j in column..=size {
+            m[column][j] = m[column][j].div(&p).rounded(digits);
+        }
+        for r in 0..size {
+            if r == column || m[r][column].is_zero() {
+                continue;
+            }
+            let factor = m[r][column].clone();
+            for j in column..=size {
+                m[r][j] = m[r][j].sub(&factor.mul(&m[column][j])).rounded(digits);
+            }
+        }
+    }
+    Ok(Some((0..size).map(|r| m[r][size].value()).collect()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -402,5 +502,37 @@ mod tests {
         assert!(matches!(&echelon.log[0].operation, RowOperation::Combine { a, b, .. } if *a == pi && b.is_one()), "{:?}", ops(&echelon));
         assert_eq!(echelon.pivots, [0, 1]);
         assert!(echelon.matrix[1][0].is_zero());
+    }
+
+    fn complex(re: i64, im: i64) -> Value {
+        Value::int(re).add(&Value::int(im).mul(&Value::I))
+    }
+
+    #[test]
+    fn a_complex_system_is_solved_rounded() {
+        // x = 1 and y = 2i: (1+i)·x + y = 1+3i, 2·x + i·y = 0.
+        let m = vec![vec![complex(1, 1), complex(1, 0), complex(1, 3)], vec![complex(2, 0), complex(0, 1), complex(0, 0)]];
+        let x = solve_square_rounded(m, 2, 30).unwrap().unwrap();
+        assert_eq!(x, vec![complex(1, 0), complex(0, 2)]);
+        // A third is rounded to 30 digits.
+        let x = solve_square_rounded(vec![vec![complex(0, 3), complex(1, 0)]], 1, 30).unwrap().unwrap();
+        let (re, im) = x[0].re_im().unwrap();
+        assert!(re.is_zero());
+        assert_eq!(im.decimal(40).unwrap().to_plain_string(), format!("-0.{}", "3".repeat(30)));
+    }
+
+    #[test]
+    fn a_singular_complex_system_is_found() {
+        // The second row is i times the first.
+        let m = vec![vec![complex(1, 0), complex(0, 1), complex(1, 0)], vec![complex(0, 1), complex(-1, 0), complex(0, 1)]];
+        assert_eq!(solve_square_rounded(m, 2, 30).unwrap(), None);
+        // Singular up to a residue far below the rounding: 1/3 + 1/3 + 1/3 - 1 is not exactly 0
+        // after rounding each third.
+        let third = Value::ratio(1, 3);
+        let m = vec![
+            vec![complex(3, 0), complex(1, 0), complex(0, 0)],
+            vec![complex(1, 0), third.clone(), complex(1, 0)],
+        ];
+        assert_eq!(solve_square_rounded(m, 2, 30).unwrap(), None);
     }
 }
