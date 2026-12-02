@@ -6,13 +6,13 @@
 use serde::{Deserialize, Serialize};
 
 use crate::error::{QuantusError, Result};
-use crate::eval::{LatexCalculator, Variables};
+use crate::eval::{angles, LatexCalculator, Variables};
 use crate::num::Value;
 use crate::quantity::PhysicalQuantity;
 use crate::settings::{AngleUnit, Settings};
 use crate::units::{find, Atom, Kind, Prefix, Unit};
 
-use super::circuit::{Circuit, Element, ElementKind};
+use super::circuit::{Ac, Circuit, Element, ElementKind};
 use super::materials::Material;
 use super::reverse::{solve_for, Measure, Parameter, Reverse, Target};
 use super::solve::{solve_at, ElementResult, Output, Solution};
@@ -246,6 +246,21 @@ pub(crate) fn element_of(calculator: &LatexCalculator, e: &ElementRequest) -> Re
             internal_conductance: given(&e.internal_conductance, &msg!("core.electro.interface.internal_conductance"), "S")?,
             ac: None,
         },
+        "acVoltageSource" => ElementKind::VoltageSource {
+            u: given(&e.u, "U", "V")?,
+            internal_resistance: given(&e.internal_resistance, &msg!("core.electro.interface.internal_resistance"), "Ω")?,
+            ac: Some(ac_of(calculator, e)?),
+        },
+        "acCurrentSource" => ElementKind::CurrentSource {
+            i: given(&e.i, "I", "A")?,
+            internal_conductance: given(&e.internal_conductance, &msg!("core.electro.interface.internal_conductance"), "S")?,
+            ac: Some(ac_of(calculator, e)?),
+        },
+        "capacitor" => ElementKind::Capacitor { c: given(&e.c, &msg!("core.electro.interface.capacitance"), "F")? },
+        "inductor" => ElementKind::Inductor { l: given(&e.l, &msg!("core.electro.interface.inductance"), "H")? },
+        "impedance" => ElementKind::Impedance {
+            z: complex(calculator, &e.z, &format!("{} {}", e.id, msg!("core.electro.interface.impedance")))?,
+        },
         "potentiometer" => ElementKind::Potentiometer {
             wiper: e
                 .wiper
@@ -257,6 +272,28 @@ pub(crate) fn element_of(calculator: &LatexCalculator, e: &ElementRequest) -> Re
         other => return Err(QuantusError::other(msg!("core.electro.interface.unknown_element_kind", e.id))),
     };
     Ok(Element { id: e.id.clone(), a: e.a, b: e.b, kind })
+}
+
+/// An AC source's frequency, and its phase: a plain number is in degrees, `30°` too, and a value
+/// in `\mathrm{rad}` stays in radians.
+fn ac_of(calculator: &LatexCalculator, e: &ElementRequest) -> Result<Ac> {
+    let what = |key: &str| format!("{} {key}", e.id);
+    let frequency = optional(calculator, &e.f, &what(&msg!("core.electro.interface.frequency")), Some("Hz"))?;
+    let phase = match e.phase.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+        None => None,
+        Some(text) => {
+            let q = quantity(&in_degrees(calculator), text, &what(&msg!("core.electro.interface.phase")))?;
+            let rad = find("rad").expect("unit is registered");
+            Some(if q.unit == Unit::ONE { PhysicalQuantity::new(angles::to_radians(&q.dimensionless_value()?)?, rad) } else { q })
+        }
+    };
+    Ok(Ac { frequency, phase })
+}
+
+/// A copy of `calculator` that reads a plain angle in degrees.
+fn in_degrees(calculator: &LatexCalculator) -> LatexCalculator {
+    let settings = Settings { angle_unit: AngleUnit::Degree, ..calculator.settings().clone() };
+    LatexCalculator::new(calculator.precision()).with_settings(settings)
 }
 
 /// A resistor's resistance: given, or from its rating as `U_N² / P_N`; neither is a missing one.
@@ -297,8 +334,7 @@ fn in_unit(q: PhysicalQuantity, unit: Option<&str>) -> Result<PhysicalQuantity> 
 /// angle in degrees, and a plain number is in Ω. A blank text is a missing one.
 fn complex(calculator: &LatexCalculator, text: &Option<String>, what: &str) -> Result<Option<PhysicalQuantity>> {
     let Some(text) = text.as_deref().map(str::trim).filter(|t| !t.is_empty()) else { return Ok(None) };
-    let settings = Settings { angle_unit: AngleUnit::Degree, ..calculator.settings().clone() };
-    let calculator = LatexCalculator::new(calculator.precision()).with_settings(settings).with_imaginary_unit();
+    let calculator = in_degrees(calculator).with_imaginary_unit();
     in_unit(quantity(&calculator, &j_as_i(text), what)?, Some("Ω")).map(Some)
 }
 
@@ -535,7 +571,7 @@ mod tests {
     }
 
     fn parts(q: &PhysicalQuantity) -> (String, String) {
-        let ohm = q.to(&Unit::from(find("Ω").unwrap())).unwrap();
+        let ohm = q.to(&find("Ω").unwrap()).unwrap();
         let part = |v: Value| v.decimal(8).unwrap().to_plain_string();
         (part(ohm.value.real_part().unwrap()), part(ohm.value.imaginary_part().unwrap()))
     }
@@ -569,5 +605,48 @@ mod tests {
         let q = z("50").unwrap();
         assert_eq!(crate::units::registry::format(&q.unit), "Ω");
         assert_eq!(parts(&q), ("50".into(), "0".into()));
+    }
+
+    fn element(json: &str) -> Result<Element> {
+        let request: ElementRequest = serde_json::from_str(json).unwrap();
+        element_of(&LatexCalculator::new(10), &request)
+    }
+
+    #[test]
+    fn the_new_kinds_are_read() {
+        let si = |q: &PhysicalQuantity, unit: &str| q.to(&find(unit).unwrap()).unwrap().value.decimal(10).unwrap().to_plain_string();
+        let ElementKind::Capacitor { c: Some(c) } = element(r#"{"id":"C1","kind":"capacitor","c":"10\\mu F"}"#).unwrap().kind else { panic!() };
+        assert_eq!(si(&c, "F"), "0.00001");
+        let ElementKind::Capacitor { c: Some(c) } = element(r#"{"id":"C1","kind":"capacitor","c":"0.001"}"#).unwrap().kind else { panic!() };
+        assert_eq!(si(&c, "F"), "0.001");
+        let ElementKind::Inductor { l: Some(l) } = element(r#"{"id":"L1","kind":"inductor","l":"2mH"}"#).unwrap().kind else { panic!() };
+        assert_eq!(si(&l, "H"), "0.002");
+        let ElementKind::Impedance { z: Some(z) } = element(r#"{"id":"Z1","kind":"impedance","z":"3+4j"}"#).unwrap().kind else { panic!() };
+        assert_eq!(parts(&z), ("3".into(), "4".into()));
+        assert!(matches!(element(r#"{"id":"C1","kind":"capacitor"}"#).unwrap().kind, ElementKind::Capacitor { c: None }));
+    }
+
+    #[test]
+    fn an_ac_source_reads_its_frequency_and_its_phase_in_degrees() {
+        let ac = |json: &str| match element(json).unwrap().kind {
+            ElementKind::VoltageSource { ac: Some(ac), .. } | ElementKind::CurrentSource { ac: Some(ac), .. } => ac,
+            other => panic!("{other:?}"),
+        };
+        let rad = |q: &PhysicalQuantity| q.to(&find("rad").unwrap()).unwrap().value.decimal(8).unwrap().to_plain_string();
+        let source = ac(r#"{"id":"V1","kind":"acVoltageSource","u":"230","f":"50Hz","phase":"30"}"#);
+        assert_eq!(source.frequency.unwrap().to(&find("Hz").unwrap()).unwrap().value, Value::int(50));
+        assert_eq!(rad(&source.phase.unwrap()), "0.52359878");
+        assert_eq!(rad(&ac(r#"{"id":"V1","kind":"acVoltageSource","phase":"30°"}"#).phase.unwrap()), "0.52359878");
+        assert_eq!(rad(&ac(r#"{"id":"V1","kind":"acVoltageSource","phase":"1\\,\\mathrm{rad}"}"#).phase.unwrap()), "1");
+        let plain = ac(r#"{"id":"I1","kind":"acCurrentSource","i":"2","f":"50"}"#);
+        assert_eq!(crate::units::registry::format(&plain.frequency.unwrap().unit), "Hz");
+        assert!(plain.phase.is_none());
+        assert!(ac(r#"{"id":"I1","kind":"acCurrentSource"}"#).frequency.is_none());
+    }
+
+    #[test]
+    fn a_wrong_unit_names_the_field() {
+        let error = element(r#"{"id":"C1","kind":"capacitor","c":"\\frac{1}{"}"#).unwrap_err().to_string();
+        assert!(error.starts_with("C1 capacitance:") || error.starts_with("C1 Kapazität:"), "{error}");
     }
 }

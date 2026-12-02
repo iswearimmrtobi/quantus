@@ -215,7 +215,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
 ### A5 Interface: requests (`electro/interface.rs`)
 - [x] `ElementRequest` gains `c`, `l`, `z`, `f` and `phase` (`Option<String>`). Update its doc
   comment's list of kinds.
-- [ ] In `element_of`:
+- [x] In `element_of`:
   - `"capacitor"` → `Capacitor { c: given(&e.c, "C", "F") }`
   - `"inductor"` → `Inductor { l: given(&e.l, "L", "H") }`
   - `"impedance"` → `Impedance { z: complex(&e.z) }` (see below)
@@ -229,8 +229,8 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
     `\mathrm{…}` and not part of a word) becomes `i`. Test that `j`, `3+4j`, `3+j4` and
     `5\angle30°` parse (the parser already knows `\angle`, `latex/parser.rs:464`).
   - A plain number is in Ω.
-- [ ] `ReverseRequest`: unchanged here (B5).
-- [ ] Engine texts for the field names (`core.electro.interface.capacitance`, `inductance`,
+- [x] `ReverseRequest`: unchanged here (B5).
+- [x] Engine texts for the field names (`core.electro.interface.capacitance`, `inductance`,
   `impedance`, `frequency`, `phase`) in every locale file.
 - [ ] `desktop/src-tauri/src/commands.rs`: `ELEMENT_KINDS` gets the five new kinds, so files with
   them load.
