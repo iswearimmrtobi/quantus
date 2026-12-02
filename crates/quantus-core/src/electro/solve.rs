@@ -670,14 +670,27 @@ impl<'a> Model<'a> {
             };
             match &element.kind {
                 ElementKind::Resistor { .. } => branches.push(resistive(n, a, b, main())),
-                ElementKind::Wire(_) => match self.internal_nodes[n] {
-                    None => branches.push(resistive(n, a, b, self.wire_resistance[n].clone())),
-                    // At 0 Hz the inductance is a short.
-                    Some(m) => {
-                        branches.push(resistive(n, a, m, self.wire_resistance[n].clone()));
-                        branches.push(Branch { element: n, a: m, b, kind: BranchKind::Short });
+                // π-model: R and L in series from `a` to `b`, half of C from each end to ground.
+                // At 0 Hz the inductance is a short and the capacitance open.
+                ElementKind::Wire(_) => {
+                    let r = self.wire_resistance[n].clone();
+                    match self.internal_nodes[n] {
+                        None => branches.push(resistive(n, a, b, r)),
+                        Some(m) => {
+                            branches.push(resistive(n, a, m, r));
+                            let l = &self.wire_lc[n].0;
+                            let kind = if dc { BranchKind::Short } else { BranchKind::Inductor(l.clone()) };
+                            branches.push(Branch { element: n, a: m, b, kind });
+                        }
                     }
-                },
+                    let c = &self.wire_lc[n].1;
+                    if !dc && !c.is_zero() {
+                        let half = c.div(&Value::int(2))?;
+                        for end in [a, b].into_iter().filter(|end| *end != GROUND) {
+                            branches.push(Branch { element: n, a: end, b: GROUND, kind: BranchKind::Capacitor(half.clone()) });
+                        }
+                    }
+                }
                 ElementKind::VoltageSource { .. } if !driving => branches.push(resistive(n, a, b, self.internal[n].clone())),
                 ElementKind::VoltageSource { .. } => branches.push(Branch {
                     element: n,

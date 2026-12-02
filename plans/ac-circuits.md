@@ -196,7 +196,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
 - [x] `Model` gets internal nodes. `index` gains IDs above the largest node, one per π-wire, kept
   in `Model.internal_nodes`. `run_linear` sizes its matrix from `index.len()`, and the response
   leaves internal nodes out.
-- [ ] `lower` at ω > 0 for a wire with L or C, with `m` its internal node:
+- [x] `lower` at ω > 0 for a wire with L or C, with `m` its internal node:
   - `a → m`: `Resistor(R)`, or `Short` if R = 0
   - `m → b`: `Inductor(L)`, or a direct connection if L = 0 (then `m` is merged into `b`)
   - `a → GROUND` and `b → GROUND`: `Capacitor(C/2)` each, if C > 0
