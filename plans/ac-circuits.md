@@ -1,165 +1,569 @@
 # AC circuits
 
-Electronics mode solves only DC circuits today (`crates/quantus-core/src/electro/solve.rs`: exact MNA on `Value`). This plan adds AC in three stages, each one usable on its own:
+Electronics mode solves only DC circuits today (`crates/quantus-core/src/electro/solve.rs`:
+exact MNA on `Value`). This plan adds AC in three stages; each is usable on its own:
 
 | Stage | What | Arithmetic |
 |---|---|---|
-| A | Phasor analysis: C, L, Z, AC sources, wire π-model | exact (`Value` with `I` and `Pi`) |
-| B | Frequency response: Bode plot, characteristic frequencies, phasor diagram | decimal, exact where closed-form |
-| C | Transient: u(t) and i(t) after switching | numerical (f64) |
+| A | Phasor analysis: C, L, Z, AC sources, the wire π-model | exact (`Value` with `I` and `Pi`) |
+| B | Frequency response: Bode plot and its marks, phasor diagram, AC reverse solving, E series | f64 for the curves, exact solves for the marks |
+| C | Transient: u(t) and i(t) after switching | f64 |
 
-The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C cover idea 24 in `feature-ideas.md` (filters with a Bode plot, phasor diagram).
+The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C cover idea 24 in
+`feature-ideas.md`. Every numbered step below is one commit on `dev`. Tick its box when it lands.
 
 ## Decisions
 
-- **Frequency per source.** No frequency means DC. The engine solves once per distinct frequency, with the other sources switched off, and adds the results together. A DC bias plus an AC signal therefore works.
-- **Values are RMS.** Source amplitudes are entered as RMS values, and results are shown as RMS magnitude ∠ phase in degrees. Peak values only appear in stage C's time plots.
-- **Phase reference.** The phase is absolute: each source has a phase field, 0° by default. With one source at a frequency, everything is relative to that source.
-- **Power.** P = Re(U·I\*), Q = Im(U·I\*), S = |U|·|I|. Totals: P and Q are summed over the frequencies; U and I are combined as √Σ|X_k|².
-- **Nonlinear parts.** A PowerLoad breaks superposition, so it is only allowed in a pure DC circuit; with AC sources it is an error with a clear message.
-- **Kirchhoff teaching mode** stays resistive and refuses the new parts with a note.
-- **Handheld.** It has no circuit editor, so it is not affected.
+- **Frequency per source.** A source without one is DC. The engine solves once per distinct
+  frequency (a *harmonic*), with every other source switched off, and adds the results
+  (superposition). A DC bias plus an AC signal works.
+- **AC sources are their own parts** in the palette (`acVoltageSource`, `acCurrentSource`,
+  with a sine symbol). In the engine they are the existing sources with an `Ac { frequency, phase }`.
+- **RMS throughout.** Amplitudes are RMS values. Results are shown as RMS magnitude ∠ phase in
+  degrees. Peak values appear only in stage C's time plots (û = √2·U).
+- **Phase.** Every AC source has a phase, 0° by default; a plain number is in degrees.
+- **Power per harmonic.** S = U·I\*, so P = Re S and Q = Im S.
+- **Totals over several harmonics.**
+  - U = √Σ|U_k|² and I = √Σ|I_k|²
+  - P = ΣP_k and Q = ΣQ_k
+  - S = U·I
+- **One harmonic.** The results keep their phase.
+- **A pure DC circuit** gives exactly the response it gives today. The current golden cases guard
+  that.
+- **ID prefixes.**
+  - New parts: capacitor `C`, inductor `L`, impedance `Z`; AC sources use `V`/`I` like DC ones.
+  - New power loads move from `L` to `PL`. Old files keep their IDs.
+- **A PowerLoad next to an AC source** is an error, because superposition needs a linear
+  network.
+- **Kirchhoff mode** stays resistive. Its palette has no new parts, and its engine refuses AC
+  sources, C, L and Z with a message.
+- **The circuit file** keeps version 1. The new kinds are only added to the shell's list of known
+  kinds; an older build refuses them as an unknown kind.
+- **The handheld** has no circuit editor and is not affected.
+
+---
 
 ## Stage A: phasor analysis
 
-### A1: complex MNA spike
-- [ ] Generalise `run_linear` (`solve.rs` ~482): `stamp_conductance` becomes `stamp_admittance`, with complex `Value` entries solved by `linear::solve_square`.
-- [ ] Measure RC, RLC and a ladder of 4 RC sections with ω = 2π·f kept exact:
-  - whether `is_zero` stays a reliable pivot test
-  - expression size
-  - time per solve (target: under 20 ms for 10 nodes in a release build)
-- [ ] If exact is too slow or too large, keep the matrix exact but solve it as decimal complex at working precision, as the PowerLoad Newton loop already does. Results go back to `Value` at the boundary. Record the choice in the spec, §6.
+### A1 Spike: exact complex MNA
+- [ ] In a scratch test in `solve.rs`, build the MNA matrix by hand:
+  - an RC low-pass with ω = 2π·50 exact: `Value::Pi.mul(&Value::int(100))`
+  - a series RLC
+  - a 4-section RC ladder
+- [ ] Solve with `linear::solve_square` (`linear.rs:273`). Record for each case:
+  - whether `is_zero` finds the right pivots
+  - the size of the results (`format!("{:?}")` length)
+  - the time per solve in a release build. Target: under 20 ms for 10 nodes.
+- [ ] Check `real_part()`, `imaginary_part()`, `conjugate()`, `modulus()`, `argument()` and
+  `is_negative()` on the results. Everything A3 and A5 relies on must give an exact answer.
+- [ ] If exact is too slow or too large: plan A3 so that `run_linear` rounds every phasor entry
+  to working precision before solving, as the Newton loop does
+  (`Value::from_decimal(v.decimal(precision + 8))`, for the real and the imaginary part). Results
+  are then "converged", not exact, and `same` in `solve_at` uses the tolerance, as for a power load.
+- [ ] Write the result into `design/electronics-module.md` §6 ("Complex MNA"). Delete the scratch
+  test. Commit: the spec note only.
 
-### A2: model (`electro/circuit.rs`)
-- [ ] `ElementKind::Capacitor{c}`, `Inductor{l}`, `Impedance{z}` (complex, in Ω).
-- [ ] `VoltageSource` and `CurrentSource` gain `frequency` and `phase` (`Option<PhysicalQuantity>`).
-- [ ] Checks: C, L and f must be ≥ 0, and Z must have Re ≥ 0. A missing C, L, Z or f is an unknown like any other: it gets test values, and dependent outputs report `DependsOn`.
+### A2 Model: new kinds and source fields (`electro/circuit.rs`)
+- [ ] Add `pub struct Ac { pub frequency: Option<PhysicalQuantity>, pub phase: Option<PhysicalQuantity> }`.
+- [ ] `VoltageSource` and `CurrentSource` gain `ac: Option<Ac>` (`None` = DC). Fill `ac: None` at
+  every construction: `interface.rs`, `reverse.rs`, the tests in `solve.rs`, and `kirchhoff/`.
+- [ ] Add `ElementKind::Capacitor { c }`, `Inductor { l }` and `Impedance { z }`, each an
+  `Option<PhysicalQuantity>`. Document the sign convention (a → b) as for the others.
+- [ ] Make every exhaustive `match` on `ElementKind` compile:
+  - `solve.rs`: `Model::new`, `Model::lower`
+  - `interface.rs`: `resistance_of`
+  - `reverse.rs`
+  - `kirchhoff/interface.rs`: the new kinds and an `ac` source return a new error,
+    `core.kirchhoff.interface.no_ac_parts`, in every file of `locales/`.
+- [ ] Temporarily, `Model::new` refuses the new kinds and `ac: Some` with
+  `core.electro.solve.ac_not_yet`; A3 removes the refusal.
+- [ ] Check: `cargo test -p quantus-core --test electro`, `cargo test -p quantus-core kirchhoff`,
+  `cargo test -p quantus-texts`.
 
-### A3: solver
-- [ ] Group the sources by exact frequency in Hz, so `50Hz` and `0.05kHz` count as the same frequency.
-- [ ] For each group, switch the other sources off: a V source becomes a short (keeping its internal R), an I source is left open.
-- [ ] Map each part to a branch:
-  - ω = 0: C is open (no branch), L is `Short`, Z uses its real part.
-  - ω > 0: Y_C = jωC, Y_L = 1/(jωL), Y_Z = 1/Z.
-- [ ] Sources: an AC source becomes the phasor U·e^{jφ}, with the RMS value as its magnitude.
+### A3 Solver: admittance branches at a frequency (`electro/solve.rs`)
+- [ ] `BranchKind` gains:
+  - `Capacitor(Value)`: C in F
+  - `Inductor(Value)`: L in H
+  - `Impedance(Value)`: Z in Ω, may be complex
+  - `VoltageSource { u, r }` and `CurrentSource { i, g }`: `u` and `i` become phasors (`Value`,
+    possibly complex). The type is unchanged.
+- [ ] `Model::new`:
+  - `Capacitor`: `nonnegative(c, F)` in slot `which: 0`.
+  - `Inductor`: `nonnegative(l, H)` in slot `which: 0`.
+  - `Impedance`: converted to Ω. The check that Re z ≥ 0 uses `real_part()`, with the new error
+    `core.electro.solve.impedance_negative_real`.
+  - A source with `ac`: its frequency is converted to Hz, must be ≥ 0, and is kept in a new
+    `Model.frequency: Vec<Option<Value>>`. Its phase is converted to rad (a plain number counts as
+    degrees; that is done in A6), 0 if absent, and kept in `Model.phase: Vec<Value>`.
+  - A missing frequency is **not** a slot. It is held in `Model.missing_frequency: Vec<usize>`.
+- [ ] `Model::frequencies()`: the distinct exact frequencies of all sources, DC (0) first, then
+  ascending. A DC source counts as 0, and an AC source at `0 Hz` joins it.
+- [ ] `Model::lower(values, loads, active: f)`:
+  - Lowers only the sources of frequency `f`. A source of another frequency is switched off: a
+    V source becomes a `Resistor(r)`, or a `Short` if r = 0; an I source becomes a
+    `Resistor(1/g)`, or nothing if g = 0.
+  - At ω = 0 a C becomes nothing (open), an L becomes `Short`, and Z becomes
+    `Resistor(Re z)`, or `Short` if Re z = 0.
+  - At ω > 0: C gives `Capacitor(c)`, L gives `Inductor(l)`, Z gives `Impedance(z)` (with
+    `Short` for z = 0).
+  - An AC source's phasor is `U·(cos φ + i·sin φ)` (`Value::apply(MathFunction::Cos)`/`Sin`).
+- [ ] `run_linear(values, loads, f)`:
+  - ω = 2π·f.
+  - `stamp_conductance` becomes `stamp_admittance(y)`. The admittance of each branch is:
+    - `Resistor(r)`: 1/r
+    - `Capacitor(c)`: i·ω·c
+    - `Inductor(l)`: 1/(i·ω·l)
+    - `Impedance(z)`: 1/z
+  - The current through a branch is `y·v`.
+- [ ] The power per element becomes complex: `v.mul(&i.conjugate())`. At DC this equals `v·i`,
+  so DC results do not change.
+- [ ] `Run` becomes `Run { harmonics: Vec<Harmonic> }` with
+  `Harmonic { frequency, nodes, elements: Vec<[U, I, S]> }`. `flat()` chains every harmonic, so
+  the unknowns logic in `solve_at` compares all of them without other changes.
+- [ ] `Model::run(values, precision)`:
+  - Runs `run_linear` once for each frequency in `frequencies()`.
+  - A PowerLoad together with any frequency > 0 is the error `core.electro.solve.load_with_ac`.
+  - With DC only, the Newton loop runs as today, on the DC harmonic.
+- [ ] `diagnose`: C at DC is open, so a node behind it can float. The existing message names
+  that node. Also report a floating node at ω > 0 (a node reached only through C/L/Z counts as
+  reached, since they are branches).
 - [ ] Results:
-  - `Solution.harmonics: Vec<Harmonic{frequency, nodes, elements}>`.
-  - The existing top-level fields hold the totals; `ElementResult` gains `reactive` (Q), `apparent` (S) and `impedance`.
-- [ ] Code that relies on real signs uses real power instead: the "turned" rule (line 238) and `magnitude` go through Re(U·I\*).
-- [ ] Unknowns, `Relative` (a source without a value) and `without_source` work per harmonic.
-- [ ] A circuit that has AC and a PowerLoad is an error; so is AC with a reverse request (reverse solving on AC comes in B4).
+  - `ElementResult` gains `reactive: Output`, `apparent: Output`, `harmonics: Vec<HarmonicResult>`,
+    where `HarmonicResult { frequency: PhysicalQuantity, voltage, current, power, reactive: Output }`.
+  - `NodeResult` gains `harmonics: Vec<(PhysicalQuantity, Output)>`.
+  - `Solution` gains `frequencies: Vec<PhysicalQuantity>`.
+- [ ] Totals in `solve_at`:
+  - **One harmonic.** The top-level values are its phasors: voltage, current, `power` = Re S and
+    `reactive` = Im S (both real), and `apparent` = |U|·|I|. The `harmonics` list is empty.
+  - **Several harmonics.**
+    - voltage = √Σ|U_k|², current = √Σ|I_k|²
+    - power = ΣRe S_k, reactive = ΣIm S_k
+    - apparent = voltage·current
+    - `harmonics` holds each harmonic.
+  - **DC only.** `reactive` and `apparent` are `Output::Absent`, a new variant, so the response
+    can leave them out.
+  - The dependencies of a total are the union of those of its harmonics.
+- [ ] Relative results (`Output::Relative`): unchanged for a DC source. For a single AC source
+  without a value they stay a complex ratio (shown as % ∠ φ in A6).
+- [ ] The "turned" rule (line ~238), for the total of one harmonic:
+  - turned if `Re S < 0`
+  - if `Re S = 0` (a pure C or L), as drawn
+  - at DC exactly as today
+  - Several harmonics: turned if `ΣRe S_k < 0`. The magnitudes have no sign anyway.
+- [ ] `magnitude()` and `at_most()` (the tolerance comparison) use `modulus()` for complex values.
+- [ ] A missing frequency: `Reason::MissingFrequency(Vec<String>)` (new text
+  `core.electro.solve.frequency_missing`). Every output except ground is Unknown with that reason,
+  because no harmonic can be split off.
+- [ ] Reverse solving (`reverse.rs`) on a circuit with a frequency > 0: the error
+  `core.electro.reverse.not_with_ac` (lifted in B5).
+- [ ] Remove the `ac_not_yet` refusal from A2.
+- [ ] Unit tests in `solve.rs` (named as sentences):
+  - `a_capacitor_is_open_at_dc`, `an_inductor_is_a_short_at_dc`
+  - `an_rc_lowpass_at_its_corner_has_half_the_power`: |U_C|² = U²/2, and φ = −45° via
+    `argument()`
+  - `kirchhoff_and_the_complex_power_balance_hold_per_harmonic`: ΣS = 0 exactly, per harmonic
+  - `a_dc_bias_and_a_signal_add_up`: coupling C, two harmonics, U_total = √(U_0² + U_1²)
+  - `an_ac_source_without_a_frequency_leaves_everything_unknown`
+  - `a_power_load_next_to_an_ac_source_is_refused`
+  - `a_missing_capacitance_is_named`
+  - `an_impedance_with_negative_resistance_is_refused`
+- [ ] Check: `cargo test -p quantus-core electro::`, `cargo test -p quantus-core --test electro`
+  (golden DC unchanged), `cargo clippy -p quantus-core --all-targets`.
 
-### A4: wire π-model
-- [ ] When ω > 0 and `l_per_m`/`c_per_m` are set (`wire.rs`; they are parsed today but unused), `Model::lower` (~374) expands the wire: R + jωL in series, plus C/2 to ground at each end.
-  - This needs internal nodes that are not reported.
-  - Ground is the reference node. Without one, the C/2 branches are left out and a note says so.
-- [ ] At DC the wire is unchanged.
+### A4 Wire π-model (`electro/solve.rs`, `electro/wire.rs`)
+- [ ] `Wire::per_metre()` returns `(L', C')` in H/m and F/m, or `None`. It reads `l_per_m` and
+  `c_per_m`, which are already parsed.
+- [ ] Wire inductance L = L'·length and capacitance C = C'·length. A missing length means no
+  L or C, and a note.
+- [ ] `Model` gets internal nodes. `index` gains IDs above the largest node, one per π-wire, kept
+  in `Model.internal_nodes`. `run_linear` sizes its matrix from `index.len()`, and the response
+  leaves internal nodes out.
+- [ ] `lower` at ω > 0 for a wire with L or C, with `m` its internal node:
+  - `a → m`: `Resistor(R)`, or `Short` if R = 0
+  - `m → b`: `Inductor(L)`, or a direct connection if L = 0 (then `m` is merged into `b`)
+  - `a → GROUND` and `b → GROUND`: `Capacitor(C/2)` each, if C > 0
+  - The element's current is the current at `a` (the first branch); the power is the sum, as
+    for the potentiometer (`seen`).
+- [ ] At DC: unchanged (`R` only).
+- [ ] Note `core.electro.wire.capacitance_to_ground`: "C' is taken against ground".
+- [ ] Tests:
+  - `a_cable_with_inductance_drops_more_at_50_hz`: compare with a hand calculation,
+    |Z| = √(R² + (ωL)²)
+  - `a_cable_capacitance_draws_current_without_a_load`: an open-ended cable carries
+    I = U·ωC/2·…; check the current at the source against a hand formula
+  - `a_pi_wire_is_plain_at_dc`
+- [ ] Check as in A3.
 
-### A5: interface (`electro/interface.rs`)
-- [ ] `ElementRequest` gains `c`, `l`, `z`, `f` and `phase`. The new kind strings are `capacitor`, `inductor`, `impedance`, `acVoltageSource` and `acCurrentSource`; the AC kinds map to the sources with a frequency set.
-- [ ] The response:
-  - `CircuitResponse.harmonics`
-  - `ValueResponse.phase` (LaTeX, in degrees)
-  - `ElementResponse`: `reactive`, `apparent`, `impedance`
-- [ ] Extract the polar branch of `LatexCalculator::present` (`eval/calculator.rs` ~925–975) into a helper that electro calls directly. Electronics mode keeps `imaginary_i` off, so the calculator path would not show the polar form.
-- [ ] Input of Z: `3+4j Ω`, `3+4i Ω`, `5∠30° Ω`. Parse it with complex parse options for the `z` field only (`Settings::parse_options`).
-- [ ] Engine texts `core.electro.*` in every file of `locales/`.
-- [ ] The Kirchhoff interface (`kirchhoff/interface.rs`) refuses the new kinds.
+### A5 Interface: requests (`electro/interface.rs`)
+- [ ] `ElementRequest` gains `c`, `l`, `z`, `f` and `phase` (`Option<String>`). Update its doc
+  comment's list of kinds.
+- [ ] In `element_of`:
+  - `"capacitor"` → `Capacitor { c: given(&e.c, "C", "F") }`
+  - `"inductor"` → `Inductor { l: given(&e.l, "L", "H") }`
+  - `"impedance"` → `Impedance { z: complex(&e.z) }` (see below)
+  - `"acVoltageSource"` → `VoltageSource { …, ac: Some(Ac { frequency: given(&e.f, "f", "Hz"), phase: given(&e.phase, "φ", "°") }) }`
+  - `"acCurrentSource"` likewise
+- [ ] `complex(text)`, for Z only:
+  - Parse with a calculator whose parse options set `imaginary_i: true` and keep units. Add
+    `LatexCalculator::with_imaginary_unit()`, or a `Settings` override that only `complex()`
+    reads, and test it.
+  - `j` is accepted as the imaginary unit: before parsing, a standalone `j` (not inside
+    `\mathrm{…}` and not part of a word) becomes `i`. Test that `j`, `3+4j`, `3+j4` and
+    `5\angle30°` parse (the parser already knows `\angle`, `latex/parser.rs:464`).
+  - A plain number is in Ω.
+- [ ] `ReverseRequest`: unchanged here (B5).
+- [ ] Engine texts for the field names (`core.electro.interface.capacitance`, `inductance`,
+  `impedance`, `frequency`, `phase`) in every locale file.
+- [ ] `desktop/src-tauri/src/commands.rs`: `ELEMENT_KINDS` gets the five new kinds, so files with
+  them load.
+- [ ] Golden cases in `crates/quantus-core/tests/golden/electro.json` that only check the parsing
+  (errors and known values): `"3+4j"` Ω, `"5\\angle 30°"`, `"10\\mu F"`, `"2mH"`, `"50Hz"`,
+  phase `"30"`, which is taken as degrees.
+- [ ] Check: `cargo test -p quantus-core --test electro`, `cargo test -p quantus-texts`.
 
-### A6: engine tests
-- [ ] Unit tests in `solve.rs`:
-  - Kirchhoff's current law and the complex power balance (ΣS = 0) hold exactly for each harmonic.
-  - At DC, C is open and L is a short.
-- [ ] Golden cases in `tests/golden/electro.json`:
-  - RC low-pass at f_c: |U_C| = U/√2 ∠ −45°
-  - RL high-pass
-  - series RLC at resonance: Z = R, and U_L = Q·U
-  - parallel resonance
-  - DC bias plus AC through a coupling capacitor: two harmonics and their RMS total
-  - π-model cable against a hand calculation
-  - Z given in rectangular and in polar form
-  - error: PowerLoad next to an AC source
-  - an AC source without f: results Unknown, with the frequency named
+### A6 Interface: responses
+- [ ] `ValueResponse` gains `phase: Option<String>` (LaTeX, e.g. `-45{,}0^{\circ}`) and
+  `phase_value: Option<String>` (degrees, unformatted, for B3's diagram).
+- [ ] `known(calculator, q)` for a complex q:
+  - The magnitude `modulus()` goes through `with_prefix` and `present`, exactly like a real
+    value, so the unit prefix works.
+  - The phase is `argument()` in degrees (`angles::to_degrees`) and goes through `present`, with
+    the unit `°` appended.
+  - `value` is the magnitude.
+  - A real value whose circuit has AC (the caller passes `ac: bool`) gets phase 0° or 180° (a
+    negative value: magnitude −x, phase 180°). A DC circuit gets no phase, so its response is
+    byte-for-byte the same as today.
+- [ ] Relative AC values: the percentage of the magnitude, plus the phase.
+- [ ] `ElementResponse` gains:
+  - `reactive: Option<ValueResponse>` and `apparent: Option<ValueResponse>`, both `None` for a DC
+    circuit
+  - `impedance: Option<ValueResponse>`: U/I as a complex value, for passive parts in an AC
+    circuit with one harmonic
+  - `harmonics: Vec<HarmonicResponse { frequency, voltage, current, power, reactive }>`, empty
+    unless there are several harmonics
+- [ ] `resistance_of`:
+  - Capacitor and inductor → `None` (the impedance shows their behaviour).
+  - Impedance → `Re z`.
+  - Wire → as today.
+- [ ] `NodeResponse` gains `harmonics: Vec<{ frequency, voltage }>`, and `CircuitResponse`
+  gains `frequencies: Vec<ValueResponse>`.
+- [ ] Every new field is `#[serde(skip_serializing_if = …)]` when empty or `None`, so DC JSON is
+  unchanged. Check with the existing golden cases and `desktop/src-tauri/src/tests.rs`.
+- [ ] Golden cases (the full picture):
+  - `rc lowpass at the corner`: |U_C| = U/√2, ∠ −45°, |U_R| = U/√2, ∠ +45°
+  - `rl highpass`
+  - `series rlc at resonance`: Z_total = R, |U_L| = |U_C| = Q·U
+  - `parallel rlc at resonance`: the source current is U/R
+  - `dc bias through a coupling capacitor`: two harmonics, totals
+  - `pi cable at 50 Hz`
+  - `impedance rectangular and polar give the same`
+  - `ac source without frequency`: unknown with the reason text
+  - `power load next to ac`: an error
+  - `relative ac source`: % ∠ φ
+- [ ] Check: `cargo test -p quantus-core --test electro`, `cargo clippy -p quantus-core --all-targets`.
 
-### A7: frontend
-- [ ] `desktop/src/api.ts`: the new kinds and fields, `harmonics`, `phase`, Q, S and Z.
+### A7 Frontend: types and model
+- [ ] `desktop/src/api.ts`:
+  - `ElementKind` gets `capacitor | inductor | impedance | acVoltageSource | acCurrentSource`.
+  - `CircuitElement` gets `c?`, `l?`, `z?`, `f?`, `phase?`.
+  - `CircuitValue` gets `phase: string | null` and `phaseValue: string | null` (optional, since
+    DC leaves them out).
+  - Element results get `reactive?`, `apparent?`, `impedance?` and `harmonics?`; nodes get
+    `harmonics?`; `CircuitResponse` gets `frequencies?`.
 - [ ] `desktop/src/circuit/model.ts`:
-  - `PREFIX` C, L, Z (the AC sources keep V and I)
-  - `KIND_LABELS`, `LOCAL_TERMINALS`, `FIELDS`, `BODY`
-  - `QUANTITIES`/`SHOWN` gain Q, S and Z
-- [ ] `desktop/src/circuit/kit.tsx`:
-  - Symbols: C (two plates), L (four bumps), Z (a box labelled Z), AC sources (a circle with a sine).
-  - Inspector: the totals first, then a block for each frequency (f; U∠φ, I∠φ; P, Q, S; Z).
-  - Canvas label: U∠φ when there is one frequency, otherwise the RMS total with the suffix "eff". The same goes for `plainValue`.
-- [ ] Saved circuit files: raise `version`. Older files still load unchanged.
-- [ ] `app.kind.*`, `app.field.*` and `app.result.*` keys in every locale file. Extend `model.test.ts`.
+  - `PREFIX`: `capacitor: 'C'`, `inductor: 'L'`, `impedance: 'Z'`, `acVoltageSource: 'V'`,
+    `acCurrentSource: 'I'`, and `powerLoad: 'PL'`.
+  - `KIND_LABELS`: `kind.capacitor`, `kind.inductor`, `kind.impedance`, `kind.acVoltageSource`,
+    `kind.acCurrentSource`.
+  - `LOCAL_TERMINALS`: each new kind gets `a` and `b` at ±HALF, as for a resistor.
+  - `FIELDS`:
+    - capacitor `[{ c, '10\\mu F' }]`
+    - inductor `[{ l, '10mH' }]`
+    - impedance `[{ z, '3+4j\\,\\Omega' }]`
+    - acVoltageSource `[{ u, '230V' }, { f, '50Hz' }, { phase, '0°' }, { internalResistance }]`
+    - acCurrentSource `[{ i, '1A' }, { f, '50Hz' }, { phase, '0°' }, { internalConductance }]`
+    - wire adds `{ lPerM, '0{,}8\\mu H/m' }` and `{ cPerM, '10pF/m' }`
+  - `BODY`: capacitor `{ along: 6, across: 14 }`, inductor `{ along: 20, across: 7 }`,
+    impedance as a resistor, AC sources as the DC ones.
+  - `numberNodes`: the ground fallback ("the negative terminal of the first voltage source")
+    also takes `acVoltageSource`.
+  - `QUANTITIES` gets `reactive` (Q), `apparent` (S) and `impedance` (Z). `SHOWN` defaults them
+    to `false`.
+- [ ] `desktop/src/circuit/CircuitEditor.tsx` `PALETTE`: add `acVoltageSource` after
+  `currentSource`, `acCurrentSource` after that, and `capacitor`, `inductor`, `impedance` after
+  `resistor`. `KirchhoffView`'s palette stays as it is.
+- [ ] `desktop/src/circuit/picture.tsx` `KINDS`: add the new kinds.
+- [ ] Locales, `app.*` in every file:
+  - `kind.capacitor`, `kind.inductor`, `kind.impedance`, `kind.acVoltageSource`,
+    `kind.acCurrentSource`
+  - `field.c`, `field.l`, `field.z`, `field.f`, `field.phase`, `field.lPerM`, `field.cPerM`
+  - `result.reactive`, `result.apparent`, `result.impedance`, `result.frequency`, `result.total`
+- [ ] `model.test.ts`:
+  - `toRequest` carries `c`, `l`, `z`, `f` and `phase`.
+  - A new power load gets `PL1`, a new inductor `L1`.
+  - A drawing with only an AC source takes ground from its negative terminal.
+  - Update the snapshots.
+- [ ] Check: `npm run typecheck`, `npx vitest run src/circuit`, `cargo test -p quantus-texts`.
 
-### A8: examples and docs
-- [ ] `test/circuits/`: rc-lowpass, rlc-series, coupling-cap, ac-cable (`desktop/src-tauri/src/tests.rs` runs them).
-- [ ] Spec `design/electronics-module.md`: §2 scope, §4.2 parts, §6 complex MNA and superposition, §10 step 6.
-- [ ] A user docs page in `docs/docs/` on AC circuits, covering RMS and phase conventions; a changelog entry under `## [Unreleased]`.
+### A8 Frontend: symbols, labels, inspector (`desktop/src/circuit/kit.tsx`)
+- [ ] `Symbol` gets these cases:
+  - **capacitor**: leads to ±6, two plates at x = ±6, 28 high
+  - **inductor**: four semicircle arcs from −20 to 20, leads beyond
+  - **impedance**: the resistor box with a small "Z" inside
+  - **acVoltageSource** and **acCurrentSource**: the circle of the DC source with a sine wave
+    inside instead of the line or arrow; the current source keeps its arrow beside the circle
+- [ ] `Value` (the canvas label): with `value.phase`, show `result ∠ phase` in KaTeX
+  (`${result}\\angle ${phase}`). Several harmonics give totals with no phase; show "eff" after
+  the label: `U_eff =`.
+- [ ] `plainValue`: the same rules in plain text (`U = 162.6 V ∠ −45°`).
+- [ ] `CircuitInspector`:
+  - Result rows for the totals: voltage, current, power, then `reactive`, `apparent` and
+    `impedance` when present.
+  - `ResultRow` shows the phase.
+  - With `result.harmonics`, a block per harmonic: a heading `f = 50 Hz`, then U, I, P and Q
+    rows. The DC harmonic is headed "DC" (`result.dc`, new key).
+- [ ] Node labels in the editor (`voltages` in `ElectronicsView.tsx`) pass the whole
+  `CircuitValue`, so the phase shows there too. Check that `nodePlace` still finds room for the
+  longer label.
+- [ ] `desktop/src/circuit/picture.test.tsx`: a picture with a C, an L and an AC source renders
+  and contains `∠`.
+- [ ] Check: `npm run typecheck`, `npx vitest run src/circuit src/schematic`, and a manual run
+  with `npm run dev`:
+  - An RC low-pass with R = 1 kΩ, C = 1/(2π·50·1000) F at 50 Hz shows U_C = U/√2 ∠ −45°.
+  - Adding a DC source shows "DC" and "50 Hz" blocks and the eff totals.
+
+### A9 Examples, docs, changelog
+- [ ] `test/circuits/`: `ac-rc-lowpass.json`, `ac-rlc-series.json`, `ac-coupling.json`,
+  `ac-cable.json`. Save them from the running app so they carry positions, and add them to
+  `test/circuits/README.md`. `desktop/src-tauri/src/tests.rs` solves every file in the folder.
+- [ ] `design/electronics-module.md`: §2 scope (AC by superposition), §4.2 the parts, §6 complex
+  MNA (with the A1 result), §7 the new JSON fields, §10 step 6 done.
+- [ ] `docs/docs/guides/ac-circuits.md` (new; link it from `electronics.md`):
+  - the parts
+  - RMS, phase and the ∠ notation
+  - several frequencies and the eff totals
+  - the π-model (L' and C' per metre, C against ground)
+  - what is refused (power load, Kirchhoff)
+- [ ] `docs/docs/guides/circuit-files.md`: the new kinds and fields.
+- [ ] `CHANGELOG.md` `## [Unreleased]`: one entry for AC circuits.
+- [ ] Tick stage A in `plans/plans.md`.
+
+---
 
 ## Stage B: frequency response
 
-### B1: engine sweep
-- [ ] `CircuitRequest.sweep`:
-  - `{input: source id, output: Measure (node voltage, element U or element I), from, to, perDecade}`
-  - `Measure` from `electro/reverse.rs` is reused.
-- [ ] Each frequency is solved as a single source (the input source alone) in decimal complex arithmetic. The result is H(f) = output/input, given as magnitude in dB and phase in degrees.
-- [ ] Characteristic points, found numerically and then shown exactly where a closed form exists (f_c = 1/(2πRC), f_0 = 1/(2π√(LC))):
-  - the −3 dB cutoff frequencies
-  - the resonance f_0
-  - the quality factor Q and the bandwidth
+### B1 Float MNA (`electro/float.rs`, new)
+- [ ] A `C64 { re: f64, im: f64 }` with `add`, `sub`, `mul`, `div`, `conj`, `abs` and `arg`. Small
+  and with no dependency.
+- [ ] `solve_dense<T: FloatScalar>(matrix, size) -> Option<Vec<T>>`: Gaussian elimination with
+  partial pivoting by magnitude. `FloatScalar` is implemented for `f64` (used in C) and `C64`.
+- [ ] Refactor `solve.rs` so that stamping is written once: a
+  `fn assemble<T>(branches, ω, admittance: impl Fn(&BranchKind, ω) -> T, …)` builds the matrix
+  for either number type. `Value → f64` goes through `decimal(17)`.
+- [ ] Tests:
+  - The float RC low-pass agrees with the exact solve to 1e-12.
+  - A singular matrix gives `None`.
 
-### B2: Bode view
-- [ ] A `BodePlot` component: magnitude and phase stacked, logarithmic f axis, cursor readout, the marks from B1. Use the tick logic from `components/FunctionPlot.tsx`, and pull it out into a shared module if needed.
-- [ ] In the inspector, "Bode from here" on a probe or element; the input is the AC source, chosen in a select field when there is more than one. The plot opens below the editor.
+### B2 Sweep in the engine (`electro/sweep.rs`, new)
+- [ ] `pub struct Sweep { input: String, output: Measure, from: f64, to: f64, per_decade: usize }`,
+  reusing `Measure` from `reverse.rs` (`NodeVoltage`, `Voltage`, `Current`).
+- [ ] Validate:
+  - every parameter is given (a missing one is the error `core.electro.sweep.needs_all_values`)
+  - the input is an AC source
+  - there is no PowerLoad
+  - 0 < from < to
+  - per_decade is between 1 and 200
+- [ ] For each f on the logarithmic grid:
+  - Lower with only the input source active (amplitude 1 ∠ 0°), assemble in `C64`, solve.
+  - H = output / 1: in V/V for a voltage measure, A/V for a current one.
+  - Record `|H|` in dB (20·log10) and the phase in degrees, unwrapped (no jumps of 360°).
+- [ ] Marks:
+  - **Cutoffs**: where |H| crosses max|H| − 3.0103 dB, bracketed on the grid and then refined
+    by bisection on the float solve to 1e-9 relative.
+  - **Resonance f_0**: a local maximum of |H| inside the range (golden-section search on the
+    float solve), or the phase crossing 0° between two cutoffs.
+  - **Quality factor and bandwidth**: with two cutoffs around f_0, B = f_hi − f_lo and Q = f_0/B.
+- [ ] Refine every mark once with the exact solver of stage A at the found frequency, to report
+  |H| and φ there at the calculator's precision.
+- [ ] Tests:
+  - RC low-pass: f_c = 1/(2πRC) to 1e-9, −45° at f_c, −20 dB/decade well above it.
+  - Series RLC band-pass: f_0 = 1/(2π√(LC)) and Q = (1/R)·√(L/C).
+  - Validation errors.
 
-### B3: phasor diagram
-- [ ] A `PhasorDiagram` component (SVG, complex plane, arrows for the selected U and I, one frequency at a time). Write it independently of the circuit editor, so that the Complex mode can reuse it later (idea 26).
+### B3 Sweep through the API and the shell
+- [ ] `electro/interface.rs`:
+  - `SweepRequest { circuit: CircuitRequest, input, output: MeasureRequest, from, to, perDecade }`
+    (from and to as text, so `10Hz` and `1MHz` work)
+  - `SweepResponse { frequency: Vec<f64>, magnitude: Vec<f64>, phase: Vec<f64>, marks: Vec<Mark { kind: "cutoff" | "resonance", frequency: ValueResponse, magnitude: ValueResponse, phase: ValueResponse }>, quality: Option<ValueResponse>, bandwidth: Option<ValueResponse> }`
+  - `pub fn sweep_circuit(settings, request)`
+- [ ] `crates/quantus-core/src/api.rs`: re-export as for `solve_circuit`.
+- [ ] `desktop/src-tauri/src/commands.rs`: the command `sweep_circuit`, registered in `lib.rs`
+  like `solve_circuit`.
+- [ ] Golden test file `crates/quantus-core/tests/golden/sweep.json` with a runner in
+  `tests/electro.rs`: the marks of RC, RL and RLC.
+- [ ] Locale texts for the errors.
 
-### B4: AC reverse solving
-- [ ] `solve_for` on |U| or |I| targets, such as "C so that f_c = 1 kHz" or "U_C ≤ 5 V at 50 Hz". The target is on magnitudes; phase targets come later.
+### B4 Bode view (frontend)
+- [ ] `desktop/src/plot/axes.ts` (new): the tick logic pulled out of
+  `components/FunctionPlot.tsx` (`magnitude = 10 ** floor(log10)` and so on), plus logarithmic
+  ticks (1-2-5 per decade). `FunctionPlot` uses it, with no visible change; check by hand and with
+  its tests if it has any.
+- [ ] `desktop/src/components/BodePlot.tsx` (new):
+  - An SVG with two stacked panels, magnitude (dB) and phase (°), and a shared logarithmic f
+    axis.
+  - Mark lines for cutoffs and resonance, labelled with their values in KaTeX.
+  - A cursor line on hover, with a readout of f, |H| and φ.
+  - Theme colours as in `FunctionPlot`.
+- [ ] `api.ts`: `sweepCircuit(request)` and the types.
+- [ ] `CircuitInspector`: for a passive part or wire in a circuit with an AC source, a "Bode
+  plot" button and a select for the output (voltage or current of this part).
+- [ ] `ElectronicsView.tsx`:
+  - The state `bode: { output, input } | null`.
+  - A panel under the editor with the BodePlot, from/to fields (defaults 1 Hz and 1 MHz), an
+    input select if there is more than one AC source, and close.
+  - It re-sweeps on a circuit change, debounced.
+- [ ] Locales: `bode.title`, `bode.output`, `bode.input`, `bode.from`, `bode.to`, `bode.cutoff`,
+  `bode.resonance`, `bode.quality`, `bode.bandwidth`, `bode.magnitude`, `bode.phase`.
+- [ ] Vitest for the log ticks in `plot/axes.ts`.
 
-### B5: small additions from idea 24
-- [ ] E12/E24/E96 nearest standard value next to R, C and L in the inspector, with its deviation in percent.
+### B5 Phasor diagram
+- [ ] `desktop/src/components/PhasorDiagram.tsx` (new, with no circuit imports):
+  - Props `{ phasors: { label, magnitude, degrees, kind: 'voltage' | 'current' }[] }`.
+  - An SVG complex plane. Voltages and currents each have their own scale, and their own colour
+    and arrowhead, with labels at the tips.
+  - A legend gives the scale of each.
+- [ ] Inspector of a part in a circuit with exactly one AC harmonic: a small diagram of its U
+  and I. In `ElectronicsView`, a "Phasor diagram" toggle that shows the U of every part (or of
+  the selected ones) in one diagram, so mesh rules can be seen (U_R + U_L + U_C = U).
+- [ ] It uses `phaseValue` and `value` from the response (A6), so it needs no new engine work.
+- [ ] Locales: `phasor.title`, `phasor.voltageScale`, `phasor.currentScale`.
+
+### B6 AC reverse solving (`electro/reverse.rs`)
+- [ ] `Parameter` gains `Capacitance`, `Inductance` and `Frequency` (the frequency of an AC
+  source). `with_parameter` and `parameter_of` get the new cases.
+- [ ] Targets compare the magnitude: in `deviation`, use `modulus()` of a complex output.
+- [ ] Lift `not_with_ac`. A circuit with several harmonics uses the totals.
+- [ ] Interface: the new parameter names in `ReverseRequest` and in `api.ts` `ReverseParameter`.
+  The reverse UI (wherever `reverse` is built in the frontend) offers C, L and f for the new
+  parts.
+- [ ] Tests:
+  - C for |U_C| = 5 V at 50 Hz in an RC divider, fed back.
+  - f for |I| = 1 A in an RL series circuit.
+
+### B7 Standard values (E series)
+- [ ] `crates/quantus-core/src/electro/eseries.rs` (new): the E12, E24 and E96 tables as exact
+  integers. `nearest(value: &Value, series) -> (Value, Value)` gives the nearest standard value
+  across decades and the deviation as a fraction. Tests at decade boundaries: 9.9 → 10 and
+  0.97 → 1.0 in E12.
+- [ ] `ElementResponse.standard: Option<{ e12, e24, e96: ValueResponse, deviation }>` for a given
+  R, C or L (not for computed values).
+- [ ] Inspector: a row "E24: 4.7 kΩ (−2.1 %)", with a select for the series kept in the editor
+  state.
+- [ ] Locales: `result.standard`, `result.series`.
+
+### B8 Docs and changelog for B
+- [ ] `docs/docs/guides/ac-circuits.md`: Bode plot, marks, phasor diagram, reverse solving with
+  C, L and f, E series.
+- [ ] Spec: a new section "Frequency response" in `design/electronics-module.md`.
+- [ ] `CHANGELOG.md`; tick stage B in `plans/plans.md`.
+
+---
 
 ## Stage C: transient
 
-### C1: parts and waveforms
-- [ ] A `Switch` part with a state before and after t = 0 (open/closed) and an optional switching time t_s.
-- [ ] Source waveforms: DC, a step (off before t = 0), sine (from A: f, phase, RMS → peak √2·U), square/pulse (period, duty cycle).
+### C1 Switch and pulse source (model and DC/AC)
+- [ ] `ElementKind::Switch { before: bool, after: bool }`: closed is `Short`, open is no branch.
+  The phasor and DC solves of stages A and B use the state `after`; this is the steady state.
+- [ ] `ElementKind::PulseVoltageSource { low, high, f, duty: Option<…> }`. In the phasor solve
+  it is its DC mean, low + (high − low)·duty, with a note that only the mean is shown there.
+- [ ] Interface:
+  - kinds `switch` (fields `before`, `after` as `"open"`/`"closed"`) and `pulseVoltageSource`
+    (`low`, `high`, `f`, `duty`)
+  - `commands.rs` `ELEMENT_KINDS`
+  - Kirchhoff refuses both.
+- [ ] Frontend:
+  - `PREFIX` `S` and `V`; symbols (an open switch with its lever; a circle with a square wave).
+  - The switch inspector uses two `SelectField`s. A click on a switch while the circuit runs
+    does nothing for now.
+  - Locales.
+- [ ] Tests: a switch open or closed in a DC solve; the mean of a pulse source.
 
-### C2: engine (`electro/transient.rs`, f64)
-- [ ] Initial conditions:
-  - Solve stage A at ω = 0 with the switches in their state before t = 0. This gives exact u_C(0) and i_L(0), which are converted to f64.
-  - Sine sources do not fit this DC start and would need an AC steady state instead; until that exists, they start at t = 0 with the circuit at rest.
-- [ ] Integration: companion models (trapezoidal; backward Euler for the first step after each switching event, which damps the ringing), on the same MNA stamping as A.
-  - The step size Δt is chosen from the smallest τ and the highest f, at least 50 steps per τ or period, and can be overridden.
-  - The run stops at t_end, which defaults to 5·τ_max or 5 periods.
-- [ ] Output: time series for the probes the user selected.
-- [ ] For first-order circuits, τ is reported exactly as a note (R·C or L/R, from A's exact values).
-- [ ] PowerLoad: not allowed in C1 either. It could later be handled by Newton iteration at each step.
+### C2 Transient engine (`electro/transient.rs`, new)
+- [ ] `pub struct Transient { end: Option<f64>, step: Option<f64>, probes: Vec<Measure> }`.
+- [ ] Validate: every parameter given, no PowerLoad (refused, as in stage A).
+- [ ] Initial state at t = 0⁻:
+  - Use the exact DC solve of stage A on the circuit with the switches in `before`, AC sources at
+    0 and pulse sources at `low`.
+  - Read u_C of every capacitor and i_L of every inductor, and convert them to f64.
+- [ ] Time constants:
+  - For each C (and each L), the Thevenin resistance seen from its terminals at t = 0⁺: an exact
+    DC solve with the part replaced by a 1 A current source, all sources off, switches `after`.
+  - τ = R_th·C or L/R_th.
+  - With exactly one storage element, report τ as an exact `ValueResponse` (a first-order
+    circuit).
+- [ ] Defaults:
+  - end = 5·τ_max, or 5 periods of the lowest source frequency if that is longer.
+  - step = min(τ_min, T_min)/50, but at least end/100 000 (with a note if the step was capped).
+- [ ] Integration on `float.rs` with f64:
+  - C: trapezoidal companion G = 2C/h with I_eq from the last u and i.
+  - L: G = h/(2L), likewise.
+  - The first step after t = 0 and after every pulse edge uses backward Euler (G = C/h, h/L),
+    which avoids trapezoidal ringing.
+  - Pulse edges are hit exactly: the step is shortened to land on them.
+  - Sine sources: û·sin(ωt + φ), with û = √2·U.
+- [ ] Output: `t: Vec<f64>`, one series per probe in V or A, and `tau: Vec<(id, ValueResponse)>`.
+- [ ] Tests (a tolerance of 1e-6 relative unless noted):
+  - `an_rc_charges_to_63_percent_in_one_tau`: u(τ) = U·(1 − 1/e)
+  - `an_rl_current_decays_after_switching_off`
+  - `an_underdamped_rlc_rings_at_its_damped_frequency`: zero crossings at
+    ω_d = √(1/LC − (R/2L)²), decay e^(−Rt/2L)
+  - `energy_is_conserved_up_to_the_integration_error`: ½CU² + ½LI² + ∫i²R dt is constant to 1e-4
+  - `a_sine_source_reaches_the_phasor_steady_state`: after 10 τ the amplitude and phase match
+    stage A's phasor to 1e-4
+  - `the_step_lands_on_pulse_edges`
 
-### C3: time view
-- [ ] A time plot (sharing its axes with `BodePlot`), probe selection in the inspector, cursor readout, and marks for τ and for the steady-state value.
+### C3 Transient through the API and the shell
+- [ ] `TransientRequest { circuit, end, step, probes: Vec<MeasureRequest> }`, with end and step
+  as text (`10ms`).
+- [ ] `TransientResponse { t: Vec<f64>, series: Vec<{ label, unit, values }>, tau: Vec<{ id, value: ValueResponse }>, notes }`.
+- [ ] `api.rs`, plus a Tauri command `simulate_circuit` registered in `lib.rs`.
+- [ ] Golden file `tests/golden/transient.json`: τ of RC and RL, and checkpoints u(τ) and u(5τ).
 
-### C4: tests
-- [ ] RC charging: u(τ) = U·(1 − 1/e) to 1e-6.
-- [ ] RL switch-off current.
-- [ ] Underdamped RLC compared with the analytical solution (frequency and decay).
-- [ ] Energy balance: ½CU² + ½LI² + ∫P_R dt stays constant up to the integration error.
+### C4 Time view (frontend)
+- [ ] `desktop/src/components/TimePlot.tsx` (new), on `plot/axes.ts` from B4:
+  - linear t axis with metric prefixes (ms, µs)
+  - one or two y axes (V on the left, A on the right)
+  - a curve per probe, a cursor readout, and marks at τ, 5τ and the switching moments
+- [ ] Inspector: "Show in time plot" for U and I of a part (or a node voltage). The selection
+  lives in the `ElectronicsView` state.
+- [ ] `ElectronicsView`: a time-plot panel (like the Bode panel; only one of the two is open at a
+  time) with end and step fields, which runs `simulateCircuit` debounced.
+- [ ] Locales: `transient.title`, `transient.end`, `transient.step`, `transient.tau`,
+  `transient.show`.
+
+### C5 Docs and changelog for C
+- [ ] `docs/docs/guides/ac-circuits.md`, or a new `transient.md`: switches, pulse sources, the
+  time plot, τ, and the limits (the step size, no power load).
+- [ ] Spec: a section "Transient" in `design/electronics-module.md`.
+- [ ] `CHANGELOG.md`; tick stage C in `plans/plans.md`.
+
+---
 
 ## Later (not planned in detail)
-- Three-phase systems: star and delta, phase and line voltages, P/Q/S.
-- Op-amp (ideal, then with gain and bandwidth).
-- Transformer and coupled inductors.
-- Diode and transistor: nonlinear, building on C's Newton path.
-- The transfer function H(s) as an exact rational function, if `Value` can carry a symbolic variable s.
 
-## Verification for each step (targeted, no full runs)
-- `cargo test -p quantus-core --test electro` and `cargo test -p quantus-core electro::`
-- `cargo test -p quantus-texts` (locales complete), and `cargo clippy -p quantus-core --all-targets`
-- `cd desktop && npm run typecheck && npx vitest run src/circuit`
-- The circuit-file test in `desktop/src-tauri/src/tests.rs`
-- Manual check in `npm run dev`, for example: an RC low-pass at 50 Hz with R = 1/(2π·50·C) gives U_C = U/√2 ∠ −45°. Adding a DC source then shows two frequencies and the RMS total.
+- Three-phase systems: star and delta, phase and line voltages, P/Q/S.
+- Op-amp: ideal, then with gain and bandwidth.
+- Transformer and coupled inductors.
+- Diode and transistor: nonlinear, with Newton iteration on C's float path.
+- The transfer function H(s) as an exact rational function, if `Value` can carry a variable s.
+- A switch that can be clicked during the time simulation.
+
+## Verification for every step (targeted, no full runs)
+
+- Engine: `cargo test -p quantus-core electro::`, `cargo test -p quantus-core --test electro`,
+  and `cargo test -p quantus-core kirchhoff` when the Kirchhoff code changed.
+- `cargo test -p quantus-texts` after locale changes, and
+  `cargo clippy -p quantus-core --all-targets`.
+- Frontend: `cd desktop && npm run typecheck && npx vitest run src/circuit src/schematic`.
+- Circuit files: the test in `desktop/src-tauri/src/tests.rs`, run by name.
+- UI steps: a manual run with `npm run dev`.

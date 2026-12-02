@@ -91,9 +91,9 @@ Capacitors, inductors, impedances and AC sources in the electronics mode: exact 
 first, then a Bode plot and phasor diagram, then transient analysis. Plan and checklist in
 [ac-circuits.md](ac-circuits.md).
 
-- [ ] Stage A: phasor analysis (A1–A8).
-- [ ] Stage B: frequency response.
-- [ ] Stage C: transient.
+- [ ] Stage A: phasor analysis (A1–A9).
+- [ ] Stage B: frequency response (B1–B8).
+- [ ] Stage C: transient (C1–C5).
 
 ## 9. Later
 
