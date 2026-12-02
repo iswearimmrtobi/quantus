@@ -360,16 +360,17 @@ pub(crate) fn solve_square_rounded(matrix: Vec<Vec<Value>>, size: usize, digits:
         }
         m.swap(column, pivot);
         let p = m[column][column].clone();
-        for j in column..=size {
-            m[column][j] = m[column][j].div(&p).rounded(digits);
+        for entry in &mut m[column][column..] {
+            *entry = entry.div(&p).rounded(digits);
         }
-        for r in 0..size {
-            if r == column || m[r][column].is_zero() {
+        let pivot_row = m[column].clone();
+        for (r, row) in m.iter_mut().enumerate() {
+            if r == column || row[column].is_zero() {
                 continue;
             }
-            let factor = m[r][column].clone();
-            for j in column..=size {
-                m[r][j] = m[r][j].sub(&factor.mul(&m[column][j])).rounded(digits);
+            let factor = row[column].clone();
+            for (entry, top) in row[column..].iter_mut().zip(&pivot_row[column..]) {
+                *entry = entry.sub(&factor.mul(top)).rounded(digits);
             }
         }
     }

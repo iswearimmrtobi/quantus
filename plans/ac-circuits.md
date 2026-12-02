@@ -185,7 +185,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - `a_power_load_next_to_an_ac_source_is_refused`
   - `a_missing_capacitance_is_named`
   - `an_impedance_with_negative_resistance_is_refused`
-- [ ] Check: `cargo test -p quantus-core electro::`, `cargo test -p quantus-core --test electro`
+- [x] Check: `cargo test -p quantus-core electro::`, `cargo test -p quantus-core --test electro`
   (golden DC unchanged), `cargo clippy -p quantus-core --all-targets`.
 
 ### A4 Wire π-model (`electro/solve.rs`, `electro/wire.rs`)
