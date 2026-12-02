@@ -1243,6 +1243,7 @@
     "core.electro.wire.length_must_not_negative": "The length must not be negative.",
     "core.electro.wire.material": "material",
     "core.electro.wire.per_metre_must_not_negative": "L' and C' must not be negative.",
+    "core.electro.wire.per_metre_without_length": "Wire {wire}: L' and C' are ignored without a length",
     "core.electro.wire.resistance_must_not_negative": "The resistance must not be negative.",
     "core.electro.wire.wire_idealised_missing": "Wire {wire} idealised: {names} is missing",
     "core.eval.calculator.brackets_first": "Brackets first",

@@ -32,6 +32,8 @@ pub enum Warning {
     DefaultTemperature,
     /// Some but not all of material, length and cross-section are given, so R = 0.
     Idealised { missing: Vec<Missing> },
+    /// L' or C' is given but no length, so the wire has no inductance or capacitance.
+    PerMetreWithoutLength,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,6 +48,7 @@ impl Warning {
     pub fn text(&self, wire: &str) -> String {
         match self {
             Warning::DefaultTemperature => msg!("core.electro.wire.at_20_celsius"),
+            Warning::PerMetreWithoutLength => msg!("core.electro.wire.per_metre_without_length"),
             Warning::Idealised { missing } => {
                 let names: Vec<String> = missing
                     .iter()
@@ -131,6 +134,20 @@ impl Wire {
             Ok(value)
         };
         Ok(Some((convert(&self.l_per_m, "H")?, convert(&self.c_per_m, "F")?)))
+    }
+
+    /// The wire's inductance L = L'·length in H and capacitance C = C'·length in F, or `None`
+    /// without L' and C'. Without a length there are none either, and a note says so.
+    pub fn inductance_capacitance(&self) -> Result<(Option<(PhysicalQuantity, PhysicalQuantity)>, Vec<Warning>)> {
+        let Some((l, c)) = self.per_metre()? else { return Ok((None, vec![])) };
+        let Some(length) = &self.length else { return Ok((None, vec![Warning::PerMetreWithoutLength])) };
+        let length = length.to(&find("m").expect("unit is registered"))?;
+        if length.value.is_negative()? {
+            return Err(QuantusError::other(msg!("core.electro.wire.length_must_not_negative")));
+        }
+        let l = l.mul(&length).to(&find("H").expect("unit is registered"))?;
+        let c = c.mul(&length).to(&find("F").expect("unit is registered"))?;
+        Ok((Some((l, c)), vec![]))
     }
 
     /// T − 20 °C in K. Only the difference enters the formula; °C is an offset unit, so the
@@ -248,6 +265,26 @@ mod tests {
         assert!(wire.per_metre().is_err());
         wire.c_per_m = Some(PhysicalQuantity::new(Value::int(-1), find("F").unwrap().divide(&find("m").unwrap())));
         assert_eq!(wire.per_metre().unwrap_err().to_string(), "L' and C' must not be negative.");
+    }
+
+    #[test]
+    fn inductance_and_capacitance_grow_with_the_length() {
+        let mut wire = cable(200, 2);
+        assert_eq!(wire.inductance_capacitance().unwrap(), (None, vec![]));
+        let per_metre = |symbol: &str| find(symbol).unwrap().divide(&find("m").unwrap());
+        wire.l_per_m = Some(PhysicalQuantity::new(Value::ratio(3, 10), per_metre("µH")));
+        wire.c_per_m = Some(PhysicalQuantity::new(Value::int(50), per_metre("pF")));
+        let (lc, warnings) = wire.inductance_capacitance().unwrap();
+        let (l, c) = lc.unwrap();
+        // 0.3 µH/m · 200 m = 60 µH, 50 pF/m · 200 m = 10 nF
+        assert_eq!((l.value, l.unit.to_string()), (Value::ratio(6, 100_000), "H".to_string()));
+        assert_eq!((c.value, c.unit.to_string()), (Value::ratio(1, 100_000_000), "F".to_string()));
+        assert!(warnings.is_empty());
+
+        wire.length = None;
+        let (lc, warnings) = wire.inductance_capacitance().unwrap();
+        assert_eq!(lc, None);
+        assert_eq!(warnings[0].text("W1"), "Wire W1: L' and C' are ignored without a length");
     }
 
     #[test]

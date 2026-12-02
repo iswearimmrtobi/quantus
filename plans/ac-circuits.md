@@ -191,7 +191,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
 ### A4 Wire π-model (`electro/solve.rs`, `electro/wire.rs`)
 - [x] `Wire::per_metre()` returns `(L', C')` in H/m and F/m, or `None`. It reads `l_per_m` and
   `c_per_m`, which are already parsed.
-- [ ] Wire inductance L = L'·length and capacitance C = C'·length. A missing length means no
+- [x] Wire inductance L = L'·length and capacitance C = C'·length. A missing length means no
   L or C, and a note.
 - [ ] `Model` gets internal nodes. `index` gains IDs above the largest node, one per π-wire, kept
   in `Model.internal_nodes`. `run_linear` sizes its matrix from `index.len()`, and the response
