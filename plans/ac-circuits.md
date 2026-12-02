@@ -163,6 +163,8 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
 - [x] `same` in `solve_at` uses the tolerance, as for a power load, as soon as a harmonic has
   ω > 0. Results there are "converged", not exact: a value that is 0 or real in theory carries a
   residue of about 10^−(precision + 8) (e.g. U_R − U at series resonance). Pure DC stays exact.
+  Such residues are set to 0 when they are below the tolerance of the largest voltage, current or
+  power of their harmonic (`settle`), so a pure C has P = 0.
 - [x] Do not compare moduli with `==`: `modulus()` stays a `Pow(…, 1/2)` and is not normalised
   (115·√2 and √(115² + 115²) differ). `is_negative()` refuses a complex value (`NotReal`); the
   "turned" rule therefore asks `real_part()` of S first.
@@ -172,11 +174,12 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
 - [x] Reverse solving (`reverse.rs`) on a circuit with a frequency > 0: the error
   `core.electro.reverse.not_with_ac` (lifted in B5).
 - [x] Remove the `ac_not_yet` refusal from A2.
-- [ ] Unit tests in `solve.rs` (named as sentences):
+- [x] Unit tests in `solve.rs` (named as sentences):
   - `a_capacitor_is_open_at_dc`, `an_inductor_is_a_short_at_dc`
   - `an_rc_lowpass_at_its_corner_has_half_the_power`: |U_C|² = U²/2, and φ = −45° via
     `argument()`
-  - `kirchhoff_and_the_complex_power_balance_hold_per_harmonic`: ΣS = 0 exactly, per harmonic
+  - `kirchhoff_and_the_complex_power_balance_hold_per_harmonic`: ΣS = 0 per harmonic, exactly at
+    DC and up to the rounding above 0 Hz
   - `a_dc_bias_and_a_signal_add_up`: coupling C, two harmonics, U_total = √(U_0² + U_1²)
   - `an_ac_source_without_a_frequency_leaves_everything_unknown`
   - `a_power_load_next_to_an_ac_source_is_refused`

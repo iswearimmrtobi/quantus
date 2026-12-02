@@ -1582,4 +1582,188 @@ mod tests {
         assert!(at_most(&root, &Value::ratio(1415, 1000)).unwrap() && !at_most(&root, &Value::ratio(1414, 1000)).unwrap());
         assert_eq!(magnitude(&Value::int(-2)).unwrap(), Value::int(2));
     }
+
+    fn phasor(output: &Output) -> Value {
+        match output {
+            Output::Known(q) => q.value.clone(),
+            Output::Relative { value, .. } => value.value.clone(),
+            other => panic!("expected a value, got {other:?}"),
+        }
+    }
+
+    fn capacitor(id: &str, a: u32, b: u32, farads: Option<i64>) -> Element {
+        element(id, a, b, ElementKind::Capacitor { c: farads.and_then(|c| q(c, "F")) })
+    }
+
+    #[test]
+    fn a_capacitor_is_open_at_dc() {
+        let c = circuit(&[0, 1, 2], vec![source("V1", 1, 0, Some(12)), resistor("R1", 1, 2, Some(1000)), capacitor("C1", 2, 0, Some(1))]);
+        let s = solve(&c).unwrap();
+        assert_eq!(known(node(&s, 2)), Value::int(12));
+        assert!(known(&result(&s, "C1").current).is_zero());
+        // A DC circuit has no reactive and apparent power, and no list of harmonics.
+        assert_eq!(result(&s, "C1").reactive, Output::Absent);
+        assert_eq!(result(&s, "C1").apparent, Output::Absent);
+        assert!(result(&s, "C1").harmonics.is_empty());
+        assert_eq!(s.frequencies, vec![PhysicalQuantity::new(Value::zero(), unit("Hz"))]);
+    }
+
+    #[test]
+    fn an_inductor_is_a_short_at_dc() {
+        let c = circuit(
+            &[0, 1, 2],
+            vec![source("V1", 1, 0, Some(10)), resistor("R1", 1, 2, Some(5)), element("L1", 2, 0, ElementKind::Inductor { l: q(1, "H") })],
+        );
+        let s = solve(&c).unwrap();
+        assert_eq!(known(&result(&s, "L1").current), Value::int(2));
+        assert!(known(&result(&s, "L1").voltage).is_zero());
+        // An impedance is its real part.
+        let c = circuit(&[0, 1], vec![source("V1", 1, 0, Some(10)), element("Z1", 1, 0, ElementKind::Impedance { z: ohms(5, 7) })]);
+        assert_eq!(known(&result(&solve(&c).unwrap(), "Z1").current), Value::int(2));
+    }
+
+    #[test]
+    fn an_rc_lowpass_at_its_corner_has_half_the_power() {
+        let s = solve(&rc_lowpass()).unwrap();
+        let u = phasor(&result(&s, "C1").voltage);
+        // |U_C|² = U²/2, and U_C lags by 45°.
+        let (re, im) = u.re_im().unwrap();
+        assert!(near(&re.mul(&re).add(&im.mul(&im)), &Value::ratio(1, 2), 50));
+        let angle = u.argument().unwrap().unwrap();
+        let quarter = Value::Pi.div(&Value::int(4)).unwrap();
+        assert!(near(&angle.add(&quarter).decimal(60).map(|d| Value::from_decimal(&d)).unwrap(), &Value::zero(), 50));
+        // The resistor takes U²/(2R) of active power; the capacitor none, only reactive.
+        assert!(near(&known(&result(&s, "R1").power), &Value::ratio(1, 2000), 50));
+        assert!(known(&result(&s, "C1").power).is_zero());
+        assert!(near(&known(&result(&s, "C1").reactive), &Value::ratio(-1, 2000), 50));
+        let apparent = known(&result(&s, "C1").apparent);
+        assert!(near(&apparent.mul(&apparent), &Value::ratio(1, 2000 * 2000), 60));
+        assert_eq!(s.frequencies, vec![PhysicalQuantity::new(Value::int(50), unit("Hz"))]);
+    }
+
+    #[test]
+    fn kirchhoff_and_the_complex_power_balance_hold_per_harmonic() {
+        let c = circuit(
+            &[0, 1, 2, 3, 4],
+            vec![
+                source("V1", 1, 0, Some(10)),
+                ac_source("V2", 2, 1, 5, Some(50)),
+                resistor("R1", 2, 3, Some(100)),
+                capacitor("C1", 3, 0, Some(1)),
+                element("L1", 3, 4, ElementKind::Inductor { l: q(1, "H") }),
+                resistor("R2", 4, 0, Some(330)),
+                element("Z1", 2, 4, ElementKind::Impedance { z: ohms(47, -20) }),
+            ],
+        );
+        let s = solve(&c).unwrap();
+        assert_eq!(s.frequencies.len(), 2);
+        // The sum of S = P + iQ over all elements is 0 in each harmonic, up to the rounding.
+        for k in 0..2 {
+            let mut total = Value::zero();
+            for r in &s.elements {
+                let h = &r.harmonics[k];
+                total = total.add(&known(&h.power));
+                if let Output::Known(q) = &h.reactive {
+                    total = total.add(&q.value.mul(&Value::I));
+                }
+            }
+            assert!(near(&total, &Value::zero(), 45), "harmonic {k}: {total}");
+        }
+        // Kirchhoff at one harmonic, without the DC source: nothing is turned at AC, so the
+        // currents are the phasors as drawn.
+        let mut single = c.clone();
+        single.elements[0] = resistor("R0", 1, 0, Some(0));
+        let s = solve(&single).unwrap();
+        for id in [1u32, 2, 3, 4] {
+            let mut sum = Value::zero();
+            for (e, r) in single.elements.iter().zip(&s.elements) {
+                if e.a == id {
+                    sum = sum.add(&phasor(&r.current));
+                }
+                if e.b == id {
+                    sum = sum.sub(&phasor(&r.current));
+                }
+            }
+            assert!(near(&sum, &Value::zero(), 45), "currents at node {id} do not cancel: {sum}");
+        }
+    }
+
+    #[test]
+    fn a_dc_bias_and_a_signal_add_up() {
+        // 3 V DC and 4 V at 50 Hz in series over R1; R2 behind a coupling capacitor sees only
+        // the signal.
+        let c = circuit(
+            &[0, 1, 2, 3],
+            vec![
+                source("V1", 1, 0, Some(3)),
+                ac_source("V2", 2, 1, 4, Some(50)),
+                resistor("R1", 2, 0, Some(1)),
+                capacitor("C1", 2, 3, Some(1)),
+                resistor("R2", 3, 0, Some(1000)),
+            ],
+        );
+        let s = solve(&c).unwrap();
+        let r1 = result(&s, "R1");
+        assert_eq!(known(&r1.voltage), Value::int(5));
+        let hz = |f| PhysicalQuantity::new(Value::int(f), unit("Hz"));
+        assert_eq!(r1.harmonics.iter().map(|h| h.frequency.clone()).collect::<Vec<_>>(), vec![hz(0), hz(50)]);
+        assert_eq!(known(&r1.harmonics[0].voltage), Value::int(3));
+        assert!(near(&known(&r1.harmonics[1].voltage), &Value::int(4), 50));
+        assert_eq!(r1.harmonics[0].reactive, Output::Absent);
+        // P = 9 W + 16 W, and S = U·I.
+        assert!(near(&known(&r1.power), &Value::int(25), 50));
+        assert!(near(&known(&r1.apparent), &Value::int(25), 50));
+        // No DC through the capacitor: R2's total is its 50 Hz part.
+        let r2 = result(&s, "R2");
+        assert!(known(&r2.harmonics[0].voltage).is_zero());
+        let signal = phasor(&r2.harmonics[1].voltage);
+        let (re, im) = signal.re_im().unwrap();
+        let total = known(&r2.voltage);
+        assert!(near(&total.mul(&total), &re.mul(&re).add(&im.mul(&im)), 45));
+        // The node voltages add up the same way.
+        let n2 = &s.nodes.iter().find(|n| n.id == 2).unwrap();
+        assert_eq!(known(&n2.voltage), Value::int(5));
+        assert_eq!(n2.harmonics.len(), 2);
+    }
+
+    #[test]
+    fn an_ac_source_without_a_frequency_leaves_everything_unknown() {
+        let c = circuit(&[0, 1, 2], vec![ac_source("V1", 1, 0, 1, None), resistor("R1", 1, 2, Some(1)), capacitor("C1", 2, 0, Some(1))]);
+        let s = solve(&c).unwrap();
+        let missing = Output::Unknown(Reason::MissingFrequency(vec!["V1".into()]));
+        assert_eq!(known(node(&s, 0)), Value::zero());
+        assert_eq!(node(&s, 2), &missing);
+        assert_eq!(result(&s, "R1").current, missing);
+        assert_eq!(result(&s, "C1").reactive, missing);
+        assert_eq!(Reason::MissingFrequency(vec!["V1".into()]).text(), "the frequency of V1 is missing");
+    }
+
+    #[test]
+    fn a_power_load_next_to_an_ac_source_is_refused() {
+        let c = circuit(&[0, 1, 2], vec![ac_source("V1", 1, 0, 10, Some(50)), resistor("R1", 1, 2, Some(1)), load("L1", 2, 0, Some(9))]);
+        assert_eq!(solve(&c).unwrap_err().to_string(), "A constant-power load cannot be combined with an AC source.");
+    }
+
+    #[test]
+    fn a_missing_capacitance_is_named() {
+        let mut c = rc_lowpass();
+        c.elements[2] = capacitor("C1", 2, 0, None);
+        let s = solve(&c).unwrap();
+        assert!(near(&known(node(&s, 1)), &Value::one(), 50));
+        let depends = Output::Unknown(Reason::DependsOn(vec!["C1".into()]));
+        assert_eq!(node(&s, 2), &depends);
+        assert_eq!(result(&s, "R1").current, depends);
+        assert_eq!(result(&s, "C1").reactive, depends);
+    }
+
+    #[test]
+    fn an_ac_source_without_a_value_gives_complex_ratios() {
+        let mut c = rc_lowpass();
+        let ElementKind::VoltageSource { u, .. } = &mut c.elements[0].kind else { unreachable!() };
+        *u = None;
+        let s = solve(&c).unwrap();
+        let half = Value::ratio(1, 2);
+        assert!(near(&phasor(node(&s, 2)), &half.sub(&half.mul(&Value::I)), 50));
+        assert!(matches!(&result(&s, "C1").reactive, Output::Unknown(Reason::MissingSource { .. })));
+    }
 }
