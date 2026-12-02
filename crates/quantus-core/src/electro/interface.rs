@@ -546,16 +546,24 @@ fn resistance_of(calculator: &LatexCalculator, circuit: &Circuit, result: &Eleme
         ElementKind::Potentiometer { r_total, .. } => r_total.clone(),
         ElementKind::PowerLoad { .. } => None,
         ElementKind::VoltageSource { .. } | ElementKind::CurrentSource { .. } => return Ok(None),
-        // Their behaviour is an impedance, not a resistance (AC A6).
-        ElementKind::Capacitor { .. } | ElementKind::Inductor { .. } | ElementKind::Impedance { .. } => return Ok(None),
+        // Their behaviour is the impedance.
+        ElementKind::Capacitor { .. } | ElementKind::Inductor { .. } => return Ok(None),
+        ElementKind::Impedance { z } => z.as_ref().map(real_part).transpose()?,
     };
     if let Some(r) = given {
         return known(calculator, &r).map(Some);
     }
+    // At AC the resistance is the real part of U/I.
     match u_over_i(calculator, circuit, result)? {
-        Ok(r) => known(calculator, &r).map(Some),
+        Ok(r) => known(calculator, &real_part(&r)?).map(Some),
         Err(unknown) => Ok(Some(unknown)),
     }
+}
+
+/// The real part of a complex quantity, in its unit.
+fn real_part(q: &PhysicalQuantity) -> Result<PhysicalQuantity> {
+    let re = q.value.real_part().ok_or_else(|| QuantusError::other(msg!("core.eval.calculator.value_not_form_bi")))?;
+    Ok(PhysicalQuantity::new(re, q.unit.clone()))
 }
 
 /// The impedance U/I of a passive part, as magnitude and phase; `None` for a source or a power load.
@@ -864,6 +872,23 @@ mod tests {
         assert!(c1.harmonics.is_empty());
         // A source has no impedance.
         assert!(element_response(&response, "V1").impedance.is_none());
+    }
+
+    #[test]
+    fn an_impedance_has_its_real_part_as_resistance_and_c_and_l_have_none() {
+        let response = respond_to(
+            r#"{"precision": 4, "nodes": [0, 1, 2, 3], "elements": [
+                {"id": "V1", "kind": "acVoltageSource", "a": 1, "b": 0, "u": "10V", "f": "50Hz"},
+                {"id": "Z1", "kind": "impedance", "a": 1, "b": 2, "z": "3+4j"},
+                {"id": "C1", "kind": "capacitor", "a": 2, "b": 3, "c": "1mF"},
+                {"id": "L1", "kind": "inductor", "a": 3, "b": 0, "l": "1mH"},
+                {"id": "R1", "kind": "resistor", "a": 1, "b": 0, "r": "5"}]}"#,
+        );
+        let z1 = element_response(&response, "Z1");
+        assert_eq!(z1.resistance.as_ref().unwrap().result.as_deref(), Some("3\\,\\mathrm{\\Omega }"));
+        assert!(element_response(&response, "C1").resistance.is_none());
+        assert!(element_response(&response, "L1").resistance.is_none());
+        assert_eq!(element_response(&response, "R1").resistance.as_ref().unwrap().result.as_deref(), Some("5\\,\\mathrm{\\Omega }"));
     }
 
     #[test]

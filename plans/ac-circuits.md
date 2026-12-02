@@ -267,9 +267,9 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
     circuit with one harmonic
   - `harmonics: Vec<HarmonicResponse { frequency, voltage, current, power, reactive }>`, empty
     unless there are several harmonics
-- [ ] `resistance_of`:
+- [x] `resistance_of`:
   - Capacitor and inductor → `None` (the impedance shows their behaviour).
-  - Impedance → `Re z`.
+  - Impedance → `Re z`. Otherwise, as for a potentiometer without its value, `Re(U/I)`.
   - Wire → as today.
 - [ ] `NodeResponse` gains `harmonics: Vec<{ frequency, voltage }>`, and `CircuitResponse`
   gains `frequencies: Vec<ValueResponse>`.
