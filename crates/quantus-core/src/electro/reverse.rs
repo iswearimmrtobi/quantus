@@ -236,6 +236,7 @@ fn read(circuit: &Circuit, measure: &Measure, solution: &Solution) -> Result<Val
             Output::Known(q) => Ok((q.value.clone(), false)),
             Output::Relative { value, .. } => Ok((value.value.clone(), true)),
             Output::Unknown(reason) => Err(QuantusError::other(msg!("core.electro.reverse.unknown", reason.text()))),
+            Output::Absent => unreachable!("voltage, current and power are never absent"),
         }
     };
     match measure {

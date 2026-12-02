@@ -136,12 +136,12 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
 - [x] `diagnose`: C at DC is open, so a node behind it can float. The existing message names
   that node. Also report a floating node at ω > 0 (a node reached only through C/L/Z counts as
   reached, since they are branches).
-- [ ] Results:
+- [x] Results:
   - `ElementResult` gains `reactive: Output`, `apparent: Output`, `harmonics: Vec<HarmonicResult>`,
     where `HarmonicResult { frequency: PhysicalQuantity, voltage, current, power, reactive: Output }`.
   - `NodeResult` gains `harmonics: Vec<(PhysicalQuantity, Output)>`.
   - `Solution` gains `frequencies: Vec<PhysicalQuantity>`.
-- [ ] Totals in `solve_at`:
+- [x] Totals in `solve_at`:
   - **One harmonic.** The top-level values are its phasors: voltage, current, `power` = Re S and
     `reactive` = Im S (both real), and `apparent` = |U|·|I|. The `harmonics` list is empty.
   - **Several harmonics.**
@@ -152,9 +152,9 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - **DC only.** `reactive` and `apparent` are `Output::Absent`, a new variant, so the response
     can leave them out.
   - The dependencies of a total are the union of those of its harmonics.
-- [ ] Relative results (`Output::Relative`): unchanged for a DC source. For a single AC source
+- [x] Relative results (`Output::Relative`): unchanged for a DC source. For a single AC source
   without a value they stay a complex ratio (shown as % ∠ φ in A6).
-- [ ] The "turned" rule (line ~238), for the total of one harmonic:
+- [x] The "turned" rule (line ~238), for the total of one harmonic:
   - turned if `Re S < 0`
   - if `Re S = 0` (a pure C or L), as drawn
   - at DC exactly as today

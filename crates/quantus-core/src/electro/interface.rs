@@ -418,6 +418,8 @@ pub(crate) fn with_prefix(q: PhysicalQuantity, precision: usize) -> Result<Physi
 fn value_of(calculator: &LatexCalculator, circuit: &Circuit, output: &Output) -> Result<ValueResponse> {
     match output {
         Output::Known(q) => known(calculator, q),
+        // Not shown yet; A6 leaves the fields out.
+        Output::Absent => Ok(ValueResponse::absent("absent")),
         Output::Unknown(reason) => {
             Ok(ValueResponse { text: Some(msg!("core.electro.interface.unknown", reason.text())), ..ValueResponse::absent("unknown") })
         }

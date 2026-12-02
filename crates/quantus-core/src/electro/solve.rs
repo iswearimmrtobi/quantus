@@ -31,6 +31,8 @@ pub enum Output {
     /// a voltage across 230 V is 0.147 of it, a current is in S per volt.
     Relative { value: PhysicalQuantity, source: String },
     Unknown(Reason),
+    /// Not defined for this circuit: the reactive and apparent power of a DC circuit.
+    Absent,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -55,29 +57,58 @@ impl Reason {
     }
 }
 
+/// With one harmonic the voltage is its phasor (RMS); with several it is the RMS total
+/// `√Σ|V_k|²`, and `harmonics` holds each one.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NodeResult {
     pub id: u32,
     pub voltage: Output,
+    /// Each frequency (in Hz) with the voltage at it; empty unless there are several.
+    pub harmonics: Vec<(PhysicalQuantity, Output)>,
 }
 
 /// Voltage and current as defined at [`Element`](super::Element), except that a consumer's run
 /// along its real current, so they are not negative however the part is drawn; the power is
 /// positive for a consumer and negative for a source that delivers.
+///
+/// With one harmonic the values are its phasors (RMS, complex above 0 Hz): `power` is P = Re S
+/// and `reactive` Q = Im S of S = U·I*, `apparent` is |S| = |U|·|I|. With several, `voltage`
+/// and `current` are the RMS totals √Σ|U_k|² and √Σ|I_k|², `power` and `reactive` the sums of
+/// P_k and Q_k, `apparent` is U·I, and `harmonics` holds each one. A DC circuit has no reactive
+/// and apparent power ([`Output::Absent`]).
+///
+/// At AC a consumer is turned if its active power is negative, which a passive part never
+/// does, so it stays as drawn; a pure C or L (P = 0) too.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ElementResult {
     pub id: String,
     pub voltage: Output,
     pub current: Output,
     pub power: Output,
+    pub reactive: Output,
+    pub apparent: Output,
+    /// Empty unless there are several harmonics.
+    pub harmonics: Vec<HarmonicResult>,
     /// Notes, e.g. "at 20 °C".
     pub notes: Vec<String>,
+}
+
+/// An element at one frequency of a circuit with several; `reactive` is absent at 0 Hz.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HarmonicResult {
+    pub frequency: PhysicalQuantity,
+    pub voltage: Output,
+    pub current: Output,
+    pub power: Output,
+    pub reactive: Output,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Solution {
     pub nodes: Vec<NodeResult>,
     pub elements: Vec<ElementResult>,
+    /// The frequencies of the sources in ascending order, in Hz; `0 Hz` for DC.
+    pub frequencies: Vec<PhysicalQuantity>,
 }
 
 /// A parameter of an element: `which` 0 is its main value (R, U, I, R_total, P, C, L, Z), 1 the
@@ -203,6 +234,7 @@ pub fn solve_at(circuit: &Circuit, precision: usize) -> Result<Solution> {
     }
 
     let base = baseline.flat();
+    let flats: Vec<Option<Vec<&Value>>> = variations.iter().map(|(_, run)| run.as_ref().map(Run::flat)).collect();
     let tolerance = convergence_tolerance(precision)?;
     // Above 0 Hz the solve is rounded, so results are converged rather than exact, as with a
     // power load: a value that is 0 in theory carries a residue.
@@ -218,9 +250,9 @@ pub fn solve_at(circuit: &Circuit, precision: usize) -> Result<Solution> {
     let depends = (0..base.len())
         .map(|n| -> Result<Vec<String>> {
             let mut ids: Vec<String> = Vec::new();
-            for (slot, run) in &variations {
-                let differs = match run {
-                    Some(run) => !same(run.flat()[n], base[n])?,
+            for ((slot, _), flat) in variations.iter().zip(&flats) {
+                let differs = match flat {
+                    Some(flat) => !same(flat[n], base[n])?,
                     None => true,
                 };
                 if differs {
@@ -234,24 +266,21 @@ pub fn solve_at(circuit: &Circuit, precision: usize) -> Result<Solution> {
         })
         .collect::<Result<Vec<_>>>()?;
 
-    let volt = unit("V");
-    let amp = unit("A");
-    let watt = unit("W");
-    let output = |n: usize, quantity: Kind, turned: bool| -> Result<Output> {
-        let value = if turned { base[n].neg() } else { base[n].clone() };
-        if !depends[n].is_empty() {
-            return Ok(Output::Unknown(Reason::DependsOn(depends[n].clone())));
+    let hertz = unit("Hz");
+    let output = |value: Value, ids: &[String], quantity: Kind| -> Result<Output> {
+        if !ids.is_empty() {
+            return Ok(Output::Unknown(Reason::DependsOn(ids.to_vec())));
         }
-        let base_unit = match quantity {
-            Kind::Voltage => &volt,
-            Kind::Current => &amp,
-            Kind::Power => &watt,
-        };
+        let base_unit = unit(match quantity {
+            Kind::Voltage => "V",
+            Kind::Current => "A",
+            Kind::Power => "W",
+        });
         let Some(source) = relative else {
-            return Ok(Output::Known(PhysicalQuantity::new(value, base_unit.clone())));
+            return Ok(Output::Known(PhysicalQuantity::new(value, base_unit)));
         };
         if value.is_zero() {
-            return Ok(Output::Known(PhysicalQuantity::new(value, base_unit.clone())));
+            return Ok(Output::Known(PhysicalQuantity::new(value, base_unit)));
         }
         let current_source = matches!(circuit.elements[source].kind, ElementKind::CurrentSource { .. });
         let id = circuit.elements[source].id.clone();
@@ -263,30 +292,131 @@ pub fn solve_at(circuit: &Circuit, precision: usize) -> Result<Solution> {
         };
         Ok(Output::Relative { value: ratio, source: id })
     };
+    // The IDs the values at these places of the flat run depend on, together.
+    let union = |places: &[usize]| -> Vec<String> {
+        let mut ids: Vec<String> = Vec::new();
+        for id in places.iter().flat_map(|n| &depends[*n]) {
+            if !ids.contains(id) {
+                ids.push(id.clone());
+            }
+        }
+        ids
+    };
+    let part = |v: &Value, real: bool| -> Value {
+        if !ac {
+            return v.clone();
+        }
+        let (re, im) = v.re_im().expect("a phasor is a + b·i");
+        if real { re } else { im }
+    };
+    // √Σ|x_k|², the RMS total of the values at these places.
+    let total = |places: &[usize]| -> Result<Value> {
+        let mut sum = Value::zero();
+        for n in places {
+            let (re, im) = base[*n].re_im().expect("a phasor is a + b·i");
+            sum = sum.add(&re.mul(&re)).add(&im.mul(&im));
+        }
+        sum.pow(&Value::ratio(1, 2))
+    };
+
+    let harmonics = &baseline.harmonics;
+    let several = harmonics.len() > 1;
+    let frequencies: Vec<PhysicalQuantity> =
+        harmonics.iter().map(|h| PhysicalQuantity::new(h.frequency.clone(), hertz.clone())).collect();
+    // Where harmonic k starts in the flat run.
+    let width = circuit.nodes.len() + 3 * circuit.elements.len();
+    let node_at = |k: usize, n: usize| k * width + n;
+    let element_at = |k: usize, n: usize, which: usize| k * width + circuit.nodes.len() + 3 * n + which;
 
     let mut nodes = Vec::new();
     for (n, id) in circuit.nodes.iter().enumerate() {
-        nodes.push(NodeResult { id: *id, voltage: output(n, Kind::Voltage, false)? });
+        let places: Vec<usize> = (0..harmonics.len()).map(|k| node_at(k, n)).collect();
+        let (voltage, list) = if several {
+            let list = (0..harmonics.len())
+                .map(|k| Ok((frequencies[k].clone(), output(base[places[k]].clone(), &depends[places[k]], Kind::Voltage)?)))
+                .collect::<Result<Vec<_>>>()?;
+            (output(total(&places)?, &union(&places), Kind::Voltage)?, list)
+        } else {
+            (output(base[places[0]].clone(), &depends[places[0]], Kind::Voltage)?, Vec::new())
+        };
+        nodes.push(NodeResult { id: *id, voltage, harmonics: list });
     }
+
     let mut elements = Vec::new();
     for (n, element) in circuit.elements.iter().enumerate() {
-        let at = circuit.nodes.len() + 3 * n;
-        // A consumer counts from `b` to `a` if its current flows that way (or, with none, its
-        // voltage points that way); P = U·I stays as it is.
         let consumer = !matches!(element.kind, ElementKind::VoltageSource { .. } | ElementKind::CurrentSource { .. });
-        let [u, i, _] = &baseline.harmonics[0].elements[n];
-        let turned = consumer && if i.is_zero() { u.is_negative()? } else { i.is_negative()? };
-        elements.push(ElementResult {
-            id: element.id.clone(),
-            voltage: output(at, Kind::Voltage, turned)?,
-            current: output(at + 1, Kind::Current, turned)?,
-            power: output(at + 2, Kind::Power, false)?,
-            notes: model.notes[n].clone(),
-        });
+        let u_at: Vec<usize> = (0..harmonics.len()).map(|k| element_at(k, n, 0)).collect();
+        let i_at: Vec<usize> = (0..harmonics.len()).map(|k| element_at(k, n, 1)).collect();
+        let s_at: Vec<usize> = (0..harmonics.len()).map(|k| element_at(k, n, 2)).collect();
+        let turned = if !ac {
+            // A consumer counts from `b` to `a` if its current flows that way (or, with none, its
+            // voltage points that way); P = U·I stays as it is.
+            let (u, i) = (base[u_at[0]], base[i_at[0]]);
+            consumer && if i.is_zero() { u.is_negative()? } else { i.is_negative()? }
+        } else {
+            let p = s_at.iter().fold(Value::zero(), |sum, n| sum.add(&part(base[*n], true)));
+            consumer && p.is_negative()?
+        };
+        let sign = |v: &Value| if turned { v.neg() } else { v.clone() };
+
+        let result = if !ac {
+            ElementResult {
+                id: element.id.clone(),
+                voltage: output(sign(base[u_at[0]]), &depends[u_at[0]], Kind::Voltage)?,
+                current: output(sign(base[i_at[0]]), &depends[i_at[0]], Kind::Current)?,
+                power: output(base[s_at[0]].clone(), &depends[s_at[0]], Kind::Power)?,
+                reactive: Output::Absent,
+                apparent: Output::Absent,
+                harmonics: Vec::new(),
+                notes: model.notes[n].clone(),
+            }
+        } else if !several {
+            let s = base[s_at[0]];
+            let ids = &depends[s_at[0]];
+            ElementResult {
+                id: element.id.clone(),
+                voltage: output(sign(base[u_at[0]]), &depends[u_at[0]], Kind::Voltage)?,
+                current: output(sign(base[i_at[0]]), &depends[i_at[0]], Kind::Current)?,
+                power: output(part(s, true), ids, Kind::Power)?,
+                reactive: output(part(s, false), ids, Kind::Power)?,
+                apparent: output(magnitude(s)?, ids, Kind::Power)?,
+                harmonics: Vec::new(),
+                notes: model.notes[n].clone(),
+            }
+        } else {
+            let sum = |real: bool| s_at.iter().fold(Value::zero(), |sum, n| sum.add(&part(base[*n], real)));
+            let (u, i) = (total(&u_at)?, total(&i_at)?);
+            let list = (0..harmonics.len())
+                .map(|k| {
+                    let s = base[s_at[k]];
+                    let ids = &depends[s_at[k]];
+                    Ok(HarmonicResult {
+                        frequency: frequencies[k].clone(),
+                        voltage: output(sign(base[u_at[k]]), &depends[u_at[k]], Kind::Voltage)?,
+                        current: output(sign(base[i_at[k]]), &depends[i_at[k]], Kind::Current)?,
+                        power: output(part(s, true), ids, Kind::Power)?,
+                        reactive: if harmonics[k].frequency.is_zero() { Output::Absent } else { output(part(s, false), ids, Kind::Power)? },
+                    })
+                })
+                .collect::<Result<Vec<_>>>()?;
+            let both: Vec<usize> = u_at.iter().chain(&i_at).copied().collect();
+            ElementResult {
+                id: element.id.clone(),
+                apparent: output(u.mul(&i), &union(&both), Kind::Power)?,
+                voltage: output(u, &union(&u_at), Kind::Voltage)?,
+                current: output(i, &union(&i_at), Kind::Current)?,
+                power: output(sum(true), &union(&s_at), Kind::Power)?,
+                reactive: output(sum(false), &union(&s_at), Kind::Power)?,
+                harmonics: list,
+                notes: model.notes[n].clone(),
+            }
+        };
+        elements.push(result);
     }
-    Ok(Solution { nodes, elements })
+    Ok(Solution { nodes, elements, frequencies })
 }
 
+/// What a result measures; reactive and apparent power are in W as well.
 #[derive(Clone, Copy)]
 enum Kind {
     Voltage,
@@ -761,7 +891,10 @@ impl<'a> Model<'a> {
         for (n, element) in self.circuit.elements.iter().enumerate() {
             elements[n][0] = voltage(element.a).sub(&voltage(element.b));
         }
-        let nodes = self.circuit.nodes.iter().map(|id| voltage(*id)).collect();
+        let mut nodes: Vec<Value> = self.circuit.nodes.iter().map(|id| voltage(*id)).collect();
+        if ac {
+            settle(&mut nodes, &mut elements, precision)?;
+        }
         Ok(Harmonic { frequency: f.clone(), nodes, elements })
     }
 
@@ -782,6 +915,7 @@ impl<'a> Model<'a> {
                 } else {
                     unknown()
                 },
+                harmonics: Vec::new(),
             })
             .collect();
         let elements = (0..self.circuit.elements.len())
@@ -790,10 +924,13 @@ impl<'a> Model<'a> {
                 voltage: unknown(),
                 current: unknown(),
                 power: unknown(),
+                reactive: Output::Absent,
+                apparent: Output::Absent,
+                harmonics: Vec::new(),
                 notes: self.notes[n].clone(),
             })
             .collect();
-        Solution { nodes, elements }
+        Solution { nodes, elements, frequencies: vec![PhysicalQuantity::new(Value::zero(), unit("Hz"))] }
     }
 
     /// The only source of the circuit if its value is missing: the network is then solved for a
@@ -847,6 +984,48 @@ pub(super) fn missing_parameters(circuit: &Circuit) -> Result<usize> {
     let missing = model.params.values().filter(|v| v.is_none()).count();
     let linear = !model.circuit.elements.iter().any(|e| matches!(e.kind, ElementKind::PowerLoad { .. }));
     Ok(missing - usize::from(linear && model.relative_source().is_some()))
+}
+
+/// Sets every real and imaginary part of a rounded harmonic to 0 that is below the tolerance of
+/// the largest voltage, current or power of the harmonic: the residue of a value that is 0 or
+/// real in theory, such as the active power of a capacitor.
+fn settle(nodes: &mut [Value], elements: &mut [[Value; 3]], precision: usize) -> Result<()> {
+    let tolerance = convergence_tolerance(precision)?;
+    let size = |v: &Value| -> Value {
+        let (re, im) = v.re_im().expect("a phasor is a + b·i");
+        let abs = |x: Value| if x.is_negative().unwrap_or(false) { x.neg() } else { x };
+        abs(re).add(&abs(im))
+    };
+    let largest = |values: &mut dyn Iterator<Item = &Value>| -> Result<Value> {
+        let mut max = Value::zero();
+        for v in values {
+            let s = size(v);
+            if !at_most(&s, &max)? {
+                max = s;
+            }
+        }
+        Ok(max)
+    };
+    let scales = [
+        largest(&mut nodes.iter().chain(elements.iter().map(|e| &e[0])))?,
+        largest(&mut elements.iter().map(|e| &e[1]))?,
+        largest(&mut elements.iter().map(|e| &e[2]))?,
+    ];
+    let clean = |v: &Value, scale: &Value| -> Result<Value> {
+        let (re, im) = v.re_im().expect("a phasor is a + b·i");
+        let bound = tolerance.mul(scale);
+        let keep = |x: Value| -> Result<Value> { Ok(if at_most(&magnitude(&x)?, &bound)? { Value::zero() } else { x }) };
+        Ok(keep(re)?.add(&keep(im)?.mul(&Value::I)))
+    };
+    for v in nodes.iter_mut() {
+        *v = clean(v, &scales[0])?;
+    }
+    for element in elements.iter_mut() {
+        for (which, v) in element.iter_mut().enumerate() {
+            *v = clean(v, &scales[which])?;
+        }
+    }
+    Ok(())
 }
 
 /// `value`, of the form `a + b·i`, with both parts rounded to `digits` significant digits.
