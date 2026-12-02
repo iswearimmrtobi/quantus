@@ -327,6 +327,12 @@ impl<'a> Model<'a> {
             let mut note = Vec::new();
             let mut inner = Value::zero();
             let mut wire = Value::zero();
+            if matches!(
+                element.kind,
+                ElementKind::VoltageSource { ac: Some(_), .. } | ElementKind::CurrentSource { ac: Some(_), .. }
+            ) {
+                return Err(QuantusError::other(msg!("core.electro.solve.ac_not_yet", element.id)));
+            }
             match &element.kind {
                 ElementKind::Resistor { r } => {
                     params.insert(main, nonnegative(r, &ohm, &element.id)?);
@@ -1042,5 +1048,22 @@ mod tests {
         let s = solve(&c).unwrap();
         assert!(close(&known(node(&s, 2)), 9, 40));
         assert!(matches!(result(&s, "R2").current, Output::Unknown(_)));
+    }
+
+    // Until the phasor solver (AC A3) is there.
+    #[test]
+    fn ac_parts_and_sources_are_refused_for_now() {
+        let ac = Some(crate::electro::Ac { frequency: q(50, "Hz"), phase: None });
+        for kind in [
+            ElementKind::Capacitor { c: q(1, "F") },
+            ElementKind::Inductor { l: q(1, "H") },
+            ElementKind::Impedance { z: q(1, "Ω") },
+            ElementKind::VoltageSource { u: q(1, "V"), internal_resistance: None, ac: ac.clone() },
+            ElementKind::CurrentSource { i: q(1, "A"), internal_conductance: None, ac: ac.clone() },
+        ] {
+            let c = circuit(&[0, 1], vec![source("U1", 1, 0, Some(5)), element("X1", 1, 0, kind)]);
+            let error = solve(&c).unwrap_err().to_string();
+            assert!(error.contains("X1") && error.contains("AC"), "{error}");
+        }
     }
 }

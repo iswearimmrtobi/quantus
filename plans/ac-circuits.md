@@ -75,9 +75,9 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - `reverse.rs`
   - `kirchhoff/interface.rs`: the new kinds and an `ac` source return a new error,
     `core.kirchhoff.interface.no_ac_parts`, in every file of `locales/`.
-- [ ] Temporarily, `Model::new` refuses the new kinds and `ac: Some` with
+- [x] Temporarily, `Model::new` refuses the new kinds and `ac: Some` with
   `core.electro.solve.ac_not_yet`; A3 removes the refusal.
-- [ ] Check: `cargo test -p quantus-core --test electro`, `cargo test -p quantus-core kirchhoff`,
+- [x] Check: `cargo test -p quantus-core --test electro`, `cargo test -p quantus-core kirchhoff`,
   `cargo test -p quantus-texts`.
 
 ### A3 Solver: admittance branches at a frequency (`electro/solve.rs`)
