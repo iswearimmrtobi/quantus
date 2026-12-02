@@ -115,6 +115,15 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
     - `Inductor(l)`: 1/(i·ω·l)
     - `Impedance(z)`: 1/z
   - The current through a branch is `y·v`.
+  - **Rounded solve at ω > 0** (A1: exact complex MNA is far too slow, see the spec §6.5). Every
+    admittance and source phasor is rounded to `precision + 8` digits, the real and the imaginary
+    part each (`Value::from_decimal(v.decimal(precision + 8))`), and the system goes to a new
+    `linear::solve_square_rounded(matrix, size, digits)`: Gauss-Jordan with partial pivoting by
+    |Re| + |Im| (rationals, no square root) that rounds every entry the same way after each row
+    operation. A pivot whose |Re| + |Im| is below 10^−(precision + 4) of the largest entry in
+    its column counts as zero, so a singular matrix (an LC loop at resonance across a source) is
+    still found and goes to `diagnose`. Tests in `linear.rs`: a 2×2 complex system, a singular one.
+  - At ω = 0 the exact `solve_square` runs as today.
 - [ ] The power per element becomes complex: `v.mul(&i.conjugate())`. At DC this equals `v·i`,
   so DC results do not change.
 - [ ] `Run` becomes `Run { harmonics: Vec<Harmonic> }` with
@@ -151,6 +160,12 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - at DC exactly as today
   - Several harmonics: turned if `ΣRe S_k < 0`. The magnitudes have no sign anyway.
 - [ ] `magnitude()` and `at_most()` (the tolerance comparison) use `modulus()` for complex values.
+- [ ] `same` in `solve_at` uses the tolerance, as for a power load, as soon as a harmonic has
+  ω > 0. Results there are "converged", not exact: a value that is 0 or real in theory carries a
+  residue of about 10^−(precision + 8) (e.g. U_R − U at series resonance). Pure DC stays exact.
+- [ ] Do not compare moduli with `==`: `modulus()` stays a `Pow(…, 1/2)` and is not normalised
+  (115·√2 and √(115² + 115²) differ). `is_negative()` refuses a complex value (`NotReal`); the
+  "turned" rule therefore asks `real_part()` of S first.
 - [ ] A missing frequency: `Reason::MissingFrequency(Vec<String>)` (new text
   `core.electro.solve.frequency_missing`). Every output except ground is Unknown with that reason,
   because no harmonic can be split off.
@@ -228,7 +243,9 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - The magnitude `modulus()` goes through `with_prefix` and `present`, exactly like a real
     value, so the unit prefix works.
   - The phase is `argument()` in degrees (`angles::to_degrees`) and goes through `present`, with
-    the unit `°` appended.
+    the unit `°` appended. `argument()` of 0 is an error ("The argument of 0 is undefined"), and
+    a rounded result can be a tiny residue instead of 0: a magnitude below the display precision
+    gets no phase.
   - `value` is the magnitude.
   - A real value whose circuit has AC (the caller passes `ac: bool`) gets phase 0° or 180° (a
     negative value: magnitude −x, phase 180°). A DC circuit gets no phase, so its response is
