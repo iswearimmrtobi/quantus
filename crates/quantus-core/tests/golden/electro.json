@@ -254,7 +254,7 @@
           {"id": "R1", "kind": "resistor", "a": 1, "b": 0, "r": "115"}
         ]
       },
-      "expect": {"elements": [{"id": "R1", "voltage": {"result": "-230\\,\\mathrm{V}"}, "current": {"result": "-2\\,\\mathrm{A}"}}]}
+      "expect": {"elements": [{"id": "R1", "voltage": {"result": "230\\,\\mathrm{V}", "phase": "180^{\\circ}", "phaseValue": "180"}, "current": {"result": "2\\,\\mathrm{A}", "phase": "180^{\\circ}"}}]}
     },
     {
       "name": "a capacitance in henry is rejected",

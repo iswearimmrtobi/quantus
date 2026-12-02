@@ -243,9 +243,9 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
 - [x] Check: `cargo test -p quantus-core --test electro`, `cargo test -p quantus-texts`.
 
 ### A6 Interface: responses
-- [ ] `ValueResponse` gains `phase: Option<String>` (LaTeX, e.g. `-45{,}0^{\circ}`) and
+- [x] `ValueResponse` gains `phase: Option<String>` (LaTeX, e.g. `-45{,}0^{\circ}`) and
   `phase_value: Option<String>` (degrees, unformatted, for B3's diagram).
-- [ ] `known(calculator, q)` for a complex q:
+- [x] `known(calculator, q)` for a complex q:
   - The magnitude `modulus()` goes through `with_prefix` and `present`, exactly like a real
     value, so the unit prefix works.
   - The phase is `argument()` in degrees (`angles::to_degrees`) and goes through `present`, with
@@ -256,6 +256,9 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - A real value whose circuit has AC (the caller passes `ac: bool`) gets phase 0° or 180° (a
     negative value: magnitude −x, phase 180°). A DC circuit gets no phase, so its response is
     byte-for-byte the same as today.
+  - Done as `phasor(calculator, q)` beside `known`. Only phasors get a phase: U, I, node
+    voltages, per-harmonic U and I, the impedance. P, Q, S stay signed real values, and the RMS
+    totals of several harmonics have none. An AC circuit is presented with `exact_roots` off.
 - [ ] Relative AC values: the percentage of the magnitude, plus the phase.
 - [ ] `ElementResponse` gains:
   - `reactive: Option<ValueResponse>` and `apparent: Option<ValueResponse>`, both `None` for a DC

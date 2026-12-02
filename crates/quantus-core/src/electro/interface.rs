@@ -15,7 +15,7 @@ use crate::units::{find, Atom, Kind, Prefix, Unit};
 use super::circuit::{Ac, Circuit, Element, ElementKind};
 use super::materials::Material;
 use super::reverse::{solve_for, Measure, Parameter, Reverse, Target};
-use super::solve::{solve_at, ElementResult, Output, Solution};
+use super::solve::{has_ac, solve_at, ElementResult, Output, Solution};
 use super::text::{msg, Scope};
 use super::wire::Wire;
 
@@ -160,11 +160,18 @@ pub struct ValueResponse {
     /// The ID of the source whose value is missing, for a relative result.
     pub source: Option<String>,
     pub text: Option<String>,
+    /// The phase of a phasor in an AC circuit, LaTeX in degrees: `-45^{\circ}`; `result` and
+    /// `value` are then its magnitude. Left out in a DC circuit, and for a magnitude of 0.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub phase: Option<String>,
+    /// The phase in degrees, in full precision, unformatted.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub phase_value: Option<String>,
 }
 
 impl ValueResponse {
     fn absent(status: &str) -> Self {
-        ValueResponse { status: status.into(), result: None, value: None, unit: None, source: None, text: None }
+        ValueResponse { status: status.into(), result: None, value: None, unit: None, source: None, text: None, phase: None, phase_value: None }
     }
 }
 
@@ -447,11 +454,23 @@ fn respond(
     solution: &Solution,
     reverse: Option<ReverseResponse>,
 ) -> Result<CircuitResponse> {
-    let output = |o: &Output| value_of(calculator, circuit, o);
+    // An AC circuit's values come from a rounded solve; their roots would be unreadable.
+    let ac = has_ac(circuit)?;
+    let decimal;
+    let calculator = if ac {
+        decimal = LatexCalculator::new(calculator.precision())
+            .with_settings(Settings { exact_roots: false, ..calculator.settings().clone() });
+        &decimal
+    } else {
+        calculator
+    };
+    let output = |o: &Output| value_of(calculator, circuit, o, false);
+    // Voltages and currents are phasors in an AC circuit and show their phase.
+    let phasor = |o: &Output| value_of(calculator, circuit, o, ac);
     let nodes = solution
         .nodes
         .iter()
-        .map(|n| Ok(NodeResponse { id: n.id, voltage: output(&n.voltage)? }))
+        .map(|n| Ok(NodeResponse { id: n.id, voltage: phasor(&n.voltage)? }))
         .collect::<Result<Vec<_>>>()?;
     let elements = solution
         .elements
@@ -459,8 +478,8 @@ fn respond(
         .map(|e| {
             Ok(ElementResponse {
                 id: e.id.clone(),
-                voltage: output(&e.voltage)?,
-                current: output(&e.current)?,
+                voltage: phasor(&e.voltage)?,
+                current: phasor(&e.current)?,
                 power: output(&e.power)?,
                 resistance: resistance_of(calculator, circuit, e)?,
                 notes: e.notes.clone(),
@@ -490,7 +509,7 @@ fn resistance_of(calculator: &LatexCalculator, circuit: &Circuit, result: &Eleme
             (!i.value.is_zero()).then(|| u.div(i)).transpose()?
         }
         (Output::Unknown(reason), _) | (_, Output::Unknown(reason)) => {
-            return value_of(calculator, circuit, &Output::Unknown(reason.clone())).map(Some);
+            return value_of(calculator, circuit, &Output::Unknown(reason.clone()), false).map(Some);
         }
         _ => None,
     };
@@ -510,7 +529,35 @@ pub(crate) fn known(calculator: &LatexCalculator, q: &PhysicalQuantity) -> Resul
         unit: Some(crate::units::registry::format(&q.unit)),
         source: None,
         text: None,
+        phase: None,
+        phase_value: None,
     })
+}
+
+/// A phasor `q` as its magnitude, which gets a prefix like a real value, and its phase in
+/// degrees: 0° or 180° for a real value, none for 0, whose argument is undefined.
+pub(crate) fn phasor(calculator: &LatexCalculator, q: &PhysicalQuantity) -> Result<ValueResponse> {
+    let q = q.simplify()?;
+    let not_phasor = || QuantusError::other(msg!("core.eval.calculator.value_not_form_bi"));
+    let (re, im) = q.value.re_im().ok_or_else(not_phasor)?;
+    let (size, degrees) = if im.is_zero() {
+        match () {
+            _ if re.is_zero() => (re, None),
+            _ if re.is_negative()? => (re.neg(), Some(Value::int(180))),
+            _ => (re, Some(Value::zero())),
+        }
+    } else {
+        let modulus = q.value.modulus().ok_or_else(not_phasor)??;
+        let argument = q.value.argument().ok_or_else(not_phasor)??;
+        (modulus, Some(angles::to_degrees(&argument)?))
+    };
+    let mut response = known(calculator, &PhysicalQuantity::new(size, q.unit))?;
+    if let Some(degrees) = degrees {
+        let (value, _, shown) = calculator.present(&PhysicalQuantity::dimensionless(degrees))?;
+        response.phase = Some(format!("{shown}^{{\\circ}}"));
+        response.phase_value = Some(value.to_plain_string());
+    }
+    Ok(response)
 }
 
 /// The electrical units a result is shown with a prefix in.
@@ -539,8 +586,10 @@ pub(crate) fn with_prefix(q: PhysicalQuantity, precision: usize) -> Result<Physi
     q.to(&Unit::from(Atom::prefixed(atom.kind(), *prefix)))
 }
 
-fn value_of(calculator: &LatexCalculator, circuit: &Circuit, output: &Output) -> Result<ValueResponse> {
+/// The response for `output`; with `phasor`, a known value is shown as magnitude and phase.
+fn value_of(calculator: &LatexCalculator, circuit: &Circuit, output: &Output, phasor: bool) -> Result<ValueResponse> {
     match output {
+        Output::Known(q) if phasor => self::phasor(calculator, q),
         Output::Known(q) => known(calculator, q),
         // Not shown yet; A6 leaves the fields out.
         Output::Absent => Ok(ValueResponse::absent("absent")),
@@ -567,6 +616,8 @@ fn value_of(calculator: &LatexCalculator, circuit: &Circuit, output: &Output) ->
                 value: Some(number.to_plain_string()),
                 unit: Some(crate::units::registry::format(&shown.unit)),
                 source: Some(source.clone()),
+                phase: None,
+                phase_value: None,
                 text: Some(if current {
                     msg!("core.electro.interface.relative_current_unknown")
                 } else {
@@ -658,6 +709,30 @@ mod tests {
         assert_eq!(crate::units::registry::format(&plain.frequency.unwrap().unit), "Hz");
         assert!(plain.phase.is_none());
         assert!(ac(r#"{"id":"I1","kind":"acCurrentSource"}"#).frequency.is_none());
+    }
+
+    #[test]
+    fn a_phasor_shows_its_magnitude_and_its_phase_in_degrees() {
+        let calculator = LatexCalculator::new(4);
+        let volt = |v: Value| PhysicalQuantity::new(v, find("V").unwrap());
+        let shown = |r: &ValueResponse| (r.result.clone().unwrap(), r.phase.clone(), r.phase_value.clone());
+        // 1 − i: √2 ∠ −45°
+        let r = phasor(&calculator, &volt(Value::one().sub(&Value::I))).unwrap();
+        assert_eq!(shown(&r), ("1{,}414\\,\\mathrm{V}".into(), Some("-45^{\\circ}".into()), Some("-45".into())));
+        // A real value: 0° or 180°, with the prefix of its magnitude.
+        let r = phasor(&calculator, &volt(Value::ratio(-3, 1000))).unwrap();
+        assert_eq!(shown(&r), ("3\\,\\mathrm{mV}".into(), Some("180^{\\circ}".into()), Some("180".into())));
+        assert_eq!(phasor(&calculator, &volt(Value::int(5))).unwrap().phase.as_deref(), Some("0^{\\circ}"));
+        // 0 has no phase.
+        let r = phasor(&calculator, &volt(Value::zero())).unwrap();
+        assert_eq!((r.phase, r.phase_value), (None, None));
+    }
+
+    #[test]
+    fn a_value_without_a_phase_leaves_the_fields_out() {
+        let r = known(&LatexCalculator::new(4), &PhysicalQuantity::new(Value::int(5), find("V").unwrap())).unwrap();
+        let json = serde_json::to_string(&r).unwrap();
+        assert!(!json.contains("phase"), "{json}");
     }
 
     #[test]
