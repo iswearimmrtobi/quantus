@@ -146,6 +146,31 @@ All arithmetic uses `Value`, so the linear parts are exact. Results are formatte
 - Implemented via bisection or secant method over the forward solver, on `Decimal` values. Robust, no special-case logic.
 - Error cases: target not reachable, more than one unknown.
 
+### 6.5 Complex MNA (AC, spike result)
+
+Measured in December 2026 (`plans/ac-circuits.md` A1) with a hand-built MNA at ω = 2π·50 = `100·Pi`, a
+230 V source, release build. Cases: RC low-pass at its corner (π cancels in iωC) and with 10 µF, series
+RLC (10 Ω, 100 mH, 100 µF) and at resonance, and RC ladders of 4 and 9 sections (5 and 10 nodes).
+
+| Variant | 3 nodes | 5 nodes | 10 nodes | Size of a result |
+|---|---|---|---|---|
+| Exact (`Value` with `I` and `Pi`) | 120–156 ms | > 3 min (aborted) | – | 4–17 kB as `Debug` at 3 nodes |
+| Inputs rounded to 58 digits, exact elimination | 0.4 ms | 5.6 ms | 54 ms | rationals of about 2000 digits |
+| Inputs and every elimination step rounded to 58 digits | 1.3 ms | 2.8 ms | 11 ms | about 120 digits |
+
+- **Exact does not work.** The simplifier does not cancel π across `Pi · (k·Pi)⁻¹`, so expressions
+  grow with every elimination step. Values that are 0 or real in theory are not exactly so: at series
+  resonance U − U_R is ≈ 10⁻⁵⁵ instead of 0, and the source node carries an imaginary residue. `is_zero`
+  could therefore pick a zero pivot, and `==` cannot compare two runs. The decimals are right.
+- **Rounded works.** At ω > 0 every admittance and source phasor is rounded to `precision + 8` digits
+  (real and imaginary part each), and so is every entry after each row operation. Pivoting is partial,
+  by |Re| + |Im| of the rational parts. Results are "converged", not exact, like those of a power
+  load (§6.2), and the unknown logic compares them with the tolerance. DC (ω = 0) stays exact.
+- **The helpers** on `a + b·i` with rational parts are exact: `real_part`, `imaginary_part` and
+  `conjugate` give rationals, `argument` of 115 − 115i is exactly −π/4. `modulus` stays a
+  `Pow(…, 1/2)` and is not normalised, so moduli are not compared with `==`. `is_negative` refuses a
+  complex value (`NotReal`), and `argument(0)` is an error, so a zero phasor has no phase.
+
 ---
 
 ## 7. Interface (JSON)

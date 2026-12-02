@@ -46,21 +46,21 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
 ## Stage A: phasor analysis
 
 ### A1 Spike: exact complex MNA
-- [ ] In a scratch test in `solve.rs`, build the MNA matrix by hand:
+- [x] In a scratch test in `solve.rs`, build the MNA matrix by hand:
   - an RC low-pass with ω = 2π·50 exact: `Value::Pi.mul(&Value::int(100))`
   - a series RLC
   - a 4-section RC ladder
-- [ ] Solve with `linear::solve_square` (`linear.rs:273`). Record for each case:
+- [x] Solve with `linear::solve_square` (`linear.rs:273`). Record for each case:
   - whether `is_zero` finds the right pivots
   - the size of the results (`format!("{:?}")` length)
   - the time per solve in a release build. Target: under 20 ms for 10 nodes.
-- [ ] Check `real_part()`, `imaginary_part()`, `conjugate()`, `modulus()`, `argument()` and
+- [x] Check `real_part()`, `imaginary_part()`, `conjugate()`, `modulus()`, `argument()` and
   `is_negative()` on the results. Everything A3 and A5 relies on must give an exact answer.
-- [ ] If exact is too slow or too large: plan A3 so that `run_linear` rounds every phasor entry
+- [x] If exact is too slow or too large: plan A3 so that `run_linear` rounds every phasor entry
   to working precision before solving, as the Newton loop does
   (`Value::from_decimal(v.decimal(precision + 8))`, for the real and the imaginary part). Results
   are then "converged", not exact, and `same` in `solve_at` uses the tolerance, as for a power load.
-- [ ] Write the result into `design/electronics-module.md` §6 ("Complex MNA"). Delete the scratch
+- [x] Write the result into `design/electronics-module.md` §6 ("Complex MNA"). Delete the scratch
   test. Commit: the spec note only.
 
 ### A2 Model: new kinds and source fields (`electro/circuit.rs`)
