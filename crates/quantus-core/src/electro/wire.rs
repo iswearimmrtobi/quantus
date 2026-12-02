@@ -114,6 +114,25 @@ impl Wire {
         Ok((resistance, warnings))
     }
 
+    /// The inductance and capacitance per metre `(L', C')` in H/m and F/m, or `None` if neither
+    /// is given; the other one is then 0.
+    pub fn per_metre(&self) -> Result<Option<(PhysicalQuantity, PhysicalQuantity)>> {
+        if self.l_per_m.is_none() && self.c_per_m.is_none() {
+            return Ok(None);
+        }
+        let metre = find("m").expect("unit is registered");
+        let convert = |value: &Option<PhysicalQuantity>, symbol: &str| -> Result<PhysicalQuantity> {
+            let target = find(symbol).expect("unit is registered").divide(&metre);
+            let Some(value) = value else { return Ok(PhysicalQuantity::new(Value::zero(), target)) };
+            let value = value.to(&target)?;
+            if value.value.is_negative()? {
+                return Err(QuantusError::other(msg!("core.electro.wire.per_metre_must_not_negative")));
+            }
+            Ok(value)
+        };
+        Ok(Some((convert(&self.l_per_m, "H")?, convert(&self.c_per_m, "F")?)))
+    }
+
     /// T − 20 °C in K. Only the difference enters the formula; °C is an offset unit, so the
     /// temperature goes through K first.
     fn temperature_difference(&self) -> Result<(PhysicalQuantity, Vec<Warning>)> {
@@ -214,6 +233,21 @@ mod tests {
         assert!(wire.resistance().is_err());
         wire.area = Some(PhysicalQuantity::new(Value::int(0), find("mm").unwrap().pow(2)));
         assert!(wire.resistance().is_err());
+    }
+
+    #[test]
+    fn per_metre_values_are_converted_and_default_to_zero() {
+        let mut wire = cable(200, 2);
+        assert_eq!(wire.per_metre().unwrap(), None);
+        wire.l_per_m = Some(PhysicalQuantity::new(Value::ratio(3, 10), find("µH").unwrap().divide(&find("m").unwrap())));
+        let (l, c) = wire.per_metre().unwrap().unwrap();
+        assert_eq!(l.value, Value::ratio(3, 10_000_000));
+        assert_eq!(l.unit.to_string(), "H/m");
+        assert!(c.value.is_zero());
+        wire.c_per_m = Some(q(Value::int(1), "F"));
+        assert!(wire.per_metre().is_err());
+        wire.c_per_m = Some(PhysicalQuantity::new(Value::int(-1), find("F").unwrap().divide(&find("m").unwrap())));
+        assert_eq!(wire.per_metre().unwrap_err().to_string(), "L' and C' must not be negative.");
     }
 
     #[test]

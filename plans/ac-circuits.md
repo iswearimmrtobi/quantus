@@ -189,7 +189,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   (golden DC unchanged), `cargo clippy -p quantus-core --all-targets`.
 
 ### A4 Wire π-model (`electro/solve.rs`, `electro/wire.rs`)
-- [ ] `Wire::per_metre()` returns `(L', C')` in H/m and F/m, or `None`. It reads `l_per_m` and
+- [x] `Wire::per_metre()` returns `(L', C')` in H/m and F/m, or `None`. It reads `l_per_m` and
   `c_per_m`, which are already parsed.
 - [ ] Wire inductance L = L'·length and capacitance C = C'·length. A missing length means no
   L or C, and a note.

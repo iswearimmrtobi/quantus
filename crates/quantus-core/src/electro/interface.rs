@@ -221,7 +221,8 @@ pub(crate) fn element_of(calculator: &LatexCalculator, e: &ElementRequest) -> Re
             c_per_m: get(&e.c_per_m, "C'")?,
             };
             // A parameter in the wrong dimension is reported with the wire it belongs to.
-            wire.resistance().map_err(|error| QuantusError::other(format!("{}: {error}", e.id)))?;
+            let checked = wire.resistance().and_then(|_| wire.per_metre());
+            checked.map_err(|error| QuantusError::other(format!("{}: {error}", e.id)))?;
             ElementKind::Wire(Box::new(wire))
         }
         "voltageSource" => ElementKind::VoltageSource {
