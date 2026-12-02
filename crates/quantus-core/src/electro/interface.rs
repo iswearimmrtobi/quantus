@@ -9,7 +9,7 @@ use crate::error::{QuantusError, Result};
 use crate::eval::{LatexCalculator, Variables};
 use crate::num::Value;
 use crate::quantity::PhysicalQuantity;
-use crate::settings::Settings;
+use crate::settings::{AngleUnit, Settings};
 use crate::units::{find, Atom, Kind, Prefix, Unit};
 
 use super::circuit::{Circuit, Element, ElementKind};
@@ -293,6 +293,66 @@ fn in_unit(q: PhysicalQuantity, unit: Option<&str>) -> Result<PhysicalQuantity> 
     })
 }
 
+/// A complex impedance: `i` or `j` is the imaginary unit, `5\angle 30` is in polar form with the
+/// angle in degrees, and a plain number is in Ω. A blank text is a missing one.
+fn complex(calculator: &LatexCalculator, text: &Option<String>, what: &str) -> Result<Option<PhysicalQuantity>> {
+    let Some(text) = text.as_deref().map(str::trim).filter(|t| !t.is_empty()) else { return Ok(None) };
+    let settings = Settings { angle_unit: AngleUnit::Degree, ..calculator.settings().clone() };
+    let calculator = LatexCalculator::new(calculator.precision()).with_settings(settings).with_imaginary_unit();
+    in_unit(quantity(&calculator, &j_as_i(text), what)?, Some("Ω")).map(Some)
+}
+
+/// The engineers' `j` as the calculator's `i`: a `j` on its own, not part of a word or a command
+/// and not inside `\mathrm{…}`, `\text{…}` or `\operatorname{…}`.
+fn j_as_i(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    // The brace depths at which a text group (`\mathrm{`) opened.
+    let mut groups: Vec<usize> = Vec::new();
+    let mut depth = 0;
+    let mut k = 0;
+    while k < chars.len() {
+        let c = chars[k];
+        if c == '\\' {
+            let start = k;
+            k += 1;
+            while k < chars.len() && chars[k].is_ascii_alphabetic() {
+                k += 1;
+            }
+            if k == start + 1 && k < chars.len() {
+                k += 1;
+            }
+            let command: String = chars[start..k].iter().collect();
+            if matches!(command.as_str(), "\\mathrm" | "\\text" | "\\operatorname") && chars.get(k) == Some(&'{') {
+                groups.push(depth);
+            }
+            out.push_str(&command);
+            continue;
+        }
+        match c {
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if groups.last() == Some(&depth) {
+                    groups.pop();
+                }
+            }
+            'j' if groups.is_empty() => {
+                let letter = |at: Option<&char>| at.is_some_and(|c| c.is_alphabetic());
+                if !letter(k.checked_sub(1).and_then(|p| chars.get(p))) && !letter(chars.get(k + 1)) {
+                    out.push('i');
+                    k += 1;
+                    continue;
+                }
+            }
+            _ => {}
+        }
+        out.push(c);
+        k += 1;
+    }
+    out
+}
+
 fn quantity(calculator: &LatexCalculator, text: &str, what: &str) -> Result<PhysicalQuantity> {
     calculator
         .evaluate(text, &Variables::new())
@@ -462,5 +522,52 @@ fn value_of(calculator: &LatexCalculator, circuit: &Circuit, output: &Output) ->
                 }),
             })
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn z(text: &str) -> Result<PhysicalQuantity> {
+        let calculator = LatexCalculator::new(10).with_settings(Settings { mode: crate::settings::Mode::Electronics, ..Settings::default() });
+        Ok(complex(&calculator, &Some(text.into()), "Z")?.expect("given"))
+    }
+
+    fn parts(q: &PhysicalQuantity) -> (String, String) {
+        let ohm = q.to(&Unit::from(find("Ω").unwrap())).unwrap();
+        let part = |v: Value| v.decimal(8).unwrap().to_plain_string();
+        (part(ohm.value.real_part().unwrap()), part(ohm.value.imaginary_part().unwrap()))
+    }
+
+    #[test]
+    fn j_becomes_i_only_on_its_own() {
+        assert_eq!(j_as_i("3+4j"), "3+4i");
+        assert_eq!(j_as_i("3+j4"), "3+i4");
+        assert_eq!(j_as_i("j"), "i");
+        assert_eq!(j_as_i("2\\cdot j"), "2\\cdot i");
+        assert_eq!(j_as_i("\\mathrm{j}"), "\\mathrm{j}");
+        assert_eq!(j_as_i("\\text{abc j}"), "\\text{abc j}");
+        assert_eq!(j_as_i("\\jmath"), "\\jmath");
+        assert_eq!(j_as_i("kj"), "kj");
+    }
+
+    #[test]
+    fn an_impedance_reads_i_j_and_polar_form() {
+        assert_eq!(parts(&z("j").unwrap()), ("0".into(), "1".into()));
+        assert_eq!(parts(&z("3+4j").unwrap()), ("3".into(), "4".into()));
+        assert_eq!(parts(&z("3+j4").unwrap()), ("3".into(), "4".into()));
+        assert_eq!(parts(&z("3+4i").unwrap()), ("3".into(), "4".into()));
+        assert_eq!(parts(&z("(3+4j)\\,\\mathrm{k\\Omega}").unwrap()), ("3000".into(), "4000".into()));
+        // 5∠30° = 4,3301270… + 2,5i (eight significant digits)
+        assert_eq!(parts(&z("5\\angle30°").unwrap()), ("4.330127".into(), "2.5".into()));
+        assert_eq!(parts(&z("5\\angle 30").unwrap()), ("4.330127".into(), "2.5".into()));
+    }
+
+    #[test]
+    fn an_impedance_as_a_plain_number_is_in_ohm() {
+        let q = z("50").unwrap();
+        assert_eq!(crate::units::registry::format(&q.unit), "Ω");
+        assert_eq!(parts(&q), ("50".into(), "0".into()));
     }
 }

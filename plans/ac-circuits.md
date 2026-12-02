@@ -221,7 +221,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - `"impedance"` → `Impedance { z: complex(&e.z) }` (see below)
   - `"acVoltageSource"` → `VoltageSource { …, ac: Some(Ac { frequency: given(&e.f, "f", "Hz"), phase: given(&e.phase, "φ", "°") }) }`
   - `"acCurrentSource"` likewise
-- [ ] `complex(text)`, for Z only:
+- [x] `complex(text)`, for Z only:
   - Parse with a calculator whose parse options set `imaginary_i: true` and keep units. Add
     `LatexCalculator::with_imaginary_unit()`, or a `Settings` override that only `complex()`
     reads, and test it.

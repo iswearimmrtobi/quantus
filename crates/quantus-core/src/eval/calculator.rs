@@ -12,6 +12,7 @@ use super::evaluator::{Evaluator, Variables};
 use super::substitution::substitute;
 use super::system::{Solution, SystemSolution};
 use super::system_steps::{negative, unknown_latex};
+use crate::latex::parser::ParseOptions;
 use crate::latex::{exact, parser, serializer, Formula, Node, Operator};
 use crate::num::{Decimal, Value, DEFAULT_PRECISION};
 use crate::quantity::PhysicalQuantity;
@@ -159,6 +160,8 @@ pub struct LatexCalculator {
     precision: usize,
     /// How inputs are read and algebraic results written; its precision is not used here.
     pub(super) settings: Settings,
+    /// `i` is the imaginary unit whatever the mode, and units are kept as the mode keeps them.
+    imaginary: bool,
 }
 
 impl Default for LatexCalculator {
@@ -169,11 +172,36 @@ impl Default for LatexCalculator {
 
 impl LatexCalculator {
     pub fn new(precision: usize) -> Self {
-        LatexCalculator { precision, settings: Settings::default() }
+        LatexCalculator { precision, settings: Settings::default(), imaginary: false }
     }
 
     pub fn with_settings(self, settings: Settings) -> Self {
         LatexCalculator { settings, ..self }
+    }
+
+    /// Reads `i` as the imaginary unit and evaluates with complex numbers, while the mode's
+    /// parsing (units, constants of the input) stays as it is: an impedance `3 + 4i\,\Omega` in
+    /// the electronics mode.
+    pub fn with_imaginary_unit(self) -> Self {
+        LatexCalculator { imaginary: true, ..self }
+    }
+
+    fn parse_options(&self) -> ParseOptions {
+        let mut options = self.settings.parse_options();
+        options.imaginary_i |= self.imaginary;
+        options
+    }
+
+    fn complex(&self) -> bool {
+        self.imaginary || self.settings.complex()
+    }
+
+    fn evaluation_mode(&self) -> Mode {
+        if self.imaginary { Mode::Imaginary } else { self.settings.evaluation_mode() }
+    }
+
+    pub(crate) fn settings(&self) -> &Settings {
+        &self.settings
     }
 
     pub(crate) fn precision(&self) -> usize {
@@ -198,7 +226,7 @@ impl LatexCalculator {
     }
 
     fn evaluate_formula(&self, latex: &str, variables: &Variables) -> Result<Calculation> {
-        let mut formula = parser::parse_with(latex, &self.settings.parse_options())?;
+        let mut formula = parser::parse_with(latex, &self.parse_options())?;
         if self.settings.mode == Mode::Verify {
             // Checking defines nothing: `a_1 = 3` compares a_1 with 3.
             if let Some(label) = formula.label.take() {
@@ -209,7 +237,7 @@ impl LatexCalculator {
         }
         let evaluator = Evaluator::new(variables)
             .with_precision(self.precision)
-            .with_mode(self.settings.evaluation_mode())
+            .with_mode(self.evaluation_mode())
             .with_angle_unit(self.settings.angle_unit)
             .with_number_format(self.settings.number_format);
         if let Node::System { .. } = formula.expression {
@@ -299,8 +327,8 @@ impl LatexCalculator {
     /// The letters of an input that have no value yet, by session key (`x`, `m_1`), in the
     /// order they appear: what a CALC prompt asks for.
     pub fn free_variables(&self, latex: &str, variables: &Variables) -> Result<Vec<String>> {
-        let formula = parser::parse_with(latex, &self.settings.parse_options())?;
-        let evaluator = Evaluator::new(variables).with_mode(self.settings.evaluation_mode());
+        let formula = parser::parse_with(latex, &self.parse_options())?;
+        let evaluator = Evaluator::new(variables).with_mode(self.evaluation_mode());
         let mut found = Vec::new();
         super::solver::collect_unknowns(&formula.expression, true, &mut Vec::new(), &evaluator, &mut found);
         // `F = m_1 a_1`: the label is a letter too.
@@ -318,7 +346,7 @@ impl LatexCalculator {
     /// The steps end with `L - R`, the two sides' difference at the first solution.
     pub fn solve_for(&self, latex: &str, variables: &Variables, variable: &str, start: Option<&str>) -> Result<Calculation> {
         let _language = self.language();
-        let mut formula = parser::parse_with(latex, &self.settings.parse_options())?;
+        let mut formula = parser::parse_with(latex, &self.parse_options())?;
         let position = formula.expression.position();
         if let Some(label) = formula.label.take() {
             // `F = m_1 a_1` read as an equation, so F can be solved for or given.
@@ -330,11 +358,11 @@ impl LatexCalculator {
         }
         let evaluator = Evaluator::new(variables)
             .with_precision(self.precision)
-            .with_mode(self.settings.evaluation_mode())
+            .with_mode(self.evaluation_mode())
             .with_angle_unit(self.settings.angle_unit)
             .with_number_format(self.settings.number_format);
         let start = match start.map(str::trim).filter(|s| !s.is_empty()) {
-            Some(start) => Some(evaluator.evaluate(&parser::parse_with(start, &self.settings.parse_options())?.expression)?.value),
+            Some(start) => Some(evaluator.evaluate(&parser::parse_with(start, &self.parse_options())?.expression)?.value),
             None => None,
         };
         let solutions = evaluator.solve_for(&formula.expression, Some(variable), start.as_ref())?;
@@ -412,10 +440,10 @@ impl LatexCalculator {
         let _language = self.language();
         // `A^{\top}` is the transpose like `A^{T}`.
         let source = latex.replace("\\top", "T");
-        let formula = parser::parse_with(&source, &self.settings.parse_options())?;
+        let formula = parser::parse_with(&source, &self.parse_options())?;
         let evaluator = Evaluator::new(variables)
             .with_precision(self.precision)
-            .with_mode(self.settings.evaluation_mode())
+            .with_mode(self.evaluation_mode())
             .with_angle_unit(self.settings.angle_unit)
             .with_number_format(self.settings.number_format);
         let matrix_evaluator = MatrixEvaluator::new(&evaluator, matrices);
@@ -874,7 +902,7 @@ impl LatexCalculator {
                     lines.sort_by_key(|(column, _)| *column);
                 }
                 parts.extend(lines.into_iter().map(|(_, line)| line));
-                let numbers = if self.settings.complex() { "\\mathbb{C}" } else { "\\mathbb{R}" };
+                let numbers = if self.complex() { "\\mathbb{C}" } else { "\\mathbb{R}" };
                 let free: Vec<&str> = free.iter().map(|f| shown[*f].as_str()).collect();
                 parts.push(format!("{} \\in {numbers}", free.join(", ")));
             }
@@ -932,7 +960,7 @@ impl LatexCalculator {
                 };
                 Ok((value, None, result))
             }
-            Err(error) if self.settings.complex() && matches!(error.unlocated(), crate::QuantusError::NotReal(_)) => {
+            Err(error) if self.complex() && matches!(error.unlocated(), crate::QuantusError::NotReal(_)) => {
                 let not_real = || error.clone();
                 let (re, im) = quantity.value.re_im().ok_or_else(not_real)?;
                 let result = match self.settings.complex_form {
@@ -1032,7 +1060,7 @@ impl LatexCalculator {
                 }
             }
         }
-        let in_degrees = self.settings.angle_unit == AngleUnit::Degree && self.settings.evaluation_mode() != Mode::Analysis;
+        let in_degrees = self.settings.angle_unit == AngleUnit::Degree && self.evaluation_mode() != Mode::Analysis;
         if imaginary.is_none() && quantity.is_dimensionless() && in_degrees && angles::gives_degrees(expression) {
             push(FormKind::Sexagesimal, forms::sexagesimal(value));
         }
@@ -1062,7 +1090,7 @@ impl LatexCalculator {
         if self.settings.step_detail > StepDetail::Brief && !matches!(expression, Node::Equation { .. }) {
             let evaluator = Evaluator::new(variables)
                 .with_precision(self.precision)
-                .with_mode(self.settings.evaluation_mode())
+                .with_mode(self.evaluation_mode())
                 .with_angle_unit(self.settings.angle_unit)
             .with_number_format(self.settings.number_format);
             steps.extend(common_unit_line(&expression, &evaluator, prefix));
