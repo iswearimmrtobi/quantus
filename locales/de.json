@@ -1223,6 +1223,7 @@
     "core.electro.solve.did_not_converge": "nicht konvergiert",
     "core.electro.solve.element_exists_twice": "Das Bauteil {} kommt doppelt vor.",
     "core.electro.solve.element_uses_unknown_node": "Das Bauteil {} nutzt den unbekannten Knoten {node}.",
+    "core.electro.solve.frequency_missing": "die Frequenz von {ids} fehlt",
     "core.electro.solve.impedance_negative_real": "Der Realteil der Impedanz von {} darf nicht negativ sein.",
     "core.electro.solve.load_too_large": "keine Lösung: die Last ist zu groß",
     "core.electro.solve.load_with_ac": "Eine Last mit fester Leistung geht nicht zusammen mit einer Wechselquelle.",

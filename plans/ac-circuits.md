@@ -166,7 +166,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
 - [x] Do not compare moduli with `==`: `modulus()` stays a `Pow(…, 1/2)` and is not normalised
   (115·√2 and √(115² + 115²) differ). `is_negative()` refuses a complex value (`NotReal`); the
   "turned" rule therefore asks `real_part()` of S first.
-- [ ] A missing frequency: `Reason::MissingFrequency(Vec<String>)` (new text
+- [x] A missing frequency: `Reason::MissingFrequency(Vec<String>)` (new text
   `core.electro.solve.frequency_missing`). Every output except ground is Unknown with that reason,
   because no harmonic can be split off.
 - [ ] Reverse solving (`reverse.rs`) on a circuit with a frequency > 0: the error

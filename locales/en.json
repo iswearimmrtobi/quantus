@@ -1223,6 +1223,7 @@
     "core.electro.solve.did_not_converge": "did not converge",
     "core.electro.solve.element_exists_twice": "Element {} exists twice.",
     "core.electro.solve.element_uses_unknown_node": "Element {} uses the unknown node {node}.",
+    "core.electro.solve.frequency_missing": "the frequency of {ids} is missing",
     "core.electro.solve.impedance_negative_real": "The real part of the impedance of {} must not be negative.",
     "core.electro.solve.load_too_large": "no solution: the load is too large",
     "core.electro.solve.load_with_ac": "A constant-power load cannot be combined with an AC source.",

@@ -41,6 +41,9 @@ pub enum Reason {
     MissingSource { id: String, current: bool },
     /// The element IDs of the missing parameters this result depends on.
     DependsOn(Vec<String>),
+    /// The AC sources whose frequency is missing: no harmonic can be split off, so nothing but
+    /// the ground is known.
+    MissingFrequency(Vec<String>),
 }
 
 impl Reason {
@@ -52,6 +55,10 @@ impl Reason {
             Reason::DependsOn(ids) => {
                 let ids = ids.join(", ");
                 msg!("core.electro.solve.depends")
+            }
+            Reason::MissingFrequency(ids) => {
+                let ids = ids.join(", ");
+                msg!("core.electro.solve.frequency_missing")
             }
         }
     }
@@ -197,11 +204,18 @@ pub fn solve_at(circuit: &Circuit, precision: usize) -> Result<Solution> {
         return Err(QuantusError::other(msg!("core.electro.solve.load_with_ac")));
     }
 
+    if !model.missing_frequency.is_empty() {
+        let ids = model.missing_frequency.iter().map(|n| circuit.elements[*n].id.clone()).collect();
+        return model.unknown_everywhere(Reason::MissingFrequency(ids), true);
+    }
+
     let unknown: Vec<Slot> = model.params.iter().filter(|(_, v)| v.is_none()).map(|(s, _)| *s).collect();
     let relative = model.relative_source();
     if let (Some(only), true) = (relative, nonlinear) {
         // A power load does not scale with the source, so nothing absolute can be said.
-        return Ok(model.without_source(only));
+        let element = &circuit.elements[only];
+        let current = matches!(element.kind, ElementKind::CurrentSource { .. });
+        return model.unknown_everywhere(Reason::MissingSource { id: element.id.clone(), current }, false);
     }
     let varied: Vec<Slot> =
         unknown.iter().copied().filter(|s| Some(s.element) != relative).collect();
@@ -898,12 +912,11 @@ impl<'a> Model<'a> {
         Ok(Harmonic { frequency: f.clone(), nodes, elements })
     }
 
-    /// The result for a network with a power load and a missing source: only the reference
-    /// potential is known.
-    fn without_source(&self, source: usize) -> Solution {
-        let element = &self.circuit.elements[source];
-        let current = matches!(element.kind, ElementKind::CurrentSource { .. });
-        let unknown = || Output::Unknown(Reason::MissingSource { id: element.id.clone(), current });
+    /// The result when nothing but the reference potential is known, e.g. for a network with a
+    /// power load and a missing source. `ac` tells whether reactive and apparent power exist.
+    fn unknown_everywhere(&self, reason: Reason, ac: bool) -> Result<Solution> {
+        let unknown = || Output::Unknown(reason.clone());
+        let absent = || if ac { unknown() } else { Output::Absent };
         let nodes = self
             .circuit
             .nodes
@@ -924,13 +937,14 @@ impl<'a> Model<'a> {
                 voltage: unknown(),
                 current: unknown(),
                 power: unknown(),
-                reactive: Output::Absent,
-                apparent: Output::Absent,
+                reactive: absent(),
+                apparent: absent(),
                 harmonics: Vec::new(),
                 notes: self.notes[n].clone(),
             })
             .collect();
-        Solution { nodes, elements, frequencies: vec![PhysicalQuantity::new(Value::zero(), unit("Hz"))] }
+        let frequencies = self.frequencies()?.into_iter().map(|f| PhysicalQuantity::new(f, unit("Hz"))).collect();
+        Ok(Solution { nodes, elements, frequencies })
     }
 
     /// The only source of the circuit if its value is missing: the network is then solved for a
