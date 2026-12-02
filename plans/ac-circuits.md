@@ -133,7 +133,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - Runs `run_linear` once for each frequency in `frequencies()`.
   - A PowerLoad together with any frequency > 0 is the error `core.electro.solve.load_with_ac`.
   - With DC only, the Newton loop runs as today, on the DC harmonic.
-- [ ] `diagnose`: C at DC is open, so a node behind it can float. The existing message names
+- [x] `diagnose`: C at DC is open, so a node behind it can float. The existing message names
   that node. Also report a floating node at ω > 0 (a node reached only through C/L/Z counts as
   reached, since they are branches).
 - [ ] Results:

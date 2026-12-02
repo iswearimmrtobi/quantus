@@ -810,6 +810,10 @@ impl<'a> Model<'a> {
 
     /// Why the matrix is singular: a node that no voltage-fixing branch reaches from ground
     /// (floating), otherwise a loop of ideal voltage sources (short circuit).
+    ///
+    /// The branches are those of the frequency that failed: at 0 Hz a capacitor is no branch, so
+    /// a node behind it floats; above, a capacitor, an inductor and an impedance connect. A
+    /// series LC at resonance across a voltage source is a short circuit.
     fn diagnose(&self, branches: &[Branch]) -> QuantusError {
         let mut reached = vec![false; self.circuit.nodes.len()];
         reached[self.index[&GROUND]] = true;
@@ -1331,6 +1335,43 @@ mod tests {
         // At 0 Hz the capacitor is open, and the 50 Hz source is switched off.
         let run = model.run_linear(&given(&model), &HashMap::new(), &Value::zero(), 50).unwrap();
         assert!(run.nodes.iter().all(Value::is_zero));
+    }
+
+    #[test]
+    fn a_node_behind_a_capacitor_floats_at_dc_only() {
+        // A DC and a 50 Hz source in series, then a capacitor to node 3 and a resistor to ground.
+        let c = circuit(
+            &[0, 1, 2, 3, 4],
+            vec![
+                source("V1", 1, 0, Some(1)),
+                ac_source("V2", 2, 1, 1, Some(50)),
+                element("C1", 2, 3, ElementKind::Capacitor { c: q(1, "F") }),
+                element("C2", 3, 4, ElementKind::Capacitor { c: q(1, "F") }),
+                resistor("R1", 4, 0, Some(1)),
+            ],
+        );
+        let model = Model::new(&c).unwrap();
+        let error = |f: i64| model.run_linear(&given(&model), &HashMap::new(), &Value::int(f), 20).err().map(|e| e.to_string());
+        assert_eq!(error(0), Some("Node 3 is not connected".to_string()));
+        assert_eq!(error(50), None);
+    }
+
+    #[test]
+    fn a_series_lc_at_resonance_shorts_the_source() {
+        // ω = 1/√(LC) at f = 1/(2π) Hz for L = 1 H and C = 1 F.
+        let f = Value::one().div(&Value::int(2).mul(&Value::Pi)).unwrap();
+        let ac = crate::electro::Ac { frequency: Some(PhysicalQuantity::new(f.clone(), unit("Hz"))), phase: None };
+        let c = circuit(
+            &[0, 1, 2],
+            vec![
+                element("V1", 1, 0, ElementKind::VoltageSource { u: q(1, "V"), internal_resistance: None, ac: Some(ac) }),
+                element("L1", 1, 2, ElementKind::Inductor { l: q(1, "H") }),
+                element("C1", 2, 0, ElementKind::Capacitor { c: q(1, "F") }),
+            ],
+        );
+        let model = Model::new(&c).unwrap();
+        let error = model.run_linear(&given(&model), &HashMap::new(), &f, 20).err().map(|e| e.to_string());
+        assert_eq!(error, Some("short circuit".to_string()));
     }
 
     // Until the phasor solver (AC A3) is there.
