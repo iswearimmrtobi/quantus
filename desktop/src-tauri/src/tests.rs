@@ -578,6 +578,16 @@ fn a_geometry_scene_is_projected_through_the_command() {
 }
 
 #[test]
+fn a_circuit_file_may_hold_ac_parts() {
+    let mut circuit = saved_circuit();
+    for (n, kind) in ["acVoltageSource", "acCurrentSource", "capacitor", "inductor", "impedance"].into_iter().enumerate() {
+        let id = format!("X{n}");
+        circuit["elements"].as_array_mut().unwrap().push(json!({ "id": id, "kind": kind, "x": 0, "y": 0 }));
+    }
+    assert!(super::commands::validate_circuit(&circuit, Language::En).is_ok());
+}
+
+#[test]
 fn a_circuit_file_may_carry_a_flipped_current() {
     let mut circuit = saved_circuit();
     circuit["elements"][0]["reversed"] = json!(true);

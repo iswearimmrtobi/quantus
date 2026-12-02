@@ -232,7 +232,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
 - [x] `ReverseRequest`: unchanged here (B5).
 - [x] Engine texts for the field names (`core.electro.interface.capacitance`, `inductance`,
   `impedance`, `frequency`, `phase`) in every locale file.
-- [ ] `desktop/src-tauri/src/commands.rs`: `ELEMENT_KINDS` gets the five new kinds, so files with
+- [x] `desktop/src-tauri/src/commands.rs`: `ELEMENT_KINDS` gets the five new kinds, so files with
   them load.
 - [ ] Golden cases in `crates/quantus-core/tests/golden/electro.json` that only check the parsing
   (errors and known values): `"3+4j"` Ω, `"5\\angle 30°"`, `"10\\mu F"`, `"2mH"`, `"50Hz"`,

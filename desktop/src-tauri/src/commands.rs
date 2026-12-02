@@ -456,13 +456,18 @@ pub fn set_settings<R: Runtime>(
 /// The version of the circuit file this build writes and reads.
 const CIRCUIT_FILE_VERSION: u64 = 1;
 
-const ELEMENT_KINDS: [&str; 8] = [
+const ELEMENT_KINDS: [&str; 13] = [
     "resistor",
     "wire",
     "voltageSource",
     "currentSource",
+    "acVoltageSource",
+    "acCurrentSource",
     "potentiometer",
     "powerLoad",
+    "capacitor",
+    "inductor",
+    "impedance",
     "ground",
     "terminal",
 ];
