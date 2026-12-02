@@ -558,11 +558,11 @@ pub(crate) fn part_of(calculator: &LatexCalculator, element: &KirchhoffElement) 
     };
     Ok(Some(match element_of(calculator, e)?.kind {
         ElementKind::Resistor { r } => part(Kind::Resistor, nonnegative(&r.ok_or_else(|| missing("R"))?, "Ω")?, None),
-        ElementKind::VoltageSource { u, internal_resistance } => {
+        ElementKind::VoltageSource { u, internal_resistance, .. } => {
             let internal = internal_resistance.map(|r| nonnegative(&r, "Ω")).transpose()?.filter(|r| !r.is_zero());
             part(Kind::VoltageSource, value(&u.ok_or_else(|| missing("U"))?, "V")?, internal)
         }
-        ElementKind::CurrentSource { i, internal_conductance } => {
+        ElementKind::CurrentSource { i, internal_conductance, .. } => {
             let conductance = internal_conductance.map(|g| nonnegative(&g, "S")).transpose()?.filter(|g| !g.is_zero());
             let internal = conductance.map(|g| Value::one().div(&g)).transpose()?;
             part(Kind::CurrentSource, value(&i.ok_or_else(|| missing("I"))?, "A")?, internal)

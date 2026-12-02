@@ -289,7 +289,7 @@ mod tests {
     }
 
     fn source(volts: Option<i64>) -> Element {
-        element("U1", 1, 0, ElementKind::VoltageSource { u: volts.and_then(|u| q(u, "V")), internal_resistance: None })
+        element("U1", 1, 0, ElementKind::VoltageSource { u: volts.and_then(|u| q(u, "V")), internal_resistance: None, ac: None })
     }
 
     /// 230 V, a copper cable of 200 m (out and back) of unknown cross-section, a 10 Ω load.

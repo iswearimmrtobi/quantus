@@ -46,11 +46,15 @@ pub enum ElementKind {
     VoltageSource {
         u: Option<PhysicalQuantity>,
         internal_resistance: Option<PhysicalQuantity>,
+        /// `None`: a DC source.
+        ac: Option<Ac>,
     },
     /// Ideal source driving `I` through itself from `a` to `b`, optionally with a parallel conductance.
     CurrentSource {
         i: Option<PhysicalQuantity>,
         internal_conductance: Option<PhysicalQuantity>,
+        /// `None`: a DC source.
+        ac: Option<Ac>,
     },
     /// Terminals `a` and `b` are the ends of the track. The wiper at `position` (0 at `a`, 1 at `b`)
     /// splits it into `R·position` between `a` and the wiper and `R·(1 − position)` after it.

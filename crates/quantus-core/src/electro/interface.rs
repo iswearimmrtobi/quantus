@@ -227,10 +227,12 @@ pub(crate) fn element_of(calculator: &LatexCalculator, e: &ElementRequest) -> Re
         "voltageSource" => ElementKind::VoltageSource {
             u: given(&e.u, "U", "V")?,
             internal_resistance: given(&e.internal_resistance, &msg!("core.electro.interface.internal_resistance"), "Ω")?,
+            ac: None,
         },
         "currentSource" => ElementKind::CurrentSource {
             i: given(&e.i, "I", "A")?,
             internal_conductance: given(&e.internal_conductance, &msg!("core.electro.interface.internal_conductance"), "S")?,
+            ac: None,
         },
         "potentiometer" => ElementKind::Potentiometer {
             wiper: e

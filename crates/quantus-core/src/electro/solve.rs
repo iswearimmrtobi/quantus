@@ -336,11 +336,11 @@ impl<'a> Model<'a> {
                     wire = r.value;
                     note = warnings.iter().map(|w| w.text(&element.id)).collect();
                 }
-                ElementKind::VoltageSource { u, internal_resistance } => {
+                ElementKind::VoltageSource { u, internal_resistance, .. } => {
                     params.insert(main, u.as_ref().map(|u| u.to(&volt)).transpose()?.map(|u| u.value));
                     inner = nonnegative(internal_resistance, &ohm, &element.id)?.unwrap_or_else(Value::zero);
                 }
-                ElementKind::CurrentSource { i, internal_conductance } => {
+                ElementKind::CurrentSource { i, internal_conductance, .. } => {
                     params.insert(main, i.as_ref().map(|i| i.to(&amp)).transpose()?.map(|i| i.value));
                     inner = nonnegative(internal_conductance, &siemens, &element.id)?.unwrap_or_else(Value::zero);
                 }
@@ -689,7 +689,7 @@ mod tests {
     }
 
     fn source(id: &str, a: u32, b: u32, volts: Option<i64>) -> Element {
-        element(id, a, b, ElementKind::VoltageSource { u: volts.and_then(|u| q(u, "V")), internal_resistance: None })
+        element(id, a, b, ElementKind::VoltageSource { u: volts.and_then(|u| q(u, "V")), internal_resistance: None, ac: None })
     }
 
     fn circuit(nodes: &[u32], elements: Vec<Element>) -> Circuit {
@@ -841,7 +841,7 @@ mod tests {
                 resistor("R3", 1, 3, Some(310)),
                 resistor("R4", 3, 0, Some(670)),
                 resistor("R5", 2, 3, Some(50)),
-                element("I1", 3, 2, ElementKind::CurrentSource { i: Some(PhysicalQuantity::new(Value::ratio(1, 100), unit("A"))), internal_conductance: None }),
+                element("I1", 3, 2, ElementKind::CurrentSource { i: Some(PhysicalQuantity::new(Value::ratio(1, 100), unit("A"))), internal_conductance: None, ac: None }),
             ],
         );
         let s = solve(&c).unwrap();
@@ -865,7 +865,7 @@ mod tests {
     fn a_current_source_and_internal_resistance() {
         let c = circuit(
             &[0, 1],
-            vec![element("I1", 1, 0, ElementKind::CurrentSource { i: q(-2, "A"), internal_conductance: None }), resistor("R1", 1, 0, Some(1000))],
+            vec![element("I1", 1, 0, ElementKind::CurrentSource { i: q(-2, "A"), internal_conductance: None, ac: None }), resistor("R1", 1, 0, Some(1000))],
         );
         assert_eq!(known(node(&solve(&c).unwrap(), 1)), Value::int(2000));
 
@@ -873,7 +873,7 @@ mod tests {
         let c = circuit(
             &[0, 1],
             vec![
-                element("U1", 1, 0, ElementKind::VoltageSource { u: q(12, "V"), internal_resistance: q(2, "Ω") }),
+                element("U1", 1, 0, ElementKind::VoltageSource { u: q(12, "V"), internal_resistance: q(2, "Ω"), ac: None }),
                 resistor("R1", 1, 0, Some(4)),
             ],
         );
