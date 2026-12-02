@@ -85,6 +85,16 @@ by how often an entry was used comes later.
 
 - [ ] Usage counts that rank frequent entries first.
 
+## 7. AC circuits
+
+Capacitors, inductors, impedances and AC sources in the electronics mode: exact phasor analysis
+first, then a Bode plot and phasor diagram, then transient analysis. Plan and checklist in
+[ac-circuits.md](ac-circuits.md).
+
+- [ ] Stage A: phasor analysis (A1–A8).
+- [ ] Stage B: frequency response.
+- [ ] Stage C: transient.
+
 ## 9. Later
 
 - The Geometrie tile on the handheld: the engine and its 3D view are shared, the tile, the

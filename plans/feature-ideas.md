@@ -363,6 +363,8 @@ tables and Boolean simplification are in the Logic mode (idea 16).
 
 Filters (RC/RLC with Bode plot), voltage dividers, E12/E24 series (nearest standard value), op-amp
 circuits, three-phase power, phasor diagram and impedance in Complex.
+Filters, Bode plot, phasor diagram and E-series are planned in
+[ac-circuits.md](ac-circuits.md).
 
 ### 25. Tuning systems
 
