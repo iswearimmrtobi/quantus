@@ -254,6 +254,12 @@ fn a_circuit_is_solved_through_the_command_at_the_set_precision() {
     assert_eq!(wire["voltage"]["status"], "known");
     assert_eq!(wire["notes"], json!(["at 20 °C"]));
     assert!(solved["reverse"].is_null());
+    // A DC circuit's response has none of the AC fields.
+    for field in ["reactive", "apparent", "impedance", "harmonics"] {
+        assert!(wire.get(field).is_none(), "{field}");
+    }
+    assert!(wire["voltage"].get("phase").is_none());
+    assert!(solved.get("frequencies").is_none());
 }
 
 #[test]

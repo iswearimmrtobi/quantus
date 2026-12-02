@@ -273,7 +273,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - Wire → as today.
 - [x] `NodeResponse` gains `harmonics: Vec<{ frequency, voltage }>`, and `CircuitResponse`
   gains `frequencies: Vec<ValueResponse>`. Both are empty in a DC circuit.
-- [ ] Every new field is `#[serde(skip_serializing_if = …)]` when empty or `None`, so DC JSON is
+- [x] Every new field is `#[serde(skip_serializing_if = …)]` when empty or `None`, so DC JSON is
   unchanged. Check with the existing golden cases and `desktop/src-tauri/src/tests.rs`.
 - [ ] Golden cases (the full picture):
   - `rc lowpass at the corner`: |U_C| = U/√2, ∠ −45°, |U_R| = U/√2, ∠ +45°
