@@ -684,6 +684,10 @@ impl<'a> Solved<'a> {
                     power: q(&voltage.mul(&current), "W")?,
                     resistance: (part.kind == Kind::Resistor).then(|| q(&part.value, "Ω")).transpose()?,
                     notes: Vec::new(),
+                    reactive: None,
+                    apparent: None,
+                    impedance: None,
+                    harmonics: Vec::new(),
                 })
             })
             .collect()

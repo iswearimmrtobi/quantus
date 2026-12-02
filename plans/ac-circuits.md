@@ -260,9 +260,9 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
     voltages, per-harmonic U and I, the impedance. P, Q, S stay signed real values, and the RMS
     totals of several harmonics have none. An AC circuit is presented with `exact_roots` off.
 - [x] Relative AC values: the percentage of the magnitude, plus the phase.
-- [ ] `ElementResponse` gains:
+- [x] `ElementResponse` gains:
   - `reactive: Option<ValueResponse>` and `apparent: Option<ValueResponse>`, both `None` for a DC
-    circuit
+    circuit, shown in var and VA (new display-only unit kinds; the parser does not read them)
   - `impedance: Option<ValueResponse>`: U/I as a complex value, for passive parts in an AC
     circuit with one harmonic
   - `harmonics: Vec<HarmonicResponse { frequency, voltage, current, power, reactive }>`, empty

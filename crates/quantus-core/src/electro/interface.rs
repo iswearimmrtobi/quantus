@@ -134,6 +134,30 @@ pub struct ElementResponse {
     pub resistance: Option<ValueResponse>,
     /// German notes, e.g. "bei 20 °C".
     pub notes: Vec<String>,
+    /// The reactive power Q and the apparent power S of an AC circuit; `None` in a DC circuit.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub reactive: Option<ValueResponse>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub apparent: Option<ValueResponse>,
+    /// U/I of a passive part as magnitude and phase, in an AC circuit with one frequency.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub impedance: Option<ValueResponse>,
+    /// The values at each frequency; empty unless there are several, when the values above are
+    /// the RMS totals and the sums of the powers.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub harmonics: Vec<HarmonicResponse>,
+}
+
+/// An element at one frequency of a circuit with several. `reactive` is `None` at 0 Hz.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct HarmonicResponse {
+    pub frequency: ValueResponse,
+    pub voltage: ValueResponse,
+    pub current: ValueResponse,
+    pub power: ValueResponse,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub reactive: Option<ValueResponse>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -465,12 +489,21 @@ fn respond(
         calculator
     };
     let output = |o: &Output| value_of(calculator, circuit, o, false);
-    // Voltages and currents are phasors in an AC circuit and show their phase.
+    // Reactive and apparent power exist only in an AC circuit, in var and VA.
+    let defined = |o: &Output, kind: Kind| match o {
+        Output::Absent => Ok(None),
+        Output::Known(q) => known(calculator, &q.to(&Unit::from(Atom::plain(kind)))?).map(Some),
+        other => output(other).map(Some),
+    };
+    // Voltages and currents are phasors in an AC circuit and show their phase; with several
+    // frequencies only those of each harmonic are, and the RMS totals have no phase.
+    let several = solution.frequencies.len() > 1;
     let phasor = |o: &Output| value_of(calculator, circuit, o, ac);
+    let total = |o: &Output| value_of(calculator, circuit, o, ac && !several);
     let nodes = solution
         .nodes
         .iter()
-        .map(|n| Ok(NodeResponse { id: n.id, voltage: phasor(&n.voltage)? }))
+        .map(|n| Ok(NodeResponse { id: n.id, voltage: total(&n.voltage)? }))
         .collect::<Result<Vec<_>>>()?;
     let elements = solution
         .elements
@@ -478,11 +511,27 @@ fn respond(
         .map(|e| {
             Ok(ElementResponse {
                 id: e.id.clone(),
-                voltage: phasor(&e.voltage)?,
-                current: phasor(&e.current)?,
+                voltage: total(&e.voltage)?,
+                current: total(&e.current)?,
                 power: output(&e.power)?,
                 resistance: resistance_of(calculator, circuit, e)?,
                 notes: e.notes.clone(),
+                reactive: defined(&e.reactive, Kind::Var)?,
+                apparent: defined(&e.apparent, Kind::VoltAmpere)?,
+                impedance: if ac && !several { impedance_of(calculator, circuit, e)? } else { None },
+                harmonics: e
+                    .harmonics
+                    .iter()
+                    .map(|h| {
+                        Ok(HarmonicResponse {
+                            frequency: known(calculator, &h.frequency)?,
+                            voltage: phasor(&h.voltage)?,
+                            current: phasor(&h.current)?,
+                            power: output(&h.power)?,
+                            reactive: defined(&h.reactive, Kind::Var)?,
+                        })
+                    })
+                    .collect::<Result<Vec<_>>>()?,
             })
         })
         .collect::<Result<Vec<_>>>()?;
@@ -503,20 +552,37 @@ fn resistance_of(calculator: &LatexCalculator, circuit: &Circuit, result: &Eleme
     if let Some(r) = given {
         return known(calculator, &r).map(Some);
     }
-    // Relative values are for a source of one unit, which cancels out of U/I.
+    match u_over_i(calculator, circuit, result)? {
+        Ok(r) => known(calculator, &r).map(Some),
+        Err(unknown) => Ok(Some(unknown)),
+    }
+}
+
+/// The impedance U/I of a passive part, as magnitude and phase; `None` for a source or a power load.
+fn impedance_of(calculator: &LatexCalculator, circuit: &Circuit, result: &ElementResult) -> Result<Option<ValueResponse>> {
+    let Some(element) = circuit.elements.iter().find(|e| e.id == result.id) else { return Ok(None) };
+    if matches!(element.kind, ElementKind::VoltageSource { .. } | ElementKind::CurrentSource { .. } | ElementKind::PowerLoad { .. }) {
+        return Ok(None);
+    }
+    match u_over_i(calculator, circuit, result)? {
+        Ok(z) => phasor(calculator, &z).map(Some),
+        Err(unknown) => Ok(Some(unknown)),
+    }
+}
+
+/// U/I of an element, or the response that says why it is unknown. Relative values are for a
+/// source of one unit, which cancels out of the ratio.
+fn u_over_i(calculator: &LatexCalculator, circuit: &Circuit, result: &ElementResult) -> Result<std::result::Result<PhysicalQuantity, ValueResponse>> {
     let ratio = match (&result.voltage, &result.current) {
         (Output::Known(u), Output::Known(i)) | (Output::Relative { value: u, .. }, Output::Relative { value: i, .. }) => {
             (!i.value.is_zero()).then(|| u.div(i)).transpose()?
         }
         (Output::Unknown(reason), _) | (_, Output::Unknown(reason)) => {
-            return value_of(calculator, circuit, &Output::Unknown(reason.clone()), false).map(Some);
+            return value_of(calculator, circuit, &Output::Unknown(reason.clone()), false).map(Err);
         }
         _ => None,
     };
-    match ratio {
-        Some(r) => known(calculator, &r).map(Some),
-        None => Ok(Some(ValueResponse { text: Some(msg!("core.electro.interface.unknown_no_current_flows")), ..ValueResponse::absent("unknown") })),
-    }
+    Ok(ratio.ok_or_else(|| ValueResponse { text: Some(msg!("core.electro.interface.unknown_no_current_flows")), ..ValueResponse::absent("unknown") }))
 }
 
 pub(crate) fn known(calculator: &LatexCalculator, q: &PhysicalQuantity) -> Result<ValueResponse> {
@@ -573,11 +639,11 @@ fn with_phase(calculator: &LatexCalculator, response: &mut ValueResponse, degree
 }
 
 /// The electrical units a result is shown with a prefix in.
-const PREFIXED: [Kind; 5] = [Kind::Volt, Kind::Ampere, Kind::Watt, Kind::Ohm, Kind::Siemens];
+const PREFIXED: [Kind; 7] = [Kind::Volt, Kind::Ampere, Kind::Watt, Kind::Var, Kind::VoltAmpere, Kind::Ohm, Kind::Siemens];
 /// The prefixes from pico to tera, a power of a thousand apart, by that power: `m` is −1.
 const THOUSANDS: [&str; 9] = ["p", "n", "\u{b5}", "m", "", "k", "M", "G", "T"];
 
-/// A result in V, A, W, Ω or S gets the metric prefix that puts its number between 1 and 1000:
+/// A result in V, A, W, var, VA, Ω or S gets the metric prefix that puts its number between 1 and 1000:
 /// 0,004 A is 4 mA. The size is read from the number as it is rounded, so 0,9999996 mA at six
 /// digits becomes 1 mA rather than 1000 µA. Zero, complex values and any other unit stay as they are.
 pub(crate) fn with_prefix(q: PhysicalQuantity, precision: usize) -> Result<PhysicalQuantity> {
@@ -767,6 +833,55 @@ mod tests {
         assert_eq!(c1.voltage.result.as_deref(), Some("70{,}71\\,\\%"));
         assert_eq!(c1.voltage.phase.as_deref(), Some("-45^{\\circ}"));
         assert_eq!(c1.voltage.text.as_deref(), Some("relative, 70,71 % ∠ -45° (voltage unknown)"));
+    }
+
+    fn respond_to(json: &str) -> CircuitResponse {
+        let request: CircuitRequest = serde_json::from_str(json).unwrap();
+        let settings = Settings { mode: crate::settings::Mode::Electronics, ..Settings::default() };
+        solve_circuit(&settings, &request).unwrap()
+    }
+
+    fn element_response<'a>(response: &'a CircuitResponse, id: &str) -> &'a ElementResponse {
+        response.elements.iter().find(|e| e.id == id).unwrap()
+    }
+
+    #[test]
+    fn an_ac_part_shows_its_impedance_and_its_reactive_and_apparent_power() {
+        let response = respond_to(
+            r#"{"precision": 4, "nodes": [0, 1, 2], "elements": [
+                {"id": "V1", "kind": "acVoltageSource", "a": 1, "b": 0, "u": "10V", "f": "50Hz"},
+                {"id": "R1", "kind": "resistor", "a": 1, "b": 2, "r": "1000"},
+                {"id": "C1", "kind": "capacitor", "a": 2, "b": 0, "c": "\\frac{1}{100000\\pi}"}]}"#,
+        );
+        let c1 = element_response(&response, "C1");
+        let z = c1.impedance.as_ref().unwrap();
+        assert_eq!((z.result.as_deref(), z.phase.as_deref()), (Some("1\\,\\mathrm{k\\Omega }"), Some("-90^{\\circ}")));
+        // |U_C| = 10 V/√2, so Q = −|U_C|²/X_C = −50 mvar and S = 50 mVA; P = 0.
+        assert_eq!(c1.power.result.as_deref(), Some("0\\,\\mathrm{W}"));
+        let reactive = c1.reactive.as_ref().unwrap();
+        assert_eq!((reactive.result.as_deref(), reactive.unit.as_deref(), reactive.phase.as_deref()), (Some("-50\\,\\mathrm{mvar}"), Some("mvar"), None));
+        assert_eq!(c1.apparent.as_ref().unwrap().result.as_deref(), Some("50\\,\\mathrm{mVA}"));
+        assert!(c1.harmonics.is_empty());
+        // A source has no impedance.
+        assert!(element_response(&response, "V1").impedance.is_none());
+    }
+
+    #[test]
+    fn several_frequencies_list_each_harmonic_and_have_no_impedance() {
+        let response = respond_to(
+            r#"{"precision": 4, "nodes": [0, 1, 2], "elements": [
+                {"id": "V0", "kind": "voltageSource", "a": 1, "b": 2, "u": "3V"},
+                {"id": "V1", "kind": "acVoltageSource", "a": 2, "b": 0, "u": "4V", "f": "50Hz"},
+                {"id": "R1", "kind": "resistor", "a": 1, "b": 0, "r": "1"}]}"#,
+        );
+        let r1 = element_response(&response, "R1");
+        assert!(r1.impedance.is_none());
+        assert_eq!(r1.voltage.result.as_deref(), Some("5\\,\\mathrm{V}"));
+        assert_eq!(r1.voltage.phase, None);
+        let frequencies: Vec<_> = r1.harmonics.iter().map(|h| h.frequency.result.clone().unwrap()).collect();
+        assert_eq!(frequencies, ["0\\,\\mathrm{Hz}", "50\\,\\mathrm{Hz}"]);
+        assert!(r1.harmonics[0].reactive.is_none());
+        assert_eq!(r1.harmonics[1].voltage.phase.as_deref(), Some("0^{\\circ}"));
     }
 
     #[test]
