@@ -99,7 +99,7 @@ first, then a Bode plot and phasor diagram, then transient analysis. Plan and ch
 
 - The Geometrie tile on the handheld: the engine and its 3D view are shared, the tile, the
   input and the drawing (short 1 px lines, keys rotate) are missing; the approach is in
-  [geometry.md](geometry.md) § 3D view and the handheld.
+  [design/geometry.md](../design/geometry.md) §7 and §9.
 - The remaining gaps in [unsupported-inputs.md](../design/unsupported-inputs.md) (constants and the
   history are now in §5).
 - The unit bar on an app's input line on the handheld (apps-roadmap.md F9); the apps themselves

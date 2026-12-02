@@ -1,8 +1,7 @@
 # Geometry mode (Geometrie)
 
 Analytic geometry in space: points, vectors, lines, planes, spheres and circles, drawn in a 3D
-view, with their relations, distances and angles worked out exactly and with steps. The plan it
-was built from is [plans/geometry.md](../plans/geometry.md).
+view, with their relations, distances and angles worked out exactly and with steps.
 
 Code: `crates/quantus-core/src/geometry/` (maths, reader, view), `geometry/interface.rs` (the
 scene and the tasks as the shells see them, re-exported in `api.rs`), and in the desktop app
