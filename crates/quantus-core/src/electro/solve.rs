@@ -204,8 +204,10 @@ pub fn solve_at(circuit: &Circuit, precision: usize) -> Result<Solution> {
 
     let base = baseline.flat();
     let tolerance = convergence_tolerance(precision)?;
+    // Above 0 Hz the solve is rounded, so results are converged rather than exact, as with a
+    // power load: a value that is 0 in theory carries a residue.
     let same = |a: &Value, b: &Value| -> Result<bool> {
-        if !nonlinear {
+        if !nonlinear && !ac {
             return Ok(a == b);
         }
         let (ma, mb) = (magnitude(a)?, magnitude(b)?);
@@ -859,10 +861,16 @@ fn convergence_tolerance(precision: usize) -> Result<Value> {
     Value::int(10).pow(&Value::int(-(precision as i64 + 4)))
 }
 
+/// `|value|`, the modulus of a complex one. Moduli stay square roots, so they are compared with
+/// [`at_most`], never with `==`.
 fn magnitude(value: &Value) -> Result<Value> {
+    if value.contains_imaginary() {
+        return value.modulus().ok_or_else(|| QuantusError::other(format!("not a + b·i: {value}")))?;
+    }
     Ok(if value.is_negative()? { value.neg() } else { value.clone() })
 }
 
+/// `a ≤ b` for real values.
 fn at_most(a: &Value, b: &Value) -> Result<bool> {
     let difference = a.sub(b);
     Ok(difference.is_zero() || difference.is_negative()?)
@@ -1372,6 +1380,15 @@ mod tests {
         let model = Model::new(&c).unwrap();
         let error = model.run_linear(&given(&model), &HashMap::new(), &f, 20).err().map(|e| e.to_string());
         assert_eq!(error, Some("short circuit".to_string()));
+    }
+
+    #[test]
+    fn the_magnitude_of_a_phasor_is_its_modulus() {
+        let z = Value::int(3).add(&Value::int(-4).mul(&Value::I));
+        assert_eq!(magnitude(&z).unwrap(), Value::int(5));
+        let root = magnitude(&Value::one().add(&Value::I)).unwrap();
+        assert!(at_most(&root, &Value::ratio(1415, 1000)).unwrap() && !at_most(&root, &Value::ratio(1414, 1000)).unwrap());
+        assert_eq!(magnitude(&Value::int(-2)).unwrap(), Value::int(2));
     }
 
     // Until the phasor solver (AC A3) is there.

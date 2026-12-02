@@ -159,11 +159,11 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - if `Re S = 0` (a pure C or L), as drawn
   - at DC exactly as today
   - Several harmonics: turned if `ΣRe S_k < 0`. The magnitudes have no sign anyway.
-- [ ] `magnitude()` and `at_most()` (the tolerance comparison) use `modulus()` for complex values.
-- [ ] `same` in `solve_at` uses the tolerance, as for a power load, as soon as a harmonic has
+- [x] `magnitude()` and `at_most()` (the tolerance comparison) use `modulus()` for complex values.
+- [x] `same` in `solve_at` uses the tolerance, as for a power load, as soon as a harmonic has
   ω > 0. Results there are "converged", not exact: a value that is 0 or real in theory carries a
   residue of about 10^−(precision + 8) (e.g. U_R − U at series resonance). Pure DC stays exact.
-- [ ] Do not compare moduli with `==`: `modulus()` stays a `Pow(…, 1/2)` and is not normalised
+- [x] Do not compare moduli with `==`: `modulus()` stays a `Pow(…, 1/2)` and is not normalised
   (115·√2 and √(115² + 115²) differ). `is_negative()` refuses a complex value (`NotReal`); the
   "turned" rule therefore asks `real_part()` of S first.
 - [ ] A missing frequency: `Reason::MissingFrequency(Vec<String>)` (new text
