@@ -64,7 +64,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   test. Commit: the spec note only.
 
 ### A2 Model: new kinds and source fields (`electro/circuit.rs`)
-- [ ] Add `pub struct Ac { pub frequency: Option<PhysicalQuantity>, pub phase: Option<PhysicalQuantity> }`.
+- [x] Add `pub struct Ac { pub frequency: Option<PhysicalQuantity>, pub phase: Option<PhysicalQuantity> }`.
 - [ ] `VoltageSource` and `CurrentSource` gain `ac: Option<Ac>` (`None` = DC). Fill `ac: None` at
   every construction: `interface.rs`, `reverse.rs`, the tests in `solve.rs`, and `kirchhoff/`.
 - [ ] Add `ElementKind::Capacitor { c }`, `Inductor { l }` and `Impedance { z }`, each an

@@ -27,6 +27,14 @@ pub struct Element {
     pub kind: ElementKind,
 }
 
+/// What makes a source an AC source: a sine of the given frequency. Its value (`U` or `I`) is the
+/// RMS value; `phase` shifts the sine, 0 if absent. A `None` frequency is unknown.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Ac {
+    pub frequency: Option<PhysicalQuantity>,
+    pub phase: Option<PhysicalQuantity>,
+}
+
 /// A parameter that is `None` is unknown, never guessed.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ElementKind {

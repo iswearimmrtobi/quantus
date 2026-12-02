@@ -8,7 +8,7 @@ pub mod solve;
 pub mod text;
 pub mod wire;
 
-pub use circuit::{Circuit, Element, ElementKind, GROUND};
+pub use circuit::{Ac, Circuit, Element, ElementKind, GROUND};
 pub use materials::Material;
 pub use reverse::{solve_for, Measure, Parameter, Reverse, Target};
 pub use solve::{solve, solve_at, ElementResult, NodeResult, Output, Reason, Solution};
