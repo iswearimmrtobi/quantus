@@ -113,8 +113,8 @@ export function frameLayouts<E extends Placeable>(frames: Frame[], elements: E[]
     if (!rect) return [];
     const members = new Set(presentMembers(frame, ids));
 
-    // The label sits on the top edge, left unless a wire leaves there.
-    const width = frame.label.length * CHARACTER + 10;
+    // The label sits on the top edge, left unless a wire leaves there; an empty one is drawn "?" in an editor.
+    const width = (frame.label || '?').length * CHARACTER + 10;
     const sides = [rect.x + 10, rect.x + rect.w - 10 - width];
     const label =
       sides
