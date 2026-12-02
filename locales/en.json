@@ -1236,6 +1236,7 @@
     "core.electro.solve.value_must_not_negative": "The value of {id} must not be negative.",
     "core.electro.solve.wiper_out_of_range": "The wiper position of {} must be between 0 and 1.",
     "core.electro.wire.at_20_celsius": "at 20 °C",
+    "core.electro.wire.capacitance_to_ground": "C' is taken against ground",
     "core.electro.wire.cross_section": "cross-section",
     "core.electro.wire.cross_section_must_positive": "The cross-section must be positive.",
     "core.electro.wire.idealised_missing": "Wire {wire} idealised: {names} are missing",

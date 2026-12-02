@@ -600,6 +600,14 @@ impl<'a> Model<'a> {
             notes.push(note);
         }
 
+        // The capacitance of a wire only counts above 0 Hz, and only against ground.
+        let ac = !missing_frequency.is_empty() || frequency.iter().flatten().any(|f| !f.is_zero());
+        for ((_, c), note) in wire_lc.iter().zip(&mut notes) {
+            if ac && !c.is_zero() {
+                note.push(msg!("core.electro.wire.capacitance_to_ground"));
+            }
+        }
+
         let mut internal_nodes = Vec::new();
         let mut next = circuit.nodes.iter().copied().max().unwrap_or(GROUND);
         for (l, _) in &wire_lc {

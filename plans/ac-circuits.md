@@ -203,7 +203,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - The element's current is the current at `a` (the first branch); the power is the sum, as
     for the potentiometer (`seen`).
 - [x] At DC: unchanged (`R` only).
-- [ ] Note `core.electro.wire.capacitance_to_ground`: "C' is taken against ground".
+- [x] Note `core.electro.wire.capacitance_to_ground`: "C' is taken against ground".
 - [ ] Tests:
   - `a_cable_with_inductance_drops_more_at_50_hz`: compare with a hand calculation,
     |Z| = √(R² + (ωL)²)

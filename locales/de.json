@@ -1236,6 +1236,7 @@
     "core.electro.solve.value_must_not_negative": "Der Wert von {id} darf nicht negativ sein.",
     "core.electro.solve.wiper_out_of_range": "Die Stellung von {} muss zwischen 0 und 1 liegen.",
     "core.electro.wire.at_20_celsius": "bei 20 °C",
+    "core.electro.wire.capacitance_to_ground": "C' gilt gegen Masse",
     "core.electro.wire.cross_section": "Querschnitt",
     "core.electro.wire.cross_section_must_positive": "Der Querschnitt muss positiv sein.",
     "core.electro.wire.idealised_missing": "Leitung {wire} idealisiert: {names} fehlen",
