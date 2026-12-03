@@ -323,8 +323,8 @@ and the versions follow [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - Circuit editor (Kirchhoff): a loop runs along the wires round its whole mesh, with one small gap
-  for its arrow and its name beside it, each loop in its own colour; pointed at, it shows a brighter
-  shade and its parts in that colour. A loop round more than one mesh keeps its round arrow.
+  for its arrow and its name beside it, each loop in its own colour; pointed at, it and its parts
+  glow in that colour. A loop round more than one mesh keeps its round arrow.
 - Handheld: the display's touch controller has an I²C bus of its own: TP_SDA on GPIO22 (header
   pin 12) and TP_SCL on GPIO20 (pin 13) instead of GPIO7/8 (pins 3 and 5).
 - Handheld: a menu list at rest no longer shows the top of the next page under its last line.
