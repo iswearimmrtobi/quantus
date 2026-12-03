@@ -282,6 +282,8 @@ and the versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Core: comparing circuits, a part left open that is drawn with the value it works out to is no
+  longer taken for a given part of the same value (a balanced bridge's sensor beside its R₂).
 - Core in the browser (WebAssembly): the curve sketch, its table and the sampling of a graph no
   longer stop with a panic; there is no clock to read there, so a call has no time limit.
 - Basis-N reads `\bigl( \bigr)` and the other sided sizes, `\mathopen{(}` and `\mathclose{)}`, and `\{ \}`

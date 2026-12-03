@@ -85,6 +85,7 @@ impl std::ops::Deref for Item {
 }
 
 /// A drawing as parts between nodes.
+#[derive(Clone)]
 struct Circuit {
     parts: Vec<Item>,
     /// The nodes of each part's terminals `a` and `b`.
@@ -159,18 +160,70 @@ fn alike(a: &Item, b: &Item) -> bool {
     }
 }
 
-/// The learner's parts with a value no part of the reference given a value has, made blank where
-/// the reference has an open part of their kind: the value is the learner's own working (rounded,
-/// or carried from an earlier wrong result), and they pair with it as one drawn without a value does.
-fn with_open_values(mut learner: Circuit, reference: &Circuit) -> Circuit {
-    for item in learner.parts.iter_mut().filter(|i| !i.blank) {
-        let open = reference.parts.iter().any(|r| r.blank && r.kind == item.kind);
-        let given = reference.parts.iter().any(|r| !r.blank && same(r, item));
-        if open && !given {
+/// At most this many readings of a drawing beside open parts are tried.
+const READINGS: usize = 64;
+
+/// The ways to read the learner's parts beside the reference's open parts. A part with a value no
+/// part of the reference given a value has is made blank where the reference has an open part of
+/// its kind: the value is the learner's own working (rounded, or carried from an earlier wrong
+/// result), and it pairs as one drawn without a value does. A part with the value of a given one is
+/// that one; but where the drawing has more parts of that value than the reference gives (an open
+/// part worked out to the value of a given one, as in a balanced bridge), each choice of which of
+/// them are the learner's working is a reading of its own.
+fn open_readings(learner: Circuit, reference: &Circuit) -> Vec<Circuit> {
+    let mut base = learner;
+    let open = |item: &Item| reference.parts.iter().any(|r| r.blank && r.kind == item.kind);
+    let given = |item: &Item| reference.parts.iter().filter(|r| !r.blank && same(r, item)).count();
+    for item in base.parts.iter_mut().filter(|i| !i.blank) {
+        if open(item) && given(item) == 0 {
             item.blank = true;
         }
     }
-    learner
+    // The parts drawn with a given value, by value, and how many more there are than given.
+    let mut groups: Vec<(Vec<usize>, usize)> = Vec::new();
+    for l in 0..base.parts.len() {
+        let item = &base.parts[l];
+        if item.blank || !open(item) || groups.iter().any(|(members, _)| same(&base.parts[members[0]], item)) {
+            continue;
+        }
+        let members: Vec<usize> = (l..base.parts.len()).filter(|&o| !base.parts[o].blank && same(&base.parts[o], item)).collect();
+        let excess = members.len().saturating_sub(given(item));
+        if excess > 0 {
+            groups.push((members, excess));
+        }
+    }
+    let mut readings = vec![base];
+    for (members, excess) in groups {
+        let mut next = Vec::new();
+        for reading in &readings {
+            for chosen in choices(&members, excess) {
+                let mut reading = reading.clone();
+                for l in chosen {
+                    reading.parts[l].blank = true;
+                }
+                next.push(reading);
+            }
+        }
+        next.truncate(READINGS);
+        readings = next;
+    }
+    readings
+}
+
+/// Every choice of `k` of `items`, in order.
+fn choices(items: &[usize], k: usize) -> Vec<Vec<usize>> {
+    if k == 0 {
+        return vec![Vec::new()];
+    }
+    if items.len() < k {
+        return Vec::new();
+    }
+    let mut with: Vec<Vec<usize>> = choices(&items[1..], k - 1).into_iter().map(|mut rest| {
+        rest.insert(0, items[0]);
+        rest
+    }).collect();
+    with.extend(choices(&items[1..], k));
+    with
 }
 
 /// Whether the learner's circuit `learner` is the reference circuit `reference`.
@@ -178,10 +231,24 @@ pub fn compare_circuits(settings: &Settings, request: &CompareRequest) -> Result
     let _language = Scope::new(settings.language);
     let settings = Settings { mode: Mode::Kirchhoff, ..settings.clone() };
     let calculator = LatexCalculator::new(settings.precision).with_settings(settings);
-    let mut classes = Vec::new();
     let reference = circuit_of(&calculator, &request.reference, Some(&request.open))?;
-    let learner = with_open_values(circuit_of(&calculator, &request.learner, None)?, &reference);
-    let difference = |difference| Ok(CompareResponse { mapping: None, difference: Some(difference), points: Vec::new() });
+    let learner = circuit_of(&calculator, &request.learner, None)?;
+    // The first reading that pairs; else the difference of the first.
+    let mut first = None;
+    for learner in open_readings(learner, &reference) {
+        let answer = paired(&reference, learner, &request.points);
+        if answer.difference.is_none() {
+            return Ok(answer);
+        }
+        first.get_or_insert(answer);
+    }
+    Ok(first.expect("a drawing has one reading at least"))
+}
+
+/// The pairing of the learner's parts with the reference's, or the first difference.
+fn paired(reference: &Circuit, learner: Circuit, points: &[Point]) -> CompareResponse {
+    let mut classes = Vec::new();
+    let difference = |difference| CompareResponse { mapping: None, difference: Some(difference), points: Vec::new() };
 
     // Each part of the reference paired with one alike, in order; what is left over differs.
     let mut free: Vec<bool> = vec![true; learner.parts.len()];
@@ -207,26 +274,25 @@ pub fn compare_circuits(settings: &Settings, request: &CompareRequest) -> Result
     }
 
     // As drawn first, so the nodes pair as they are; else with the series parts in one order.
-    let mut search = Search::new(&reference, &learner);
+    let mut search = Search::new(reference, &learner);
     if search.place(0) {
         let mapping = (0..learner.parts.len()).map(|l| (learner.parts[l].id.clone(), reference.parts[search.pairs[l]].id.clone())).collect();
-        let points = request
-            .points
+        let points = points
             .iter()
             .map(|p| {
                 let node = reference.places.iter().position(|places| places.contains(p))?;
                 Some(learner.places[search.from[node]?][0])
             })
             .collect();
-        return Ok(CompareResponse { mapping: Some(mapping), difference: None, points });
+        return CompareResponse { mapping: Some(mapping), difference: None, points };
     }
-    let (reference, learner) = (in_order(reference, &mut classes), in_order(learner, &mut classes));
+    let (reference, learner) = (in_order(reference.clone(), &mut classes), in_order(learner, &mut classes));
     let mut search = Search::new(&reference, &learner);
     if search.place(0) {
         let mapping = (0..learner.parts.len()).map(|l| (learner.parts[l].id.clone(), reference.parts[search.pairs[l]].id.clone())).collect();
         // The nodes between series parts in another order are not the same: no points.
-        let points = request.points.iter().map(|_| None).collect();
-        return Ok(CompareResponse { mapping: Some(mapping), difference: None, points });
+        let points = points.iter().map(|_| None).collect();
+        return CompareResponse { mapping: Some(mapping), difference: None, points };
     }
     let part = learner.parts[search.deepest.min(learner.parts.len() - 1)].id.clone();
     difference(Difference::Connection { part })

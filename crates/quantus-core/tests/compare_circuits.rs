@@ -208,3 +208,34 @@ fn an_open_line_with_a_resistance_may_be_drawn_as_a_resistor() {
     assert_eq!(answer.mapping.unwrap()["R2"], "L1");
     assert_eq!(compare_open(reference.clone(), reference, &["L1"]).difference, None);
 }
+
+#[test]
+fn an_open_part_drawn_with_the_value_of_a_given_one_is_still_the_open_one() {
+    // A balanced bridge: the open R4 comes out as the given R2. Drawn with that value, it is R4.
+    let bridge = |r4: &str| {
+        vec![
+            part("V1", "6V", (0, 4), (0, 0)),
+            part("W1", "", (0, 0), (4, 0)),
+            part("W2", "", (4, 0), (8, 0)),
+            part("R1", "1k\\Omega", (4, 0), (4, 4)),
+            part("R3", "1k\\Omega", (4, 4), (4, 8)),
+            part("R2", "1.2k\\Omega", (8, 0), (8, 4)),
+            part("R4", r4, (8, 4), (8, 8)),
+            part("W3", "", (0, 8), (4, 8)),
+            part("W4", "", (4, 8), (8, 8)),
+            part("W5", "", (0, 4), (0, 8)),
+        ]
+    };
+    let answer = compare_open(bridge("1.2k\\Omega"), bridge("1.2k\\Omega"), &["R4"]);
+    assert_eq!(answer.difference, None);
+    // R2 and R4 are in series with the same value: either way round is the same circuit.
+    let mapping = answer.mapping.unwrap();
+    let mut right = vec![mapping["R2"].as_str(), mapping["R4"].as_str()];
+    right.sort();
+    assert_eq!(right, ["R2", "R4"]);
+    assert_eq!(compare_open(bridge("1.2k\\Omega"), bridge(""), &["R4"]).difference, None);
+    // The given parts still need their values.
+    let mut wrong = bridge("1.2k\\Omega");
+    wrong[3] = part("R1", "1.5k\\Omega", (4, 0), (4, 4));
+    assert!(compare_open(bridge("1.2k\\Omega"), wrong, &["R4"]).difference.is_some());
+}
