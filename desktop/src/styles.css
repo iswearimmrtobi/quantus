@@ -2064,7 +2064,8 @@ select option {
 .kirchhoff-loop path {
   fill: none;
   stroke: var(--loop);
-  stroke-width: 1.5;
+  stroke-width: 1.8;
+  stroke-dasharray: 0.1 4.5;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -2083,6 +2084,7 @@ select option {
 .kirchhoff-loop path.kirchhoff-loop-hit {
   stroke: transparent;
   stroke-width: 12;
+  stroke-dasharray: none;
   pointer-events: stroke;
 }
 svg:has(.kirchhoff-loop.active.loop-c0) .part.highlighted :is(.symbol, .wire) { stroke: color-mix(in srgb, var(--loop-0) 65%, var(--text)); }
