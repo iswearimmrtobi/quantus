@@ -13,7 +13,7 @@ import {
 import { reducedDrawings } from '../circuit/reduce';
 import { useT } from '../i18n';
 import { CircuitEditor } from '../circuit/CircuitEditor';
-import { currentArrows, KirchhoffOverlay, overlayLabels, overlayReserved, voltageArrows, type Hover } from './KirchhoffOverlay';
+import { currentArrows, KirchhoffOverlay, loopShapes, overlayLabels, overlayReserved, voltageArrows, type Hover } from './KirchhoffOverlay';
 import { KirchhoffWorking } from './KirchhoffWorking';
 import type { Frame } from '../schematic/frames';
 
@@ -94,12 +94,14 @@ export function KirchhoffView({ elements, onChange, settings, shown, onShownChan
     }));
     const arrows = currentArrows(solution, elements);
     const voltages = shown.voltage ? voltageArrows(solution, elements) : [];
+    const loops = loopShapes(solution, elements);
     return {
+      loops,
       junctions,
       arrows,
       voltages,
       labels: overlayLabels(solution, junctions, arrows),
-      reserved: overlayReserved(solution, [...arrows, ...voltages]),
+      reserved: overlayReserved(solution, [...arrows, ...voltages], loops),
     };
   }, [solution, elements, shown.voltage]);
 
@@ -149,6 +151,7 @@ export function KirchhoffView({ elements, onChange, settings, shown, onShownChan
         marks && (
           <KirchhoffOverlay
             solution={solution}
+            loops={marks.loops}
             junctions={marks.junctions}
             arrows={marks.arrows}
             voltages={marks.voltages}

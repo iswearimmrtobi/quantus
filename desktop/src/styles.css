@@ -2041,23 +2041,55 @@ select option {
   stroke: transparent;
   stroke-width: 12;
 }
+/*
+ * Each loop in its own colour, from the Geometry view's (not those of the current arrows or of
+ * the highlight); pointed at, a brighter shade, and its parts in it.
+ */
+:root {
+  --loop-0: var(--geometry-0);
+  --loop-1: var(--geometry-2);
+  --loop-2: var(--geometry-4);
+  --loop-3: var(--geometry-6);
+}
+.kirchhoff-loop {
+  --loop: var(--text-muted);
+}
+.kirchhoff-loop.loop-c0 { --loop: var(--loop-0); }
+.kirchhoff-loop.loop-c1 { --loop: var(--loop-1); }
+.kirchhoff-loop.loop-c2 { --loop: var(--loop-2); }
+.kirchhoff-loop.loop-c3 { --loop: var(--loop-3); }
+.kirchhoff-loop.active {
+  --loop-shade: color-mix(in srgb, var(--loop) 65%, var(--text));
+}
 .kirchhoff-loop path {
   fill: none;
-  stroke: var(--text-muted);
+  stroke: var(--loop);
   stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
-.kirchhoff-loop polygon {
-  fill: var(--text-muted);
+.kirchhoff-loop polygon,
+.kirchhoff-loop-name {
+  fill: var(--loop);
 }
 .kirchhoff-loop.active path {
-  stroke: var(--point-saddle);
+  stroke: var(--loop-shade);
+  stroke-width: 2.2;
 }
 .kirchhoff-loop.active polygon,
 .kirchhoff-loop.active .kirchhoff-loop-name {
-  fill: var(--point-saddle);
+  fill: var(--loop-shade);
 }
+.kirchhoff-loop path.kirchhoff-loop-hit {
+  stroke: transparent;
+  stroke-width: 12;
+  pointer-events: stroke;
+}
+svg:has(.kirchhoff-loop.active.loop-c0) .part.highlighted :is(.symbol, .wire) { stroke: color-mix(in srgb, var(--loop-0) 65%, var(--text)); }
+svg:has(.kirchhoff-loop.active.loop-c1) .part.highlighted :is(.symbol, .wire) { stroke: color-mix(in srgb, var(--loop-1) 65%, var(--text)); }
+svg:has(.kirchhoff-loop.active.loop-c2) .part.highlighted :is(.symbol, .wire) { stroke: color-mix(in srgb, var(--loop-2) 65%, var(--text)); }
+svg:has(.kirchhoff-loop.active.loop-c3) .part.highlighted :is(.symbol, .wire) { stroke: color-mix(in srgb, var(--loop-3) 65%, var(--text)); }
 .kirchhoff-loop-name {
-  fill: var(--text-muted);
   font-family: 'KaTeX_Math', serif;
   font-style: italic;
   font-size: 12px;

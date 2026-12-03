@@ -1,6 +1,8 @@
 import type { Kirchhoff } from '../api';
 import { GRID, terminals, type EditorElement, type Point } from '../circuit/model';
 import { longestPiece } from '../schematic/geometry';
+import { facesOf } from '../schematic/taps';
+import { faceOfLoop, LOOP_COLOURS, loopShape, type LoopShape } from '../schematic/loops';
 import { useT } from '../i18n';
 import type { Rect } from '../schematic/labels';
 import type { ExtraLabel } from '../circuit/CircuitEditor';
@@ -106,6 +108,33 @@ export function voltageArrows(solution: Kirchhoff, elements: EditorElement[]): V
 
 const loopCentre = (anchor: Point): Point => ({ x: anchor.x * GRID, y: anchor.y * GRID });
 
+const pinsOf = (element: EditorElement) => Object.values(terminals(element)) as Point[];
+
+/**
+ * Each loop of the solution drawn along its mesh, turning clockwise; `null` for one that goes
+ * round no single mesh, which keeps the small round arrow at its anchor.
+ */
+export function loopShapes(solution: Kirchhoff, elements: EditorElement[]): (LoopShape | null)[] {
+  if (!solution.loops.length) return [];
+  const faces = facesOf(elements, pinsOf);
+  const wires = new Set(elements.filter((e) => e.kind === 'wire').map((e) => e.id));
+  return solution.loops.map((loop) => {
+    const members = loop.members.filter((m) => !m.internal).map((m) => m.id);
+    const face = faceOfLoop(faces, members, (id) => wires.has(id), loopCentre(loop.anchor));
+    return face && loopShape(face.polygon, true);
+  });
+}
+
+/** What a loop along its mesh covers: its sides, and its name beside the arrow. */
+export function loopReserved(shape: LoopShape): Rect[] {
+  const rects = shape.outline.map((a, k) => {
+    const b = shape.outline[(k + 1) % shape.outline.length];
+    return { x: Math.min(a.x, b.x) - 4, y: Math.min(a.y, b.y) - 4, w: Math.abs(b.x - a.x) + 8, h: Math.abs(b.y - a.y) + 8 };
+  });
+  rects.push({ x: shape.nameAt.x - 12, y: shape.nameAt.y - 9, w: 24, h: 18 });
+  return rects;
+}
+
 /** The labels of the overlay, laid out by the editor with the part labels. */
 export function overlayLabels(solution: Kirchhoff, junctions: JunctionMark[], arrows: Arrow[]): ExtraLabel[] {
   const labels: ExtraLabel[] = junctions.map(({ index, point }) => ({
@@ -131,11 +160,13 @@ export function overlayLabels(solution: Kirchhoff, junctions: JunctionMark[], ar
 }
 
 /** What the overlay draws, so the labels keep clear of it. */
-export function overlayReserved(solution: Kirchhoff, arrows: { from: Point; to: Point }[]): Rect[] {
-  const rects: Rect[] = solution.loops.map(({ anchor }) => {
+export function overlayReserved(solution: Kirchhoff, arrows: { from: Point; to: Point }[], shapes: (LoopShape | null)[]): Rect[] {
+  const rects: Rect[] = solution.loops.flatMap(({ anchor }, index) => {
+    const shape = shapes[index];
+    if (shape) return loopReserved(shape);
     const c = loopCentre(anchor);
     const r = LOOP_R + 4;
-    return { x: c.x - r, y: c.y - r, w: 2 * r, h: 2 * r };
+    return [{ x: c.x - r, y: c.y - r, w: 2 * r, h: 2 * r }];
   });
   for (const { from, to } of arrows) {
     rects.push({
@@ -163,7 +194,7 @@ export function openHead(tip: Point, u: Point, size = 6): string {
 }
 
 /** `L_{1}` as SVG text with a subscript; KaTeX does not draw inside SVG in WebKitGTK. */
-function Name({ latex, at }: { latex: string; at: Point }) {
+export function LoopName({ latex, at }: { latex: string; at: Point }) {
   const match = /^(.+?)_\{(.+)\}$/.exec(latex);
   return (
     <text className="kirchhoff-loop-name" x={at.x} y={at.y} textAnchor="middle" dominantBaseline="central">
@@ -179,6 +210,8 @@ function Name({ latex, at }: { latex: string; at: Point }) {
 
 interface Props {
   solution: Kirchhoff;
+  /** Each loop along its mesh, from `loopShapes`; a missing one is a round arrow at its anchor. */
+  loops: (LoopShape | null)[];
   junctions: JunctionMark[];
   arrows: Arrow[];
   /** Empty while the parts don't show their voltage. */
@@ -189,12 +222,38 @@ interface Props {
   onFlip(lead: string): void;
 }
 
-/** Junction dots, current arrows that flip on a click, voltage arrows, and a clockwise arrow in every loop. */
-export function KirchhoffOverlay({ solution, junctions, arrows, voltages, hover, onHover, onFlip }: Props) {
+/** A loop along its mesh: the line with its gap, the arrowhead in it, the name beside it. */
+export function LoopLine({ shape, name, hit }: { shape: LoopShape; name: string; hit?: boolean }) {
+  return (
+    <>
+      {hit && <path className="kirchhoff-loop-hit" d={shape.d} />}
+      <path d={shape.d} />
+      <polygon points={head(shape.tip, shape.direction, 7)} />
+      <LoopName latex={name} at={shape.nameAt} />
+    </>
+  );
+}
+
+/** The class of a loop: its colour by its index, and whether it is the one pointed at. */
+export const loopClass = (index: number, active: boolean) =>
+  `kirchhoff-loop loop-c${index % LOOP_COLOURS}${active ? ' active' : ''}`;
+
+/** Junction dots, current arrows that flip on a click, voltage arrows, and every loop along its mesh. */
+export function KirchhoffOverlay({ solution, loops, junctions, arrows, voltages, hover, onHover, onFlip }: Props) {
   const { t } = useT();
   return (
     <g className="kirchhoff-overlay">
       {solution.loops.map((loop, index) => {
+        const active = hover?.kind === 'loop' && hover.index === index;
+        const shape = loops[index];
+        const hovering = { onPointerEnter: () => onHover({ kind: 'loop', index }), onPointerLeave: () => onHover(null) };
+        if (shape) {
+          return (
+            <g key={`loop-${index}`} className={loopClass(index, active)} {...hovering}>
+              <LoopLine shape={shape} name={loop.name} hit />
+            </g>
+          );
+        }
         const c = loopCentre(loop.anchor);
         // Clockwise on the screen (y points down) from just right of the top round to just left of it.
         const angle = (degrees: number) => (degrees * Math.PI) / 180;
@@ -202,18 +261,12 @@ export function KirchhoffOverlay({ solution, junctions, arrows, voltages, hover,
         const p = { x: c.x + LOOP_R * Math.cos(start), y: c.y + LOOP_R * Math.sin(start) };
         const q = { x: c.x + LOOP_R * Math.cos(end), y: c.y + LOOP_R * Math.sin(end) };
         const tangent = { x: -Math.sin(end), y: Math.cos(end) };
-        const active = hover?.kind === 'loop' && hover.index === index;
         return (
-          <g
-            key={`loop-${index}`}
-            className={active ? 'kirchhoff-loop active' : 'kirchhoff-loop'}
-            onPointerEnter={() => onHover({ kind: 'loop', index })}
-            onPointerLeave={() => onHover(null)}
-          >
+          <g key={`loop-${index}`} className={loopClass(index, active)} {...hovering}>
             <circle className="kirchhoff-hit" cx={c.x} cy={c.y} r={LOOP_R + 6} />
             <path d={`M${p.x} ${p.y}A${LOOP_R} ${LOOP_R} 0 1 1 ${q.x} ${q.y}`} />
             <polygon points={head({ x: q.x + tangent.x * 3, y: q.y + tangent.y * 3 }, tangent, 6)} />
-            <Name latex={loop.name} at={c} />
+            <LoopName latex={loop.name} at={c} />
           </g>
         );
       })}
