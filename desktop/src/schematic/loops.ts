@@ -1,4 +1,4 @@
-import type { Point } from './geometry';
+import { pointKey, wirePoints, type Placeable, type Point } from './geometry';
 import { inPolygon, type Face } from './taps';
 
 /**
@@ -9,12 +9,19 @@ import { inPolygon, type Face } from './taps';
 
 /** How far the loop runs inside its mesh; less in a small one. */
 export const LOOP_INSET = 32;
+/** How much further in a loop round several meshes runs, per mesh more, clear of theirs. */
+export const OUTER_STEP = 14;
 /** The opening in the line, arrowhead included. */
 export const LOOP_GAP = 18;
 /** How many loop colours there are, cycled by the loop's index. */
 export const LOOP_COLOURS = 4;
 const CORNER = 6;
 const HEAD = 7;
+/** How far the gap keeps from a branch the loop crosses. */
+const CLEAR = 10;
+
+/** A straight line of the drawing: a wire's piece, or a part between its pins. */
+export type Line = [Point, Point];
 
 export interface LoopShape {
   /** The line, an SVG path from just after the gap round to the arrowhead. */
@@ -88,26 +95,55 @@ export function insetPolygon(polygon: Point[], inset: number): Point[] {
   });
 }
 
+/** Where along a–b (0 to 1) the lines cross it. */
+function crossings(a: Point, b: Point, lines: Line[]): number[] {
+  const r = sub(b, a);
+  const at: number[] = [];
+  for (const [p, q] of lines) {
+    const s = sub(q, p);
+    const denominator = r.x * s.y - r.y * s.x;
+    if (Math.abs(denominator) < 1e-9) continue;
+    const ap = sub(p, a);
+    const t = (ap.x * s.y - ap.y * s.x) / denominator;
+    const u = (ap.x * r.y - ap.y * r.x) / denominator;
+    if (t > 1e-6 && t < 1 - 1e-6 && u >= -1e-6 && u <= 1 + 1e-6) at.push(t);
+  }
+  return at.sort((x, y) => x - y);
+}
+
 /**
  * The loop in a face, turning clockwise or the other way. The gap is in the middle of the top
- * side (the longest of the topmost ones), else of the longest side.
+ * side (the longest of the topmost ones; the bottom one with `low`, as a loop round several meshes
+ * has it, away from theirs), else of the longest side; on a loop that crosses branches of the
+ * drawing (`lines`), in the longest stretch between them.
  */
-export function loopShape(polygon: Point[], clockwise: boolean, inset = LOOP_INSET): LoopShape | null {
+export function loopShape(polygon: Point[], clockwise: boolean, inset = LOOP_INSET, lines: Line[] = [], low = false): LoopShape | null {
   const outline = insetPolygon(polygon, inset);
   if (outline.length < 3) return null;
   const points = clockwise ? outline : [...outline].reverse();
   const n = points.length;
-  const sides = points.map((a, k) => ({ k, a, b: points[(k + 1) % n] }));
-  const along = (s: (typeof sides)[number]) => length(sub(s.b, s.a));
-  const fits = sides.filter((s) => along(s) >= LOOP_GAP + 2 * CORNER);
-  const top = Math.min(...fits.filter((s) => Math.abs(s.a.y - s.b.y) < 1e-6).map((s) => s.a.y));
-  const candidates = fits.filter((s) => Math.abs(s.a.y - s.b.y) < 1e-6 && Math.abs(s.a.y - top) < 1e-6);
-  const pool = candidates.length ? candidates : fits.length ? fits : sides;
-  const side = pool.reduce((best, s) => (along(s) > along(best) ? s : best));
-
+  // Each side's free stretches: between its corners and the branches crossing it.
+  const stretches = points.flatMap((a, k) => {
+    const b = points[(k + 1) % n];
+    const along = length(sub(b, a));
+    const cuts = crossings(a, b, lines);
+    const ends = [0, ...cuts, 1];
+    return ends.slice(1).map((t1, j) => {
+      const t0 = ends[j];
+      const margin = (j === 0 ? CORNER : CLEAR) + (j === ends.length - 2 ? CORNER : CLEAR);
+      return { k, a, b, t: (t0 + t1) / 2, free: (t1 - t0) * along - margin, along };
+    });
+  });
+  const fits = stretches.filter((s) => s.free >= LOOP_GAP);
+  const flat = (s: (typeof stretches)[number]) => Math.abs(s.a.y - s.b.y) < 1e-6;
+  const ys = fits.filter(flat).map((s) => s.a.y);
+  const top = low ? Math.max(...ys) : Math.min(...ys);
+  const candidates = fits.filter((s) => flat(s) && Math.abs(s.a.y - top) < 1e-6);
+  const pool = candidates.length ? candidates : fits.length ? fits : stretches;
+  const side = pool.reduce((best, s) => (s.free > best.free ? s : best));
   const u = unit(sub(side.b, side.a));
-  const middle = scale(add(side.a, side.b), 0.5);
-  const gap = Math.min(LOOP_GAP, along(side) / 2);
+  const middle = add(side.a, scale(sub(side.b, side.a), side.t));
+  const gap = Math.min(LOOP_GAP, side.along / 2);
   const start = add(middle, scale(u, gap / 2));
   const end = sub(middle, scale(u, gap / 2));
 
@@ -137,20 +173,163 @@ export function loopShape(polygon: Point[], clockwise: boolean, inset = LOOP_INS
 /** A part's id from the engine's piece id (`W1#b1` is a piece of `W1`). */
 const baseId = (id: string) => id.split('#')[0];
 
+/** The straight lines of the elements: each piece of a wire, a part from pin to pin (or from its middle to each of three). */
+function linesOf<E extends Placeable>(elements: E[], pins: (element: E) => Point[]): (Line & { id: string })[] {
+  const lines: (Line & { id: string })[] = [];
+  const push = (a: Point, b: Point, id: string) => lines.push(Object.assign([a, b] as Line, { id }));
+  for (const element of elements) {
+    if (element.kind === 'wire') {
+      const path = wirePoints(element);
+      for (let k = 1; k < path.length; k++) push(path[k - 1], path[k], element.id);
+      continue;
+    }
+    const points = pins(element);
+    if (points.length === 2) push(points[0], points[1], element.id);
+    else if (points.length > 2) for (const point of points) push({ x: element.x, y: element.y }, point, element.id);
+  }
+  return lines;
+}
+
+/** Whether `p` lies on a–b, strictly between its ends. */
+function between(a: Point, b: Point, p: Point): boolean {
+  const cross = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+  if (Math.abs(cross) > 1e-6) return false;
+  const dot = (p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y);
+  return dot > 1e-6 && dot < (b.x - a.x) ** 2 + (b.y - a.y) ** 2 - 1e-6;
+}
+
 /**
- * The face a loop of the engine (or a drawn one) goes round: the one with the same parts, wires
- * aside, that holds `anchor` if several do. `null` for a loop that is no face, such as one round
- * two meshes.
+ * The outline a loop goes round: the lines of its parts, and of the wires it names (all wires if
+ * it names none, as the engine's loops do), with every branch that leads nowhere taken away.
+ * `null` unless one single ring is left.
  */
-export function faceOfLoop(faces: Face[], members: string[], isWire: (id: string) => boolean, anchor?: Point): Face | null {
-  const parts = new Set(members.map(baseId).filter((id) => !isWire(id)));
-  if (!parts.size) return null;
-  const same = faces.filter((face) => {
-    const own = new Set(face.members.map(baseId).filter((id) => !isWire(id)));
-    return own.size === parts.size && [...own].every((id) => parts.has(id));
+export function loopPolygon<E extends Placeable>(elements: E[], pins: (element: E) => Point[], members: string[]): Point[] | null {
+  const ids = new Set(members.map(baseId));
+  const namesWires = elements.some((e) => e.kind === 'wire' && ids.has(e.id));
+  const taken = elements.filter((e) => (e.kind === 'wire' ? !namesWires || ids.has(e.id) : ids.has(e.id)));
+  const lines = linesOf(taken, pins);
+
+  // Split where an end of another line lies on one, as the faces are.
+  const vertices = new Map<string, Point>();
+  for (const [a, b] of lines) for (const p of [a, b]) vertices.set(pointKey(p), p);
+  const next = new Map<string, Set<string>>();
+  const link = (p: Point, q: Point) => {
+    if (pointKey(p) === pointKey(q)) return;
+    for (const [x, y] of [[p, q], [q, p]]) {
+      const set = next.get(pointKey(x)) ?? new Set<string>();
+      set.add(pointKey(y));
+      next.set(pointKey(x), set);
+    }
+  };
+  for (const [a, b] of lines) {
+    const inner = [...vertices.values()].filter((p) => between(a, b, p));
+    inner.sort((p, q) => length(sub(p, a)) - length(sub(q, a)));
+    const chain = [a, ...inner, b];
+    for (let k = 1; k < chain.length; k++) link(chain[k - 1], chain[k]);
+  }
+
+  // Take away the ends that lead nowhere, until none is left.
+  let pruned = true;
+  while (pruned) {
+    pruned = false;
+    for (const [key, set] of next) {
+      if (set.size > 1) continue;
+      for (const other of set) next.get(other)?.delete(key);
+      next.delete(key);
+      pruned = true;
+    }
+  }
+  if (next.size < 3 || [...next.values()].some((set) => set.size !== 2)) return null;
+
+  const [first] = next.keys();
+  const ring: Point[] = [];
+  let [previous, current] = ['', first];
+  do {
+    ring.push(vertices.get(current)!);
+    const step = [...next.get(current)!].find((key) => key !== previous)!;
+    [previous, current] = [current, step];
+  } while (current !== first && ring.length <= next.size);
+  return ring.length === next.size ? ring : null;
+}
+
+/**
+ * The faces taken together, as the loop round all of them: the sides they share drop out. `null`
+ * unless they make one area with one outline (no hole, not apart, not meeting at a corner only).
+ */
+export function mergeFaces(faces: Face[]): Face | null {
+  if (faces.length === 1) return faces[0];
+  if (!faces.length) return null;
+  const sides = new Map<string, { from: Point; to: Point; id: string }>();
+  for (const face of faces) {
+    face.polygon.forEach((from, k) => {
+      const to = face.polygon[(k + 1) % face.polygon.length];
+      sides.set(`${pointKey(from)}>${pointKey(to)}`, { from, to, id: face.sides[k] });
+    });
+  }
+  for (const key of [...sides.keys()]) {
+    const [from, to] = key.split('>');
+    if (sides.has(`${to}>${from}`)) {
+      sides.delete(key);
+      sides.delete(`${to}>${from}`);
+    }
+  }
+  const leaving = new Map<string, { from: Point; to: Point; id: string }[]>();
+  for (const side of sides.values()) {
+    const list = leaving.get(pointKey(side.from)) ?? [];
+    list.push(side);
+    leaving.set(pointKey(side.from), list);
+  }
+  if ([...leaving.values()].some((list) => list.length !== 1)) return null;
+  const [start] = sides.values();
+  const polygon: Point[] = [];
+  const ids: string[] = [];
+  let side = start;
+  do {
+    polygon.push(side.from);
+    ids.push(side.id);
+    side = leaving.get(pointKey(side.to))![0];
+  } while (side !== start && polygon.length <= sides.size);
+  if (polygon.length !== sides.size) return null;
+  const members = ids.filter((id, k) => ids.indexOf(id) === k);
+  return { polygon, members, sides: ids, area: faces.reduce((sum, f) => sum + f.area, 0) };
+}
+
+/** A face's centre of area. */
+export function centreOf(polygon: Point[]): Point {
+  let [area, x, y] = [0, 0, 0];
+  polygon.forEach((p, k) => {
+    const q = polygon[(k + 1) % polygon.length];
+    const cross = p.x * q.y - q.x * p.y;
+    area += cross;
+    x += (p.x + q.x) * cross;
+    y += (p.y + q.y) * cross;
   });
-  if (same.length <= 1 || !anchor) return same[0] ?? null;
-  return same.find((face) => inPolygon(face.polygon, anchor)) ?? same[0];
+  if (Math.abs(area) < 1e-9) return polygon[0];
+  return { x: x / (3 * area), y: y / (3 * area) };
+}
+
+/** What drawing loops in a circuit needs of it, found once: its faces and its lines. */
+export interface LoopCircuit<E extends Placeable> {
+  elements: E[];
+  pins: (element: E) => Point[];
+  faces: Face[];
+  lines: Line[];
+}
+
+export function loopCircuit<E extends Placeable>(elements: E[], pins: (element: E) => Point[], faces: Face[]): LoopCircuit<E> {
+  return { elements, pins, faces, lines: linesOf(elements, pins) };
+}
+
+/**
+ * A loop of the circuit by its parts, drawn along its outline: round one mesh `LOOP_INSET` in,
+ * round several further in by `OUTER_STEP` per mesh more, so the lines keep apart. `null` if its
+ * parts make no single ring.
+ */
+export function shapeOfLoop<E extends Placeable>(circuit: LoopCircuit<E>, members: string[], clockwise: boolean): LoopShape | null {
+  const polygon = loopPolygon(circuit.elements, circuit.pins, members);
+  if (!polygon) return null;
+  const meshes = circuit.faces.filter((face) => inPolygon(polygon, centreOf(face.polygon))).length;
+  return loopShape(polygon, clockwise, LOOP_INSET + OUTER_STEP * Math.max(0, meshes - 1), circuit.lines, meshes > 1);
 }
 
 /** How far `p` lies from the loop's line. */

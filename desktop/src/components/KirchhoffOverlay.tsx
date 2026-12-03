@@ -2,7 +2,7 @@ import type { Kirchhoff } from '../api';
 import { GRID, terminals, type EditorElement, type Point } from '../circuit/model';
 import { longestPiece } from '../schematic/geometry';
 import { facesOf } from '../schematic/taps';
-import { faceOfLoop, LOOP_COLOURS, loopShape, type LoopShape } from '../schematic/loops';
+import { LOOP_COLOURS, loopCircuit, shapeOfLoop, type LoopShape } from '../schematic/loops';
 import { useT } from '../i18n';
 import type { Rect } from '../schematic/labels';
 import type { ExtraLabel } from '../circuit/CircuitEditor';
@@ -111,18 +111,13 @@ const loopCentre = (anchor: Point): Point => ({ x: anchor.x * GRID, y: anchor.y 
 const pinsOf = (element: EditorElement) => Object.values(terminals(element)) as Point[];
 
 /**
- * Each loop of the solution drawn along its mesh, turning clockwise; `null` for one that goes
- * round no single mesh, which keeps the small round arrow at its anchor.
+ * Each loop of the solution drawn along its outline, turning clockwise; `null` for one whose parts
+ * make no single ring on the drawing, which keeps the small round arrow at its anchor.
  */
 export function loopShapes(solution: Kirchhoff, elements: EditorElement[]): (LoopShape | null)[] {
   if (!solution.loops.length) return [];
-  const faces = facesOf(elements, pinsOf);
-  const wires = new Set(elements.filter((e) => e.kind === 'wire').map((e) => e.id));
-  return solution.loops.map((loop) => {
-    const members = loop.members.filter((m) => !m.internal).map((m) => m.id);
-    const face = faceOfLoop(faces, members, (id) => wires.has(id), loopCentre(loop.anchor));
-    return face && loopShape(face.polygon, true);
-  });
+  const circuit = loopCircuit(elements, pinsOf, facesOf(elements, pinsOf));
+  return solution.loops.map((loop) => shapeOfLoop(circuit, loop.members.filter((m) => !m.internal).map((m) => m.id), true));
 }
 
 /** What a loop along its mesh covers: its sides, and its name beside the arrow. */

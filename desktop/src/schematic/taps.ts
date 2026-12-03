@@ -13,6 +13,8 @@ export interface Face {
   polygon: Point[];
   /** The parts and wires around it, each once, in the order of the outline. */
   members: string[];
+  /** The part or wire of each side, the one from `polygon[k]` to the next corner. */
+  sides: string[];
   /** Its area, in square drawing units. */
   area: number;
 }
@@ -165,10 +167,12 @@ export function facesOf<E extends Placeable>(elements: E[], pins: (element: E) =
       if (start.used) continue;
       const polygon: Point[] = [];
       const members: string[] = [];
+      const sides: string[] = [];
       let half = start;
       while (!half.used) {
         half.used = true;
         polygon.push(half.from);
+        sides.push(half.id);
         if (!members.includes(half.id)) members.push(half.id);
         const around = leaving.get(pointKey(half.to))!;
         const back = around.findIndex((h) => pointKey(h.to) === pointKey(half.from));
@@ -176,7 +180,7 @@ export function facesOf<E extends Placeable>(elements: E[], pins: (element: E) =
       }
       const area = signedArea(polygon);
       // Inner faces go round one way, the outside of each drawing the other.
-      if (area > 1e-6) faces.push({ polygon, members, area });
+      if (area > 1e-6) faces.push({ polygon, members, sides, area });
     }
   }
   return faces;
