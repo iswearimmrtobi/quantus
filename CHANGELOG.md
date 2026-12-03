@@ -323,8 +323,8 @@ and the versions follow [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - Circuit editor (Kirchhoff): a loop runs along the wires round its whole mesh, with one small gap
-  for its arrow and its name beside it, each loop in its own colour; pointed at, it shows a brighter
-  shade and its parts in that colour. A loop round several meshes runs further in, crossing the
+  for its arrow and its name beside it, each loop in its own colour; pointed at, it and its parts are
+  drawn thicker in its full colour. A loop round several meshes runs further in, crossing the
   branches between them, with its gap below, clear of theirs. Faces know the part of each side, and
   can be taken together as the loop round them (`mergeFaces`).
 - Handheld: the display's touch controller has an I²C bus of its own: TP_SDA on GPIO22 (header

@@ -2043,7 +2043,7 @@ select option {
 }
 /*
  * Each loop in its own colour, from the Geometry view's (not those of the current arrows or of
- * the highlight); pointed at, a brighter shade, and its parts in it.
+ * the highlight); pointed at, a thicker line in its full colour, and its parts drawn thicker in it.
  */
 :root {
   --loop-0: var(--geometry-0);
@@ -2059,7 +2059,7 @@ select option {
 .kirchhoff-loop.loop-c2 { --loop: var(--loop-2); }
 .kirchhoff-loop.loop-c3 { --loop: var(--loop-3); }
 .kirchhoff-loop.active {
-  --loop-shade: color-mix(in srgb, var(--loop) 65%, var(--text));
+  --loop-shade: var(--loop);
 }
 .kirchhoff-loop path {
   fill: none;
@@ -2075,7 +2075,7 @@ select option {
 }
 .kirchhoff-loop.active path {
   stroke: var(--loop-shade);
-  stroke-width: 2.2;
+  stroke-width: 3;
 }
 .kirchhoff-loop.active polygon,
 .kirchhoff-loop.active .kirchhoff-loop-name {
@@ -2087,10 +2087,13 @@ select option {
   stroke-dasharray: none;
   pointer-events: stroke;
 }
-svg:has(.kirchhoff-loop.active.loop-c0) .part.highlighted :is(.symbol, .wire) { stroke: color-mix(in srgb, var(--loop-0) 65%, var(--text)); }
-svg:has(.kirchhoff-loop.active.loop-c1) .part.highlighted :is(.symbol, .wire) { stroke: color-mix(in srgb, var(--loop-1) 65%, var(--text)); }
-svg:has(.kirchhoff-loop.active.loop-c2) .part.highlighted :is(.symbol, .wire) { stroke: color-mix(in srgb, var(--loop-2) 65%, var(--text)); }
-svg:has(.kirchhoff-loop.active.loop-c3) .part.highlighted :is(.symbol, .wire) { stroke: color-mix(in srgb, var(--loop-3) 65%, var(--text)); }
+svg:has(.kirchhoff-loop.active) .part.highlighted :is(.symbol, .wire) {
+  stroke-width: 3;
+}
+svg:has(.kirchhoff-loop.active.loop-c0) .part.highlighted :is(.symbol, .wire) { stroke: var(--loop-0); }
+svg:has(.kirchhoff-loop.active.loop-c1) .part.highlighted :is(.symbol, .wire) { stroke: var(--loop-1); }
+svg:has(.kirchhoff-loop.active.loop-c2) .part.highlighted :is(.symbol, .wire) { stroke: var(--loop-2); }
+svg:has(.kirchhoff-loop.active.loop-c3) .part.highlighted :is(.symbol, .wire) { stroke: var(--loop-3); }
 .kirchhoff-loop-name {
   font-family: 'KaTeX_Math', serif;
   font-style: italic;
