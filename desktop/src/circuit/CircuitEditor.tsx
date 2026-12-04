@@ -86,7 +86,7 @@ interface Props {
   partName?(element: EditorElement): string | null;
 }
 
-export const PALETTE: EditorKind[] = ['voltageSource', 'currentSource', 'resistor', 'potentiometer', 'powerLoad', 'wire', 'ground'];
+export const PALETTE: EditorKind[] = ['voltageSource', 'currentSource', 'acVoltageSource', 'acCurrentSource', 'resistor', 'capacitor', 'inductor', 'impedance', 'potentiometer', 'powerLoad', 'wire', 'ground'];
 
 export function CircuitEditor({
   elements,
