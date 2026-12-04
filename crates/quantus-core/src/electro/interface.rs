@@ -331,7 +331,7 @@ pub fn sweep_circuit(settings: &Settings, request: &SweepRequest) -> Result<Swee
                 .into(),
                 frequency: frequency(&mark.frequency)?,
                 magnitude: suffixed(&calculator, &mark.magnitude, "\\,\\mathrm{dB}", "dB")?,
-                phase: suffixed(&calculator, &mark.phase, "^{\\circ}", "°")?,
+                phase: degrees(&calculator, &mark.phase)?,
             })
         })
         .collect::<Result<Vec<_>>>()?;
@@ -350,6 +350,18 @@ pub fn sweep_circuit(settings: &Settings, request: &SweepRequest) -> Result<Swee
 fn suffixed(calculator: &LatexCalculator, value: &Value, latex: &str, unit: &str) -> Result<ValueResponse> {
     let response = known(calculator, &PhysicalQuantity::dimensionless(value.clone()))?;
     Ok(ValueResponse { result: response.result.map(|r| format!("{r}{latex}")), unit: Some(unit.into()), ..response })
+}
+
+/// A plain number of degrees, with the unit `°`.
+fn degrees(calculator: &LatexCalculator, value: &Value) -> Result<ValueResponse> {
+    let response = known(calculator, &PhysicalQuantity::dimensionless(value.clone()))?;
+    Ok(ValueResponse { result: response.result.as_deref().map(in_degrees_latex), unit: Some("°".into()), ..response })
+}
+
+/// `shown` with a degree sign. A number in scientific form is braced first, so its exponent and
+/// the sign are not a double superscript.
+fn in_degrees_latex(shown: &str) -> String {
+    if shown.contains('^') { format!("{{{shown}}}^{{\\circ}}") } else { format!("{shown}^{{\\circ}}") }
 }
 
 fn circuit_of(calculator: &LatexCalculator, request: &CircuitRequest) -> Result<Circuit> {
@@ -769,7 +781,7 @@ fn polar(q: &PhysicalQuantity) -> Result<(PhysicalQuantity, Option<Value>)> {
 fn with_phase(calculator: &LatexCalculator, response: &mut ValueResponse, degrees: Option<Value>) -> Result<()> {
     if let Some(degrees) = degrees {
         let (value, _, shown) = calculator.present(&PhysicalQuantity::dimensionless(degrees))?;
-        response.phase = Some(format!("{shown}^{{\\circ}}"));
+        response.phase = Some(in_degrees_latex(&shown));
         response.phase_value = Some(value.to_plain_string());
     }
     Ok(())
@@ -831,7 +843,7 @@ fn value_of(calculator: &LatexCalculator, circuit: &Circuit, output: &Output, ph
             };
             let (number, _, result) = calculator.present(&with_prefix(shown.simplify()?, calculator.precision())?)?;
             let result = if value.is_dimensionless() { format!("{result}\\,\\%") } else { result };
-            let plain = |latex: &str| latex.replace("{,}", ",").replace("\\,\\mathrm{", " ").replace("\\,\\%", " %").replace('}', "");
+            let plain = |latex: &str| latex.replace("{,}", ",").replace("\\,\\mathrm{", " ").replace("\\,\\%", " %").replace(['{', '}'], "");
             let mut response = ValueResponse {
                 result: Some(result.clone()),
                 value: Some(number.to_plain_string()),
@@ -954,6 +966,7 @@ mod tests {
         let r = phasor(&calculator, &volt(Value::ratio(-3, 1000))).unwrap();
         assert_eq!(shown(&r), ("3\\,\\mathrm{mV}".into(), Some("180^{\\circ}".into()), Some("180".into())));
         assert_eq!(phasor(&calculator, &volt(Value::int(5))).unwrap().phase.as_deref(), Some("0^{\\circ}"));
+        assert_eq!(in_degrees_latex("2{,}02 \\cdot 10^{-6}"), "{2{,}02 \\cdot 10^{-6}}^{\\circ}");
         // 0 has no phase.
         let r = phasor(&calculator, &volt(Value::zero())).unwrap();
         assert_eq!((r.phase, r.phase_value), (None, None));
