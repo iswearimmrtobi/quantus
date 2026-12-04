@@ -250,6 +250,9 @@ export const nodePlace = (point: Point): Place => ({
 });
 
 
+/** A known value's LaTeX, a phasor's as magnitude ∠ phase. */
+const phasorLatex = (value: CircuitValue) => (value.phase ? `${value.result}\\angle ${value.phase}` : value.result!);
+
 /** A computed value on the canvas: set in KaTeX when known, amber when relative, greyed out when not. */
 export function Value({ label, value }: { label: string; value: CircuitValue }) {
   const shown = value.status !== 'unknown' && value.result !== null;
@@ -257,7 +260,7 @@ export function Value({ label, value }: { label: string; value: CircuitValue }) 
     <div className="canvas-value" title={value.text ?? undefined}>
       <span className="value-label">{label} =</span>{' '}
       {shown ? (
-        <Katex latex={value.result!} className={value.status === 'relative' ? 'value-relative' : undefined} />
+        <Katex latex={phasorLatex(value)} className={value.status === 'relative' ? 'value-relative' : undefined} />
       ) : (
         <span className="value-unknown">?</span>
       )}
