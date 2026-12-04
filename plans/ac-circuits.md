@@ -367,7 +367,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
 - [x] `test/circuits/`: `ac-rc-lowpass.json`, `ac-rlc-series.json`, `ac-coupling.json`,
   `ac-cable.json`. Save them from the running app so they carry positions, and add them to
   `test/circuits/README.md`. `desktop/src-tauri/src/tests.rs` solves every file in the folder.
-- [ ] `design/electronics-module.md`: §2 scope (AC by superposition), §4.2 the parts, §6 complex
+- [x] `design/electronics-module.md`: §2 scope (AC by superposition), §4.2 the parts, §6 complex
   MNA (with the A1 result), §7 the new JSON fields, §10 step 6 done.
 - [ ] `docs/docs/guides/ac-circuits.md` (new; link it from `electronics.md`):
   - the parts

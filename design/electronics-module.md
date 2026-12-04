@@ -1,6 +1,6 @@
 # Quantus – Electronics Mode (Specification)
 
-A fourth mode for Quantus ("Elektronik" in the UI): a graphical circuit calculator for purely passive DC circuits (no diodes): resistor networks, voltage drop, cable calculations.
+A fourth mode for Quantus ("Elektronik" in the UI): a graphical circuit calculator for passive linear circuits (no diodes): resistor networks, voltage drop, cable calculations, and AC circuits with capacitors, inductors and impedances (§6.6).
 
 Target example: *100 m copper cable with 2.0 mm² and a 10 Ω load resistor – what is the voltage drop across the cable (material x)?*
 
@@ -11,7 +11,7 @@ Target example: *100 m copper cable with 2.0 mm² and a 10 Ω load resistor – 
 1. **Nothing is guessed.** If an input is missing, the result is `Unknown(reason)`, e.g. "supply voltage missing". There are no silent defaults (exception: temperature, see 4.3).
 2. **Wires are ideal (R = 0) by default.** As soon as material, length and cross-section are given, the wire resistance is applied automatically. There is no switch and no mode (not to be confused with the application mode of section 3).
 3. **The return conductor emerges from the topology.** If the current path is source → wire → load → wire → source, there are two wires in the network. There is no "outbound and return" flag.
-4. **L and C are 0 by default** (wire inductance and capacitance). They only take effect once specified, and only in AC (phase 6).
+4. **L and C are 0 by default** (wire inductance and capacitance). They only take effect once specified, and only at a frequency above 0 Hz (§6.6).
 5. **Units and exactness** go through the existing `PhysicalQuantity` / `Value` types of `quantus-core`. The linear solver is exact (rational arithmetic); decimals only appear at the output boundary, like everywhere else in Quantus.
 
 ---
@@ -24,8 +24,8 @@ Target example: *100 m copper cable with 2.0 mm² and a 10 Ω load resistor – 
 | Wire | R = 0 until material, length and cross-section are complete |
 | L and C | 0 by default |
 | Temperature | Optional; 20 °C if not given (with a note on the result) |
-| Scope v1 | DC only; data model allows AC later |
-| Components v1 | Resistor, wire, voltage source, current source, potentiometer, constant-power load |
+| Scope | DC, and AC by superposition: each frequency is solved on its own with the other sources switched off, and the results are added (§6.6) |
+| Components | Resistor, wire, voltage source, current source, potentiometer, constant-power load; capacitor, inductor, impedance, AC voltage source, AC current source |
 | Application mode | New `Mode::Electronics` in `Settings`, switched in the top bar next to Algebra / Physik / Imaginär |
 | Input | Graphical schematic editor, hand-written SVG in React (no new frontend dependency) |
 | Display | All values live on elements and nodes, `Unknown` greyed out |
@@ -59,18 +59,27 @@ Target example: *100 m copper cable with 2.0 mm² and a 10 Ω load resistor – 
 - All elements and nodes have stable IDs (to map results back to the editor).
 - Editor metadata (x, y, rotation) lives on the element but is irrelevant to the solver.
 
-### 4.2 Elements (v1)
+### 4.2 Elements
 
 | Element | Parameters | Note |
 |---|---|---|
 | `Resistor` | R | Missing value → `Unknown` |
 | `Wire` | material, length, area, temp, r_override, l_per_m, c_per_m | see 4.3 |
-| `VoltageSource` | U, optional internal resistance | ideal DC source |
-| `CurrentSource` | I, optional internal conductance | ideal DC source |
+| `VoltageSource` | U, optional internal resistance, optional `Ac { frequency, phase }` | DC without `ac` |
+| `CurrentSource` | I, optional internal conductance, optional `Ac { frequency, phase }` | DC without `ac` |
 | `Potentiometer` | R_total, wiper position (0..1) | modelled as two partial resistors |
-| `PowerLoad` | P | nonlinear, see 6.2 |
+| `PowerLoad` | P | nonlinear, see 6.2; refused next to an AC source |
+| `Capacitor` | C | open at 0 Hz, admittance iωC above |
+| `Inductor` | L | short at 0 Hz, admittance 1/(iωL) above |
+| `Impedance` | Z, complex (`3+4j`, `5\angle 30°`); Re Z ≥ 0 | Re Z at 0 Hz |
 
-Later: `Capacitor`, `Inductor` (DC: open / short circuit, only relevant in AC).
+The AC sources are their own parts in the editor (`acVoltageSource`, `acCurrentSource`); in the
+engine they are the DC sources with `ac` set. U and I are RMS values; the phase is 0° when absent,
+and a plain number is in degrees. The sign convention is the same for every part: the voltage is
+φ(a) − φ(b), the current flows from a to b.
+
+The Kirchhoff mode stays resistive: it refuses AC sources, capacitors, inductors and impedances
+with a message.
 
 ### 4.3 Wire
 
@@ -125,7 +134,7 @@ All arithmetic uses `Value`, so the linear parts are exact. Results are formatte
 - **Ideal wire (R = 0):** stamped as a 0 V source (equation `V_a − V_b = 0`, current as an extra variable). The current through the wire comes out directly.
 - Results: node voltages, branch currents, power dissipation and voltage drop per element.
 - Error cases with clear messages (as `QuantusError`, never NaN): floating nodes, short circuit (e.g. an ideal loop or an ideal wire in parallel with a voltage source), singular matrix.
-- Preparation for AC: `Value` already has the imaginary unit `I`, so a complex MNA only needs complex stamps, not a new number type.
+- AC uses the same MNA with complex admittances, see §6.5 and §6.6.
 
 ### 6.2 Power Load (nonlinear)
 
@@ -171,6 +180,29 @@ RLC (10 Ω, 100 mH, 100 µF) and at resonance, and RC ladders of 4 and 9 section
   `Pow(…, 1/2)` and is not normalised, so moduli are not compared with `==`. `is_negative` refuses a
   complex value (`NotReal`), and `argument(0)` is an error, so a zero phasor has no phase.
 
+### 6.6 AC by superposition
+
+- **Harmonics.** The engine collects the distinct frequencies of all sources, a DC source counting
+  as 0 Hz, and solves once per frequency. In each solve the sources of the other frequencies are
+  switched off: a voltage source becomes its internal resistance (a short without one), a current
+  source its internal conductance (open without one).
+- **Admittances** at ω = 2πf: R → 1/R, C → iωC, L → 1/(iωL), Z → 1/Z. At 0 Hz a capacitor is open,
+  an inductor is a short and an impedance is Re Z, and the exact DC solver of §6.1 runs. Above 0 Hz
+  the rounded complex solve of §6.5 runs.
+- **Source phasors** are U·(cos φ + i·sin φ).
+- **Wire π-model.** A wire with L′ or C′ (per metre, times its length) becomes R and L = L′·length
+  in series, through an internal node the response leaves out, and C/2 from each end to ground
+  (C = C′·length). C′ is therefore taken against ground, with a note. At 0 Hz only R remains.
+- **Power per harmonic.** S = U·I\*; P = Re S, Q = Im S, and the apparent power is |U|·|I|.
+- **One harmonic.** The results are its phasors: magnitude and phase.
+- **Several harmonics.** U = √Σ|U_k|² and I = √Σ|I_k|² (RMS, no phase), P = ΣP_k, Q = ΣQ_k and
+  S = U·I. Each harmonic is also reported on its own.
+- **Impedance.** For a passive part in a circuit of one harmonic, U/I as a complex value.
+- **Refusals.** A power load next to a source above 0 Hz is an error, because superposition needs a
+  linear network. An AC source without a frequency leaves every result `Unknown`, naming the source.
+  Reverse solving refuses a circuit with a frequency above 0 Hz.
+- **A pure DC circuit** gives exactly the response it gave before AC existed.
+
 ---
 
 ## 7. Interface (JSON)
@@ -179,6 +211,7 @@ Same conventions as `api.rs`: camelCase field names, absent values as `null`, er
 
 - **Input (`CircuitRequest`):** list of nodes and elements with IDs, parameters and connections; optionally a reverse-solve request (unknown, target quantity, target value). Parameters are given as the text the user typed (value plus unit, e.g. `"2mm^2"`) and parsed by the existing quantity parser, so the editor accepts exactly what the calculator accepts. `precision` is optional, as in `CalculationRequest`.
 - **Output (`CircuitResponse`):** per element and node ID the computed values as `Known` or `Unknown(reason)`. A known value carries what a calculation response carries (`result` as LaTeX, plain `value`, `unit`). Plus notes (warnings) and errors.
+- **AC fields.** An element may carry `c`, `l` and `z` (capacitor, inductor, impedance), `f` and `phase` (AC sources), and a wire `lPerM` and `cPerM`. A known value of an AC circuit carries `phase` (LaTeX, in degrees) and `phaseValue` (degrees, unformatted) when it is a phasor. An element result adds `reactive` (var), `apparent` (VA), `impedance` and, with several frequencies, `harmonics` (`frequency`, `voltage`, `current`, `power`, `reactive` per frequency); a node result adds `harmonics` (`frequency`, `voltage`), and the response `frequencies`. All of them are left out of a DC response.
 - The frontend maps results to the corresponding element via its ID. The TypeScript types go to `desktop/src/api.ts`, next to `Calculation`.
 
 ---
@@ -236,7 +269,7 @@ Each step is one commit on `master`, built and tested before the next.
 3. Power load (Newton) and reverse solving.
 4. `Mode::Electronics`, JSON interface (`api.rs`) and Tauri command.
 5. Schematic editor (React/SVG) with live display, then load and save as JSON.
-6. Later: AC (complex impedances via `Value::I`, capacitor and inductor, π-model of the wire with `R + jωL` in series and C/2 at both ends in shunt, output as magnitude and phase).
+6. AC (done, `plans/ac-circuits.md` stage A): complex admittances, capacitor, inductor and impedance, AC sources solved by superposition, the π-model of the wire with `R + jωL` in series and C/2 at both ends in shunt, output as magnitude and phase.
 
 ---
 
