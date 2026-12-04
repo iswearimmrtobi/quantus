@@ -298,8 +298,22 @@ export interface CircuitValue {
   phaseValue?: string | null;
 }
 
+/** An element at one frequency of a circuit with several; `reactive` is left out at 0 Hz. */
+export interface CircuitHarmonic {
+  frequency: CircuitValue;
+  voltage: CircuitValue;
+  current: CircuitValue;
+  power: CircuitValue;
+  reactive?: CircuitValue;
+}
+
 export interface CircuitResponse {
-  nodes: { id: number; voltage: CircuitValue }[];
+  nodes: {
+    id: number;
+    voltage: CircuitValue;
+    /** The voltage at each frequency, when there are several. */
+    harmonics?: { frequency: CircuitValue; voltage: CircuitValue }[];
+  }[];
   elements: {
     id: string;
     voltage: CircuitValue;
@@ -308,9 +322,18 @@ export interface CircuitResponse {
     /** Given, or U/I; `null` for a source. */
     resistance: CircuitValue | null;
     notes: string[];
+    /** Reactive power Q and apparent power S; left out in a DC circuit. */
+    reactive?: CircuitValue;
+    apparent?: CircuitValue;
+    /** U/I of a passive part, in an AC circuit with one frequency. */
+    impedance?: CircuitValue;
+    /** The values at each frequency, when there are several; the values above are then the totals. */
+    harmonics?: CircuitHarmonic[];
   }[];
   /** The parameter found; the values above are those with it. */
   reverse: { element: string; parameter: ReverseParameter; value: CircuitValue } | null;
+  /** The distinct frequencies of the sources, when there is AC. */
+  frequencies?: CircuitValue[];
 }
 
 /** A grid point, in grid steps. */
