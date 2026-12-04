@@ -118,6 +118,21 @@ describe('nodes', () => {
     expect(r1).not.toHaveProperty('r');
   });
 
+  it('sends the values of the AC parts', () => {
+    const ac = [
+      ...loop.map((e) => (e.id === 'V1' ? { ...e, kind: 'acVoltageSource' as const, f: '50Hz', phase: '30' } : e)),
+      at('capacitor', 'C1', 80, 160, 1, { c: '10\\mu F' }),
+      at('inductor', 'L1', 240, 80, 1, { l: '2mH' }),
+      at('impedance', 'Z1', 320, 80, 1, { z: '3+4j' }),
+    ];
+    const elements = toRequest(ac, numberNodes(ac)).elements;
+    const byId = (id: string) => elements.find((e) => e.id === id)!;
+    expect(byId('V1')).toMatchObject({ kind: 'acVoltageSource', u: '10V', f: '50Hz', phase: '30' });
+    expect(byId('C1')).toMatchObject({ kind: 'capacitor', c: '10\\mu F' });
+    expect(byId('L1')).toMatchObject({ kind: 'inductor', l: '2mH' });
+    expect(byId('Z1')).toMatchObject({ kind: 'impedance', z: '3+4j' });
+  });
+
   it('keeps a file round trip', () => {
     expect(fromFile(toFile(loop))).toEqual(loop);
     expect(toFile(loop)).not.toHaveProperty('frames');
