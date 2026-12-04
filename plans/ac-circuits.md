@@ -334,27 +334,29 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
 - [x] Check: `npm run typecheck`, `npx vitest run src/circuit`, `cargo test -p quantus-texts`.
 
 ### A8 Frontend: symbols, labels, inspector (`desktop/src/circuit/kit.tsx`)
-- [ ] `Symbol` gets these cases:
+- [x] `Symbol` gets these cases:
   - **capacitor**: leads to ±6, two plates at x = ±6, 28 high
   - **inductor**: four semicircle arcs from −20 to 20, leads beyond
   - **impedance**: the resistor box with a small "Z" inside
   - **acVoltageSource** and **acCurrentSource**: the circle of the DC source with a sine wave
     inside instead of the line or arrow; the current source keeps its arrow beside the circle
-- [ ] `Value` (the canvas label): with `value.phase`, show `result ∠ phase` in KaTeX
+- [x] `Value` (the canvas label): with `value.phase`, show `result ∠ phase` in KaTeX
   (`${result}\\angle ${phase}`). Several harmonics give totals with no phase; show "eff" after
-  the label: `U_eff =`.
-- [ ] `plainValue`: the same rules in plain text (`U = 162.6 V ∠ −45°`).
-- [ ] `CircuitInspector`:
+  the label: `U_eff =`. Done as the text `result.rms` ("rms" in English, "eff" in German), for U,
+  I and the potentials only: P and Q are sums and S = U·I, not RMS values.
+- [x] `plainValue`: the same rules in plain text (`U = 162.6 V ∠ −45°`).
+- [x] `CircuitInspector`:
   - Result rows for the totals: voltage, current, power, then `reactive`, `apparent` and
     `impedance` when present.
   - `ResultRow` shows the phase.
   - With `result.harmonics`, a block per harmonic: a heading `f = 50 Hz`, then U, I, P and Q
     rows. The DC harmonic is headed "DC" (`result.dc`, new key).
-  - New keys `result.frequency` and `result.total` (from A7), where they are used.
-- [ ] Node labels in the editor (`voltages` in `ElectronicsView.tsx`) pass the whole
+  - New keys `result.frequency` and `result.total` (from A7), where they are used: "Total"
+    heads the totals when there are several frequencies, "Frequency f = 50 Hz" each harmonic.
+- [x] Node labels in the editor (`voltages` in `ElectronicsView.tsx`) pass the whole
   `CircuitValue`, so the phase shows there too. Check that `nodePlace` still finds room for the
   longer label.
-- [ ] `desktop/src/circuit/picture.test.tsx`: a picture with a C, an L and an AC source renders
+- [x] `desktop/src/circuit/picture.test.tsx`: a picture with a C, an L and an AC source renders
   and contains `∠`.
 - [ ] Check: `npm run typecheck`, `npx vitest run src/circuit src/schematic`, and a manual run
   with `npm run dev`:
