@@ -12,7 +12,7 @@ use std::{fs, io};
 
 use quantus_core::api::{
     self, AnalysisRequest, AnalysisResponse, ApiError, AreaRequest, AreaResponse, CalculationRequest,
-    CalcRequest, CalculationResponse, HistoryEntry, ModeInputs, NewSessionRequest, SessionInfo, CircuitRequest, FreeVariable, SolveRequest, CircuitResponse, ConstantCategory, DistributionRequest, DistributionResponse, EngineeringRequest, EngineeringResponse, GeometryRequest, GeometryResponse, LogicRequest, LogicResponse, ViewRequest, ViewResponse, KirchhoffRequest, KirchhoffResponse, EquationCheckRequest, EquationCheckResponse,
+    CalcRequest, CalculationResponse, HistoryEntry, ModeInputs, NewSessionRequest, SessionInfo, CircuitRequest, SweepRequest, SweepResponse, FreeVariable, SolveRequest, CircuitResponse, ConstantCategory, DistributionRequest, DistributionResponse, EngineeringRequest, EngineeringResponse, GeometryRequest, GeometryResponse, LogicRequest, LogicResponse, ViewRequest, ViewResponse, KirchhoffRequest, KirchhoffResponse, EquationCheckRequest, EquationCheckResponse,
     LinearSystemRequest, LinearSystemResponse, IntersectionRequest, IntersectionResponse, SampleRequest, SampleResponse, SplineRequest, SplineResponse, StatisticsRequest, StatisticsResponse, TableRequest, TableResponse, TangentRequest, TangentResponse, UnitCategory,
     VariableResponse,
 };
@@ -177,6 +177,13 @@ pub fn solve_circuit(
 ) -> Result<CircuitResponse, ApiError> {
     let settings = engine.with(|store| api::get_settings(store));
     api::solve_circuit(&settings, &request)
+}
+
+/// The frequency response of a circuit; stateless like `solve_circuit`.
+#[tauri::command]
+pub fn sweep_circuit(engine: State<Engine>, request: SweepRequest) -> Result<SweepResponse, ApiError> {
+    let settings = engine.with(|store| api::get_settings(store));
+    api::sweep_circuit(&settings, &request)
 }
 
 /// A Geometry scene and a task on it. Stateless: the scene is saved with the mode inputs.
