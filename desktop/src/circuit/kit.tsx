@@ -141,6 +141,9 @@ function Symbol({ kind }: { kind: EditorKind }) {
       );
     case 'capacitor':
       return <path d={`M${-HALF} 0H-6M6 0H${HALF}M-6 -14V14M6 -14V14`} />;
+    case 'inductor':
+      // Four half turns of radius 5, bulging to one side.
+      return <path d={`M${-HALF} 0H-20a5 5 0 0 1 10 0a5 5 0 0 1 10 0a5 5 0 0 1 10 0a5 5 0 0 1 10 0H${HALF}`} />;
     case 'potentiometer':
       return (
         <>
