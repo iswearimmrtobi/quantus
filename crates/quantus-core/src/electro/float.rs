@@ -1,5 +1,6 @@
-//! Floating-point arithmetic for the frequency response: a complex number [`C64`]. The phasor
-//! analysis is exact; a sweep over hundreds of frequencies uses this instead.
+//! Floating-point arithmetic for the frequency response and the transient: a complex number
+//! [`C64`] and a dense linear solver [`solve_dense`] over `f64` or `C64`. The phasor analysis is
+//! exact; a sweep over hundreds of frequencies uses this instead.
 
 use std::ops::{Add, Div, Mul, Neg, Sub};
 
@@ -85,6 +86,68 @@ impl Neg for C64 {
     }
 }
 
+/// A number [`solve_dense`] works with: `f64` (real, for the transient) or [`C64`] (phasors).
+pub trait FloatScalar: Copy + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self> + Div<Output = Self> + Neg<Output = Self> {
+    const ZERO: Self;
+    const ONE: Self;
+    /// The size used to pick a pivot.
+    fn magnitude(self) -> f64;
+}
+
+impl FloatScalar for f64 {
+    const ZERO: f64 = 0.0;
+    const ONE: f64 = 1.0;
+    fn magnitude(self) -> f64 {
+        self.abs()
+    }
+}
+
+impl FloatScalar for C64 {
+    const ZERO: C64 = C64::ZERO;
+    const ONE: C64 = C64::ONE;
+    fn magnitude(self) -> f64 {
+        self.abs()
+    }
+}
+
+/// A pivot below this fraction of the largest entry in its column counts as zero.
+const SINGULAR: f64 = 1e-13;
+
+/// Solves the augmented system `[A | b]` (`size` rows of `size + 1` entries) by Gaussian
+/// elimination with partial pivoting by magnitude. `None` if A is singular: a pivot is below
+/// [`SINGULAR`] of the largest entry of its column in A, or a result is not finite.
+pub fn solve_dense<T: FloatScalar>(mut matrix: Vec<Vec<T>>, size: usize) -> Option<Vec<T>> {
+    let scale: Vec<f64> = (0..size).map(|c| matrix.iter().map(|row| row[c].magnitude()).fold(0.0, f64::max)).collect();
+    for col in 0..size {
+        let pivot = (col..size).max_by(|&a, &b| matrix[a][col].magnitude().total_cmp(&matrix[b][col].magnitude()))?;
+        let size_of_pivot = matrix[pivot][col].magnitude();
+        if size_of_pivot.is_nan() || size_of_pivot <= SINGULAR * scale[col] {
+            return None;
+        }
+        matrix.swap(col, pivot);
+        let p = matrix[col][col];
+        for row in col + 1..size {
+            let factor = matrix[row][col] / p;
+            if factor.magnitude() == 0.0 {
+                continue;
+            }
+            let (top, bottom) = matrix.split_at_mut(row);
+            for (target, &source) in bottom[0][col..].iter_mut().zip(&top[col][col..]) {
+                *target = *target - factor * source;
+            }
+        }
+    }
+    let mut x = vec![T::ZERO; size];
+    for row in (0..size).rev() {
+        let mut sum = matrix[row][size];
+        for k in row + 1..size {
+            sum = sum - matrix[row][k] * x[k];
+        }
+        x[row] = sum / matrix[row][row];
+    }
+    x.iter().all(|v| v.magnitude().is_finite()).then_some(x)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -122,5 +185,35 @@ mod tests {
         assert_eq!(C64::new(-1.0, 0.0).arg(), std::f64::consts::PI);
         assert_eq!(C64::ZERO.arg(), 0.0);
         assert!(C64::new(1e300, 1e300).abs().is_finite());
+    }
+
+    #[test]
+    fn a_real_system_is_solved_with_pivoting() {
+        // The first pivot is 0, so the rows must be swapped: x = 1, y = 2, z = 3.
+        let m = vec![vec![0.0, 2.0, 1.0, 7.0], vec![1.0, 1.0, 1.0, 6.0], vec![2.0, 1.0, -1.0, 1.0]];
+        let x = solve_dense(m, 3).unwrap();
+        for (got, want) in x.iter().zip([1.0, 2.0, 3.0]) {
+            assert!((got - want).abs() < 1e-14);
+        }
+    }
+
+    #[test]
+    fn a_complex_system_is_solved() {
+        // (1 + i)·x + y = 3 + i, x − i·y = 1 − 2i: x = 1, y = 2.
+        let i = C64::I;
+        let m = vec![vec![C64::ONE + i, C64::ONE, C64::new(3.0, 1.0)], vec![C64::ONE, -i, C64::new(1.0, -2.0)]];
+        let x = solve_dense(m, 2).unwrap();
+        assert!(close(x[0], C64::ONE));
+        assert!(close(x[1], C64::new(2.0, 0.0)));
+    }
+
+    #[test]
+    fn a_singular_matrix_gives_none() {
+        // The second row is twice the first, with rounding left over after elimination.
+        let m = vec![vec![0.1, 0.3, 1.0], vec![0.2, 0.6, 2.0]];
+        assert_eq!(solve_dense(m, 2), None);
+        let m = vec![vec![C64::ONE, C64::I, C64::ONE], vec![C64::I, -C64::ONE, C64::I]];
+        assert_eq!(solve_dense(m, 2), None);
+        assert_eq!(solve_dense(vec![vec![0.0, 1.0]], 1), None);
     }
 }
