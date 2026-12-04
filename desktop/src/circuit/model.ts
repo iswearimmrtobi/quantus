@@ -67,7 +67,7 @@ const PREFIX: Record<EditorKind, string> = {
   voltageSource: 'V',
   currentSource: 'I',
   potentiometer: 'P',
-  powerLoad: 'L',
+  powerLoad: 'PL',
   capacitor: 'C',
   inductor: 'L',
   impedance: 'Z',
