@@ -129,6 +129,9 @@ export function circuitKit(palette: EditorKind[]): PartKit<EditorElement, Editor
   };
 }
 
+/** One period of a sine across the circle of an AC source. */
+const SINE = 'M-9 0C-7 -9 -2.5 -9 0 0S7 9 9 0';
+
 /** The symbol of a kind in its own coordinates: terminals at (±HALF, 0), the wiper at (0, −HALF). */
 function Symbol({ kind }: { kind: EditorKind }) {
   switch (kind) {
@@ -174,6 +177,24 @@ function Symbol({ kind }: { kind: EditorKind }) {
           <path d={`M${-HALF} 0H-14M14 0H${HALF}`} />
           <circle r="14" />
           <path d="M-8 0H8M3 -4L8 0L3 4" />
+        </>
+      );
+    case 'acVoltageSource':
+      return (
+        <>
+          <path d={`M${-HALF} 0H-14M14 0H${HALF}`} />
+          <circle r="14" />
+          <path d={SINE} />
+        </>
+      );
+    case 'acCurrentSource':
+      // The arrow beside the circle, since the sine takes its inside.
+      return (
+        <>
+          <path d={`M${-HALF} 0H-14M14 0H${HALF}`} />
+          <circle r="14" />
+          <path d={SINE} />
+          <path d="M-8 -21H8M3 -25L8 -21L3 -17" />
         </>
       );
     case 'powerLoad':
