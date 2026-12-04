@@ -192,7 +192,7 @@ export function straightPieces(elements: EditorElement[]): EditorElement[] {
 
 /**
  * Numbers the points where terminals sit. Ground is the point of a ground symbol; without one it
- * is the negative terminal of the first voltage source, so a drawn source-and-load circuit
+ * is the negative terminal of the first voltage source, DC or AC, so a drawn source-and-load circuit
  * works without ceremony. A terminal in the middle of an ideal wire is a junction and shares the
  * node of the wire's start, of every such wire it sits on; a resistive wire is joined only at its
  * ends.
@@ -210,7 +210,7 @@ export function numberNodes(elements: EditorElement[]): Nodes {
   }
   const grounded = ground !== null;
   if (ground === null) {
-    const source = elements.find((e) => e.kind === 'voltageSource');
+    const source = elements.find((e) => e.kind === 'voltageSource' || e.kind === 'acVoltageSource');
     if (source) ground = pointKey(terminals(source).b!);
   }
 
