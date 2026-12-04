@@ -289,6 +289,13 @@ export interface CircuitValue {
   unit: string | null;
   source: string | null;
   text: string | null;
+  /**
+   * The phase of a phasor in an AC circuit, LaTeX in degrees (`-45^{\\circ}`); `result` and
+   * `value` are then its magnitude. Left out in a DC circuit.
+   */
+  phase?: string | null;
+  /** The phase in degrees, in full precision, unformatted. */
+  phaseValue?: string | null;
 }
 
 export interface CircuitResponse {
