@@ -2300,6 +2300,15 @@ svg:has(.kirchhoff-loop.active.loop-c3) .part.highlighted :is(.symbol, .wire) { 
 .result-line-label {
   color: var(--text-muted);
 }
+.result-heading {
+  margin-bottom: 6px;
+  color: var(--text-faint);
+  font-size: 11px;
+  font-weight: 600;
+}
+.result-harmonic {
+  margin-top: 12px;
+}
 .inspector-note {
   margin-top: 6px;
   color: var(--text-faint);

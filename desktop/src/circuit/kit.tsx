@@ -299,6 +299,7 @@ export function CircuitInspector({
 }) {
   const { t, language } = useT();
   const parameters = element as unknown as Record<string, string | undefined>;
+  const several = (result?.harmonics?.length ?? 0) > 0;
   return (
     <div className="inspector">
       <InspectorHead id={element.id} kind={t(KIND_LABELS[element.kind])} onRemove={onRemove} onClose={onClose} />
@@ -326,6 +327,8 @@ export function CircuitInspector({
 
       {result && (
         <div className="inspector-results">
+          {/* Over several frequencies, the rows below are the totals and each frequency follows. */}
+          {several && <div className="result-heading">{t('result.total')}</div>}
           <ResultRow label={t('result.voltage')} value={result.voltage} />
           <ResultRow label={t('result.current')} value={result.current} />
           <ResultRow label={t('result.power')} value={result.power} />
@@ -333,6 +336,23 @@ export function CircuitInspector({
           {result.apparent && <ResultRow label={t('result.apparent')} value={result.apparent} />}
           {result.impedance && <ResultRow label={t('result.impedance')} value={result.impedance} />}
           {result.resistance && <ResultRow label={t('result.resistance')} value={result.resistance} />}
+          {result.harmonics?.map((harmonic, k) => (
+            <div className="result-harmonic" key={k}>
+              <div className="result-heading">
+                {isDc(harmonic.frequency) ? (
+                  t('result.dc')
+                ) : (
+                  <>
+                    {t('result.frequency')} <Katex latex={`f = ${harmonic.frequency.result ?? '?'}`} />
+                  </>
+                )}
+              </div>
+              <ResultRow label={t('result.voltage')} value={harmonic.voltage} />
+              <ResultRow label={t('result.current')} value={harmonic.current} />
+              <ResultRow label={t('result.power')} value={harmonic.power} />
+              {harmonic.reactive && <ResultRow label={t('result.reactive')} value={harmonic.reactive} />}
+            </div>
+          ))}
           {result.notes.map((note) => (
             <div className="inspector-note" key={note}>
               {note}
@@ -343,6 +363,9 @@ export function CircuitInspector({
     </div>
   );
 }
+
+/** Whether a harmonic's frequency is 0 Hz, the DC part. */
+const isDc = (frequency: CircuitValue) => frequency.value !== null && Number(frequency.value) === 0;
 
 function ResultRow({ label, value }: { label: string; value: CircuitValue }) {
   const { t } = useT();
