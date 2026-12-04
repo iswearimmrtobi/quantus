@@ -234,6 +234,15 @@ export interface CircuitElement {
   rTotal?: string;
   position?: string;
   p?: string;
+  /** A capacitor's capacitance. */
+  c?: string;
+  /** An inductor's inductance. */
+  l?: string;
+  /** An impedance, possibly complex: `3+4j`, `5\\angle 30°`. */
+  z?: string;
+  /** An AC source's frequency and phase; a plain phase is in degrees. */
+  f?: string;
+  phase?: string;
   x?: number;
   y?: number;
   rotation?: number;
