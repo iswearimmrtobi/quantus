@@ -188,6 +188,23 @@ describe('new parts', () => {
     expect(newElement(loop, 'resistor', { x: 11, y: 29 })).toEqual({ id: 'R3', kind: 'resistor', x: 20, y: 20, rotation: 0 });
     expect(newElement([], 'wire', { x: 0, y: 0 })).toEqual({ id: 'W1', kind: 'wire', x: 0, y: 0, x2: 80, y2: 0, rotation: 0 });
   });
+
+  it('names a power load PL and an inductor L, beside an old file’s load L1', () => {
+    expect(freshId(loop, 'powerLoad')).toBe('PL1');
+    expect(freshId(loop, 'inductor')).toBe('L1');
+    const old = [...loop, at('powerLoad', 'L1', 0, 0)];
+    expect(freshId(old, 'inductor')).toBe('L2');
+    expect(freshId(old, 'powerLoad')).toBe('PL1');
+    expect(freshId(loop, 'capacitor')).toBe('C1');
+    expect(freshId(loop, 'impedance')).toBe('Z1');
+    expect(freshId(loop, 'acVoltageSource')).toBe('V2');
+    expect(freshId(loop, 'acCurrentSource')).toBe('I1');
+  });
+
+  it('snaps a new part and gives a new wire its length', () => {
+    expect(newElement(loop, 'resistor', { x: 11, y: 29 })).toEqual({ id: 'R3', kind: 'resistor', x: 20, y: 20, rotation: 0 });
+    expect(newElement([], 'wire', { x: 0, y: 0 })).toEqual({ id: 'W1', kind: 'wire', x: 0, y: 0, x2: 80, y2: 0, rotation: 0 });
+  });
 });
 
 describe('junctions', () => {
