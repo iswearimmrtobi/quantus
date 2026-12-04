@@ -274,11 +274,16 @@ pub fn solve_for(store: &mut SessionStore, request: &SolveRequest) -> Result<Cal
     Ok(CalculationResponse::of(&calculation, None))
 }
 
-pub use crate::electro::interface::{CircuitRequest, CircuitResponse};
+pub use crate::electro::interface::{CircuitRequest, CircuitResponse, MarkResponse, SweepRequest, SweepResponse};
 
 /// Solves a circuit. It touches no session, so it needs the settings only, not the store.
 pub fn solve_circuit(settings: &Settings, request: &CircuitRequest) -> Result<CircuitResponse, ApiError> {
     Ok(interface::solve_circuit(settings, request)?)
+}
+
+/// The frequency response of a circuit (Bode plot). Stateless, like `solve_circuit`.
+pub fn sweep_circuit(settings: &Settings, request: &SweepRequest) -> Result<SweepResponse, ApiError> {
+    Ok(interface::sweep_circuit(settings, request)?)
 }
 
 pub use crate::analysis::interface::{

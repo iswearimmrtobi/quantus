@@ -449,7 +449,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - Landed with `MarkResponse`; the circuit's `precision` is that of the marks, its `reverse` is
     not read. |H| and φ are plain numbers with `\,\mathrm{dB}` and `^{\circ}` appended (units
     `dB` and `°`); mark frequencies and B get a metric prefix (kHz), only here.
-- [ ] `crates/quantus-core/src/api.rs`: re-export as for `solve_circuit`.
+- [x] `crates/quantus-core/src/api.rs`: re-export as for `solve_circuit`.
 - [ ] `desktop/src-tauri/src/commands.rs`: the command `sweep_circuit`, registered in `lib.rs`
   like `solve_circuit`.
 - [ ] Golden test file `crates/quantus-core/tests/golden/sweep.json` with a runner in
