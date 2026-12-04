@@ -19,9 +19,21 @@ from `a` to `b`. A source therefore shows a negative current when it delivers po
 | `relative.json` | Source without a value | 1 kΩ + 3 kΩ: U(R1) = 25 %, U(R2) = 75 %, currents per volt of the source |
 | `short-circuit.json` | Error message | A wire across the source: "short circuit" |
 
+## AC circuits
+
+Values are RMS, a phasor is shown as magnitude ∠ phase. A source that delivers power shows a
+current at about 180° to its voltage.
+
+| File | What it tests | Expected |
+|---|---|---|
+| `ac-rc-lowpass.json` | RC low-pass at its corner frequency | 10 V at 50 Hz, R1 = 1 kΩ, C1 = 1/(100000π) F (X_C = 1 kΩ): U(C1) = 7.07107 V ∠ −45°, I(C1) = 7.07107 mA ∠ 45°, P(R1) = 50 mW, Q(C1) = −50 mvar |
+| `ac-rlc-series.json` | Series RLC at resonance | 10 V at 50 Hz, 10 Ω, 1/π H, 1/(10000π) F: I(V1) = 1 A ∠ 180°, U(L1) = 100 V ∠ 90°, U(C1) = 100 V ∠ −90°, Q(C1) = −100 var |
+| `ac-coupling.json` | DC bias and a signal through a coupling capacitor: two frequencies, totals | 3 V DC plus 4 V at 1 kHz, C1 = 1 mF, R1 = 10 Ω: U(R1) is 0 V at 0 Hz and 3.99949 V ∠ 0.911814° at 1 kHz, U_eff(R1) = 3.99949 V, P(R1) = 1.59959 W, U_eff(C1) = 3.00068 V |
+| `ac-cable.json` | Cable with L′ and C′ per metre (π-model) | 230 V at 50 Hz, 2 × 100 m of 2.5 mm² copper with 0.8 µH/m and 100 pF/m, 26.45 Ω: U(R1) = 218.626 V ∠ −0.103559°, P(R1) = 1.80708 kW, P(W2) = 47.0047 W |
+
 ## Kirchhoff mode
 
-The circuits above without a potentiometer, a power load or a cable also work in the Kirchhoff
+The circuits of the first table without a potentiometer, a power load or a cable also work in the Kirchhoff
 mode and give the same values (`the_test_circuits_match_the_electronics_mode` in
 `crates/quantus-core/tests/kirchhoff.rs`); `two-sources.json` and `wheatstone.json` show the most.
 There the values follow the arrows instead of `a → b`: a resistor's along its current, a source's

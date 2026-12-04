@@ -515,12 +515,43 @@ fn the_test_circuits_solve_to_their_documented_values() {
         ("cable", "C1", "resistance", r"688\,\mathrm{m\Omega }"),
         ("relative", "R1", "voltage", r"25\,\%"),
         ("relative", "R2", "voltage", r"75\,\%"),
+        ("ac-rc-lowpass", "C1", "voltage", r"7{,}07107\,\mathrm{V}"),
+        ("ac-rc-lowpass", "R1", "power", r"50\,\mathrm{mW}"),
+        ("ac-rc-lowpass", "C1", "reactive", r"-50\,\mathrm{mvar}"),
+        ("ac-rlc-series", "V1", "current", r"1\,\mathrm{A}"),
+        ("ac-rlc-series", "L1", "voltage", r"100\,\mathrm{V}"),
+        ("ac-rlc-series", "C1", "reactive", r"-100\,\mathrm{var}"),
+        ("ac-coupling", "R1", "voltage", r"3{,}99949\,\mathrm{V}"),
+        ("ac-coupling", "R1", "power", r"1{,}59959\,\mathrm{W}"),
+        ("ac-coupling", "C1", "voltage", r"3{,}00068\,\mathrm{V}"),
+        ("ac-cable", "R1", "voltage", r"218{,}626\,\mathrm{V}"),
+        ("ac-cable", "R1", "power", r"1{,}80708\,\mathrm{kW}"),
+        ("ac-cable", "W2", "power", r"47{,}0047\,\mathrm{W}"),
     ];
     for (circuit, id, quantity, result) in expected {
         let solved = solve(circuit).unwrap();
         let element = solved["elements"].as_array().unwrap().iter().find(|e| e["id"] == id).unwrap();
         assert_eq!(element[quantity]["result"], result, "{circuit}: {quantity} of {id}");
     }
+    // (circuit, element, quantity, phase)
+    let phases = [
+        ("ac-rc-lowpass", "C1", "voltage", r"-45^{\circ}"),
+        ("ac-rc-lowpass", "C1", "current", r"45^{\circ}"),
+        ("ac-rlc-series", "V1", "current", r"180^{\circ}"),
+        ("ac-rlc-series", "L1", "voltage", r"90^{\circ}"),
+        ("ac-rlc-series", "C1", "voltage", r"-90^{\circ}"),
+        ("ac-cable", "R1", "voltage", r"-0{,}103559^{\circ}"),
+    ];
+    for (circuit, id, quantity, phase) in phases {
+        let solved = solve(circuit).unwrap();
+        let element = solved["elements"].as_array().unwrap().iter().find(|e| e["id"] == id).unwrap();
+        assert_eq!(element[quantity]["phase"], phase, "{circuit}: phase of the {quantity} of {id}");
+    }
+    let coupling = solve("ac-coupling").unwrap();
+    let r1 = coupling["elements"].as_array().unwrap().iter().find(|e| e["id"] == "R1").unwrap();
+    assert_eq!(r1["harmonics"][0]["voltage"]["result"], r"0\,\mathrm{V}", "the capacitor blocks the bias");
+    assert_eq!(r1["harmonics"][1]["voltage"]["phase"], r"0{,}911814^{\circ}");
+    assert!(r1["voltage"]["phase"].is_null(), "a total over two frequencies has no phase");
     assert_eq!(solve("relative").unwrap()["elements"][2]["voltage"]["status"], "relative");
     assert!(solve("divider").unwrap()["elements"][0]["resistance"].is_null(), "a source has no resistance");
     assert_eq!(solve("short-circuit").unwrap_err()["error"], "short circuit");
@@ -604,3 +635,4 @@ fn a_circuit_file_may_carry_a_flipped_current() {
         "V1: “reversed” must be true or false."
     );
 }
+
