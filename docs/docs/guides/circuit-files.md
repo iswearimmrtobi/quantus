@@ -41,7 +41,7 @@ A 12 V source with a 1 kΩ resistor, written by hand:
 | Key | Content |
 |---|---|
 | `id` | its name on the canvas, unique: `R1`, `V2`, `W3`, `GND1`; the terminals are `A` and `B` |
-| `kind` | `resistor`, `wire`, `voltageSource`, `currentSource`, `potentiometer`, `powerLoad`, `ground` or `terminal` (Terminal A/B) |
+| `kind` | `resistor`, `wire`, `voltageSource`, `currentSource`, `potentiometer`, `powerLoad`, `capacitor`, `inductor`, `impedance`, `acVoltageSource`, `acCurrentSource`, `ground` or `terminal` (Terminal A/B) |
 | `x`, `y` | its middle on the canvas, in pixels; a wire's start |
 | `x2`, `y2` | a wire's end |
 | `bends` | a wire's corners between its start and its end, in order: `[{ "x": 80, "y": 40 }, …]`; left out for a straight wire |
@@ -71,11 +71,18 @@ out or empty is missing, as an empty field is.
 | `currentSource` | `i`, `internalConductance` | `"2A"`, `"1mS"` |
 | `potentiometer` | `rTotal`, `position` (0 to 1) | `"10k\\Omega"`, `"0{,}25"` |
 | `powerLoad` | `p` | `"500W"` |
-| `wire` | `material`, `length`, `area`, `temp`, `rOverride` | `"copper"`, `"100m"`, `"2mm^2"`, `"20°C"`, `"0{,}1\\Omega"` |
+| `capacitor` | `c` | `"10\\mu F"` |
+| `inductor` | `l` | `"10mH"` |
+| `impedance` | `z` | `"3+4j\\,\\Omega"`, `"5\\angle 30°"` |
+| `acVoltageSource` | `u`, `f`, `phase`, `internalResistance` | `"230V"`, `"50Hz"`, `"0°"`, `"0{,}5\\Omega"` |
+| `acCurrentSource` | `i`, `f`, `phase`, `internalConductance` | `"1A"`, `"50Hz"`, `"0°"`, `"1mS"` |
+| `wire` | `material`, `length`, `area`, `temp`, `rOverride`, `lPerM`, `cPerM` | `"copper"`, `"100m"`, `"2mm^2"`, `"20°C"`, `"0{,}1\\Omega"`, `"0{,}8\\mu H/m"`, `"10pF/m"` |
 | `ground`, `terminal` | none | |
 
 `material` is one of `copper`, `aluminium`, `silver`, `gold`, `iron`, `constantan` or `brass`.
-A wire without a material and without `rOverride` is ideal. In JSON a backslash is written twice:
+A wire without a material and without `rOverride` is ideal; `lPerM` and `cPerM` count only above
+0 Hz, see [AC circuits](ac-circuits.md#cables-inductance-and-capacitance-per-metre). An AC source's
+`u` and `i` are RMS values, and a `phase` left out is 0°. In JSON a backslash is written twice:
 `"1k\\Omega"`.
 
 ## What is refused
@@ -90,13 +97,14 @@ solved, as if you had typed them.
 | No `elements` | The circuit file has no list of parts. |
 | A part without `id` | Part 3: the ID is missing. |
 | Two parts with the same `id` | The ID R1 occurs more than once. |
-| An unknown `kind` | R1: unknown kind of part “capacitor”. |
+| An unknown `kind` | R1: unknown kind of part “transistor”. |
 | No `x` or `y` | R1: the position (x) is missing. |
 | `reversed` not `true` or `false` | R1: “reversed” must be true or false. |
 | Not JSON | Not a valid circuit file: … |
 
-A file from Electronics can hold what Kirchhoff can't use: a potentiometer, a power load or a
-wire with a material is refused there with a message, and ground symbols are ignored.
+A file from Electronics can hold what Kirchhoff can't use: a potentiometer, a power load, a
+wire with a material and the AC parts are refused there with a message, and ground symbols are
+ignored. A build from before the AC parts refuses a file with them as an unknown kind of part.
 
 ## Example files
 
@@ -110,7 +118,9 @@ editor, with their expected values in its [README](https://github.com/iswearimmr
 | [`kirchhoff-bridge.json`](https://github.com/iswearimmrtobi/quantus/blob/dev/test/circuits/kirchhoff-bridge.json) | a bridge of five resistors: node rule or one star–delta conversion | $\frac{61}{21}\,\Omega$ |
 | [`kirchhoff-two-conversions.json`](https://github.com/iswearimmrtobi/quantus/blob/dev/test/circuits/kirchhoff-two-conversions.json) | seven resistors of 1 Ω, more than one star–delta conversion | $\frac{8}{7}\,\Omega$ |
 
-The others are for Electronics (`divider.json`, `wheatstone.json`, `cable.json`, …) and for the
+The others are for Electronics (`divider.json`, `wheatstone.json`, `cable.json`, …), for
+[AC circuits](ac-circuits.md) (`ac-rc-lowpass.json`, `ac-rlc-series.json`, `ac-coupling.json`,
+`ac-cable.json`) and for the
 Kirchhoff working (`kirchhoff-current-source.json`, `kirchhoff-crossing.json`,
 `kirchhoff-source-loop.json`).
 

@@ -375,7 +375,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - several frequencies and the eff totals
   - the π-model (L' and C' per metre, C against ground)
   - what is refused (power load, Kirchhoff)
-- [ ] `docs/docs/guides/circuit-files.md`: the new kinds and fields.
+- [x] `docs/docs/guides/circuit-files.md`: the new kinds and fields.
 - [ ] `CHANGELOG.md` `## [Unreleased]`: one entry for AC circuits.
 - [ ] Tick stage A in `plans/plans.md`.
 
