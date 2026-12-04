@@ -441,17 +441,20 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
     frequency.
 
 ### B3 Sweep through the API and the shell
-- [ ] `electro/interface.rs`:
+- [x] `electro/interface.rs`:
   - `SweepRequest { circuit: CircuitRequest, input, output: MeasureRequest, from, to, perDecade }`
     (from and to as text, so `10Hz` and `1MHz` work)
   - `SweepResponse { frequency: Vec<f64>, magnitude: Vec<f64>, phase: Vec<f64>, marks: Vec<Mark { kind: "cutoff" | "resonance", frequency: ValueResponse, magnitude: ValueResponse, phase: ValueResponse }>, quality: Option<ValueResponse>, bandwidth: Option<ValueResponse> }`
   - `pub fn sweep_circuit(settings, request)`
+  - Landed with `MarkResponse`; the circuit's `precision` is that of the marks, its `reverse` is
+    not read. |H| and φ are plain numbers with `\,\mathrm{dB}` and `^{\circ}` appended (units
+    `dB` and `°`); mark frequencies and B get a metric prefix (kHz), only here.
 - [ ] `crates/quantus-core/src/api.rs`: re-export as for `solve_circuit`.
 - [ ] `desktop/src-tauri/src/commands.rs`: the command `sweep_circuit`, registered in `lib.rs`
   like `solve_circuit`.
 - [ ] Golden test file `crates/quantus-core/tests/golden/sweep.json` with a runner in
   `tests/electro.rs`: the marks of RC, RL and RLC.
-- [ ] Locale texts for the errors.
+- [x] Locale texts for the errors: `sweep_from`, `sweep_to`, `sweep_lacks_range` (with the interface).
 
 ### B4 Bode view (frontend)
 - [ ] `desktop/src/plot/axes.ts` (new): the tick logic pulled out of

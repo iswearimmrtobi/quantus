@@ -16,6 +16,7 @@ use super::circuit::{Ac, Circuit, Element, ElementKind};
 use super::materials::Material;
 use super::reverse::{solve_for, Measure, Parameter, Reverse, Target};
 use super::solve::{has_ac, solve_at, ElementResult, Output, Solution};
+use super::sweep::{sweep, MarkKind, Sweep};
 use super::text::{msg, Scope};
 use super::wire::Wire;
 
@@ -207,6 +208,49 @@ pub struct ValueResponse {
     pub phase_value: Option<String>,
 }
 
+/// A frequency response: `circuit` with the AC source `input` driving alone, from `from` to `to`
+/// (frequencies as typed, `10Hz` or `1MHz`; a plain number is in Hz) with `per_decade` points per
+/// decade. The circuit's `precision` is that of the marks; its `reverse` is not read.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SweepRequest {
+    pub circuit: CircuitRequest,
+    /// The ID of an AC source.
+    pub input: String,
+    /// A node voltage, or the voltage or current of an element.
+    pub output: MeasureRequest,
+    pub from: String,
+    pub to: String,
+    pub per_decade: usize,
+}
+
+/// The curve as numbers for plotting, `frequency` in Hz, `magnitude` = 20·log10|H| in dB and
+/// `phase` in degrees, unwrapped; and its marks, solved exactly.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SweepResponse {
+    pub frequency: Vec<f64>,
+    pub magnitude: Vec<f64>,
+    pub phase: Vec<f64>,
+    /// In ascending order of frequency.
+    pub marks: Vec<MarkResponse>,
+    /// Q = f_0/B of the one resonance with a cutoff on each side.
+    pub quality: Option<ValueResponse>,
+    /// B = f_hi − f_lo of that resonance.
+    pub bandwidth: Option<ValueResponse>,
+}
+
+/// A cutoff or a resonance: its frequency, |H| in dB and φ in degrees.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct MarkResponse {
+    /// `cutoff` or `resonance`.
+    pub kind: String,
+    pub frequency: ValueResponse,
+    pub magnitude: ValueResponse,
+    pub phase: ValueResponse,
+}
+
 impl ValueResponse {
     fn absent(status: &str) -> Self {
         ValueResponse { status: status.into(), result: None, value: None, unit: None, source: None, text: None, phase: None, phase_value: None }
@@ -215,12 +259,7 @@ impl ValueResponse {
 
 pub fn solve_circuit(settings: &Settings, request: &CircuitRequest) -> Result<CircuitResponse> {
     let _language = Scope::new(settings.language);
-    let precision = match request.precision {
-        Some(p) if p < 1 => return Err(QuantusError::other(msg!("core.electro.interface.precision_too_small"))),
-        Some(p) => p as usize,
-        None => settings.precision,
-    };
-    let calculator = LatexCalculator::new(precision).with_settings(settings.clone());
+    let (calculator, precision) = calculator_for(settings, request.precision)?;
     let circuit = circuit_of(&calculator, request)?;
 
     let (solution, reverse) = match &request.reverse {
@@ -247,6 +286,70 @@ pub fn solve_circuit(settings: &Settings, request: &CircuitRequest) -> Result<Ci
         }
     };
     respond(&calculator, &circuit, &solution, reverse)
+}
+
+/// The settings' calculator at the request's precision, or the setting's.
+fn calculator_for(settings: &Settings, precision: Option<i64>) -> Result<(LatexCalculator, usize)> {
+    let precision = match precision {
+        Some(p) if p < 1 => return Err(QuantusError::other(msg!("core.electro.interface.precision_too_small"))),
+        Some(p) => p as usize,
+        None => settings.precision,
+    };
+    Ok((LatexCalculator::new(precision).with_settings(settings.clone()), precision))
+}
+
+pub fn sweep_circuit(settings: &Settings, request: &SweepRequest) -> Result<SweepResponse> {
+    let _language = Scope::new(settings.language);
+    let (calculator, precision) = calculator_for(settings, request.circuit.precision)?;
+    let circuit = circuit_of(&calculator, &request.circuit)?;
+    let hertz = |text: &str, what: String| -> Result<f64> {
+        let q = optional(&calculator, &Some(text.into()), &what, Some("Hz"))?
+            .ok_or_else(|| QuantusError::other(msg!("core.electro.interface.sweep_lacks_range")))?;
+        let value = q.to(&find("Hz").expect("unit is registered"))?.value;
+        let plain = value.decimal(17).map_err(|e| QuantusError::other(format!("{what}: {e}")))?.to_plain_string();
+        plain.parse().map_err(|_| QuantusError::other(format!("{what}: {plain}")))
+    };
+    let ask = Sweep {
+        input: request.input.clone(),
+        output: measure_of(&request.output)?,
+        from: hertz(&request.from, msg!("core.electro.interface.sweep_from"))?,
+        to: hertz(&request.to, msg!("core.electro.interface.sweep_to"))?,
+        per_decade: request.per_decade,
+    };
+    let response = sweep(&circuit, &ask, precision)?;
+
+    let frequency = |q: &PhysicalQuantity| known(&calculator, &with_prefix_in(q.clone(), precision, &[Kind::Hertz])?);
+    let marks = response
+        .marks
+        .iter()
+        .map(|mark| {
+            Ok(MarkResponse {
+                kind: match mark.kind {
+                    MarkKind::Cutoff => "cutoff",
+                    MarkKind::Resonance => "resonance",
+                }
+                .into(),
+                frequency: frequency(&mark.frequency)?,
+                magnitude: suffixed(&calculator, &mark.magnitude, "\\,\\mathrm{dB}", "dB")?,
+                phase: suffixed(&calculator, &mark.phase, "^{\\circ}", "°")?,
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    Ok(SweepResponse {
+        frequency: response.frequency,
+        magnitude: response.magnitude,
+        phase: response.phase,
+        marks,
+        quality: response.quality.map(|q| known(&calculator, &PhysicalQuantity::dimensionless(q))).transpose()?,
+        bandwidth: response.bandwidth.as_ref().map(frequency).transpose()?,
+    })
+}
+
+/// A plain number shown with a unit the registry does not know, like dB: `latex` is appended to
+/// the result, and `unit` is the unit field.
+fn suffixed(calculator: &LatexCalculator, value: &Value, latex: &str, unit: &str) -> Result<ValueResponse> {
+    let response = known(calculator, &PhysicalQuantity::dimensionless(value.clone()))?;
+    Ok(ValueResponse { result: response.result.map(|r| format!("{r}{latex}")), unit: Some(unit.into()), ..response })
 }
 
 fn circuit_of(calculator: &LatexCalculator, request: &CircuitRequest) -> Result<Circuit> {
@@ -681,7 +784,12 @@ const THOUSANDS: [&str; 9] = ["p", "n", "\u{b5}", "m", "", "k", "M", "G", "T"];
 /// 0,004 A is 4 mA. The size is read from the number as it is rounded, so 0,9999996 mA at six
 /// digits becomes 1 mA rather than 1000 µA. Zero, complex values and any other unit stay as they are.
 pub(crate) fn with_prefix(q: PhysicalQuantity, precision: usize) -> Result<PhysicalQuantity> {
-    let Some(atom) = q.unit.as_atom().filter(|a| a.prefix().is_none() && PREFIXED.contains(&a.kind())) else {
+    with_prefix_in(q, precision, &PREFIXED)
+}
+
+/// [`with_prefix`] for a result in one of `kinds`.
+fn with_prefix_in(q: PhysicalQuantity, precision: usize, kinds: &[Kind]) -> Result<PhysicalQuantity> {
+    let Some(atom) = q.unit.as_atom().filter(|a| a.prefix().is_none() && kinds.contains(&a.kind())) else {
         return Ok(q);
     };
     let Ok(rounded) = q.decimal(precision) else { return Ok(q) };
