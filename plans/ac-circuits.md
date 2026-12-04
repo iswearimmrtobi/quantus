@@ -401,30 +401,44 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - A singular matrix gives `None`.
 
 ### B2 Sweep in the engine (`electro/sweep.rs`, new)
-- [ ] `pub struct Sweep { input: String, output: Measure, from: f64, to: f64, per_decade: usize }`,
+- [x] `pub struct Sweep { input: String, output: Measure, from: f64, to: f64, per_decade: usize }`,
   reusing `Measure` from `reverse.rs` (`NodeVoltage`, `Voltage`, `Current`).
-- [ ] Validate:
+  - Landed with `Response { frequency, magnitude, phase, marks, quality, bandwidth }` and
+    `Mark { kind: Cutoff | Resonance, frequency, magnitude, phase }`;
+    `pub fn sweep(circuit, &Sweep, precision)`.
+- [x] Validate:
   - every parameter is given (a missing one is the error `core.electro.sweep.needs_all_values`)
+    — except the values, phases and frequencies of the sources, which H does not depend on
   - the input is an AC source
   - there is no PowerLoad
   - 0 < from < to
   - per_decade is between 1 and 200
-- [ ] For each f on the logarithmic grid:
+- [x] For each f on the logarithmic grid:
   - Lower with only the input source active (amplitude 1 ∠ 0°), assemble in `C64`, solve.
   - H = output / 1: in V/V for a voltage measure, A/V for a current one.
   - Record `|H|` in dB (20·log10) and the phase in degrees, unwrapped (no jumps of 360°).
-- [ ] Marks:
+  - Landed as `lower(…, only: Some(input))` (that source drives alone, no phase) once per
+    sweep, and `solve_float` now gives a `FloatHarmonic` with each element's voltage and current.
+    A singular point is retried at f·(1 + 10⁻⁹), then fails with `diagnose`; |H| = 0 is −400 dB
+    (`FLOOR`).
+- [x] Marks:
   - **Cutoffs**: where |H| crosses max|H| − 3.0103 dB, bracketed on the grid and then refined
     by bisection on the float solve to 1e-9 relative.
   - **Resonance f_0**: a local maximum of |H| inside the range (golden-section search on the
     float solve), or the phase crossing 0° between two cutoffs.
   - **Quality factor and bandwidth**: with two cutoffs around f_0, B = f_hi − f_lo and Q = f_0/B.
-- [ ] Refine every mark once with the exact solver of stage A at the found frequency, to report
+  - Landed with the level max|H| − 10·log10 2 over the range (so a low-pass needs a range
+    starting well below its corner), refined resonances joining the grid before the cutoffs are
+    bracketed, and Q and B only for exactly one framed resonance. A flat peak gives f_0 to
+    about 1e-8 (√ε of the float solve), not 1e-9.
+- [x] Refine every mark once with the exact solver of stage A at the found frequency, to report
   |H| and φ there at the calculator's precision.
-- [ ] Tests:
+- [x] Tests:
   - RC low-pass: f_c = 1/(2πRC) to 1e-9, −45° at f_c, −20 dB/decade well above it.
   - Series RLC band-pass: f_0 = 1/(2π√(LC)) and Q = (1/R)·√(L/C).
   - Validation errors.
+  - Also: a current measure, another source switched off, a notch at the floor, a singular
+    frequency.
 
 ### B3 Sweep through the API and the shell
 - [ ] `electro/interface.rs`:
