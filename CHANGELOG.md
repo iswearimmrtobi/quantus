@@ -7,6 +7,15 @@ and the versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Electronics: AC circuits. New parts: AC voltage and current sources (RMS value, frequency,
+  phase), capacitor, inductor and impedance (`3+4j`, `5\angle 30°`); a wire takes inductance and
+  capacitance per metre (π-model, C′ against ground). Voltages and currents show as magnitude ∠
+  phase, and parts get reactive and apparent power and their impedance (**Q S Z**). Sources of
+  several frequencies, DC among them, are solved by superposition: the inspector shows a block per
+  frequency and the RMS totals (`U_rms`). A power load next to an AC source and AC parts in the
+  Kirchhoff mode are refused with a message. A new power load is now named `PL1` instead of `L1`,
+  which is the inductor's; old files keep their names. See the new guide *AC circuits* and the
+  example files `test/circuits/ac-*.json`.
 - 21 more built-in themes: Colour-blind dark and light (graph colours from the Okabe–Ito palette),
   Graphite, Night, Blueprint, Chalkboard, Ocean, Forest, Synthwave, Rosé, Phosphor, Amber and LCD,
   and after known editor palettes Solarized dark and light, Nord, Gruvbox dark and light, Dracula,
