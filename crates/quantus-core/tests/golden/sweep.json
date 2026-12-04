@@ -1,0 +1,148 @@
+{
+  "cases": [
+    {
+      "name": "rc lowpass: the corner at 1/(2πRC), with the range starting far enough below it",
+      "request": {
+        "circuit": {
+          "precision": 5,
+          "nodes": [0, 1, 2],
+          "elements": [
+            {"id": "V1", "kind": "acVoltageSource", "a": 1, "b": 0, "u": "1V", "f": "50Hz", "phase": "0"},
+            {"id": "R1", "kind": "resistor", "a": 1, "b": 2, "r": "1k\\Omega"},
+            {"id": "C1", "kind": "capacitor", "a": 2, "b": 0, "c": "100nF"}
+          ]
+        },
+        "input": "V1",
+        "output": {"kind": "nodeVoltage", "node": 2},
+        "from": "0{,}1Hz",
+        "to": "1MHz",
+        "perDecade": 20
+      },
+      "expect": {
+        "marks": [
+          {
+            "kind": "cutoff",
+            "frequency": {"result": "1{,}5915\\,\\mathrm{kHz}", "unit": "kHz"},
+            "magnitude": {"result": "-3{,}0103\\,\\mathrm{dB}", "unit": "dB"},
+            "phase": {"result": "-45^{\\circ}", "unit": "°"}
+          }
+        ],
+        "quality": null,
+        "bandwidth": null
+      },
+      "points": 141
+    },
+    {
+      "name": "rl highpass: the corner at R/(2πL), a plain number in Hz",
+      "request": {
+        "circuit": {
+          "precision": 5,
+          "nodes": [0, 1, 2],
+          "elements": [
+            {"id": "V1", "kind": "acVoltageSource", "a": 1, "b": 0, "u": "", "f": "", "phase": ""},
+            {"id": "R1", "kind": "resistor", "a": 1, "b": 2, "r": "1k\\Omega"},
+            {"id": "L1", "kind": "inductor", "a": 2, "b": 0, "l": "10mH"}
+          ]
+        },
+        "input": "V1",
+        "output": {"kind": "voltage", "element": "L1"},
+        "from": "100",
+        "to": "100MHz",
+        "perDecade": 10
+      },
+      "expect": {
+        "marks": [
+          {
+            "kind": "cutoff",
+            "frequency": {"result": "15{,}915\\,\\mathrm{kHz}"},
+            "magnitude": {"result": "-3{,}0103\\,\\mathrm{dB}"},
+            "phase": {"result": "45^{\\circ}"}
+          }
+        ]
+      }
+    },
+    {
+      "name": "series rlc bandpass: f0, Q and B",
+      "request": {
+        "circuit": {
+          "precision": 5,
+          "nodes": [0, 1, 2, 3],
+          "elements": [
+            {"id": "V1", "kind": "acVoltageSource", "a": 1, "b": 0, "u": "1V", "f": "1kHz", "phase": "0"},
+            {"id": "L1", "kind": "inductor", "a": 1, "b": 2, "l": "10mH"},
+            {"id": "C1", "kind": "capacitor", "a": 2, "b": 3, "c": "100nF"},
+            {"id": "R1", "kind": "resistor", "a": 3, "b": 0, "r": "100\\Omega"}
+          ]
+        },
+        "input": "V1",
+        "output": {"kind": "current", "element": "R1"},
+        "from": "100Hz",
+        "to": "100kHz",
+        "perDecade": 50
+      },
+      "expect": {
+        "marks": [
+          {"kind": "cutoff", "frequency": {"result": "4{,}2997\\,\\mathrm{kHz}"}, "phase": {"result": "45^{\\circ}"}},
+          {"kind": "resonance", "frequency": {"result": "5{,}0329\\,\\mathrm{kHz}"}, "magnitude": {"result": "-40\\,\\mathrm{dB}"}},
+          {"kind": "cutoff", "frequency": {"result": "5{,}8912\\,\\mathrm{kHz}"}, "phase": {"result": "-45^{\\circ}"}}
+        ],
+        "quality": {"result": "3{,}1623"},
+        "bandwidth": {"result": "1{,}5915\\,\\mathrm{kHz}", "unit": "kHz"}
+      }
+    },
+    {
+      "name": "the range needs both ends",
+      "request": {
+        "circuit": {
+          "nodes": [0, 1],
+          "elements": [
+            {"id": "V1", "kind": "acVoltageSource", "a": 1, "b": 0, "u": "1V", "f": "50Hz", "phase": "0"},
+            {"id": "R1", "kind": "resistor", "a": 1, "b": 0, "r": "1k\\Omega"}
+          ]
+        },
+        "input": "V1",
+        "output": {"kind": "voltage", "element": "R1"},
+        "from": "10Hz",
+        "to": " ",
+        "perDecade": 10
+      },
+      "error": "The frequency response needs the start and the end of its range"
+    },
+    {
+      "name": "the range is in a frequency",
+      "request": {
+        "circuit": {
+          "nodes": [0, 1],
+          "elements": [
+            {"id": "V1", "kind": "acVoltageSource", "a": 1, "b": 0, "u": "1V", "f": "50Hz", "phase": "0"},
+            {"id": "R1", "kind": "resistor", "a": 1, "b": 0, "r": "1k\\Omega"}
+          ]
+        },
+        "input": "V1",
+        "output": {"kind": "voltage", "element": "R1"},
+        "from": "10V",
+        "to": "1kHz",
+        "perDecade": 10
+      },
+      "errorContains": "start frequency"
+    },
+    {
+      "name": "the input is an ac source",
+      "request": {
+        "circuit": {
+          "nodes": [0, 1],
+          "elements": [
+            {"id": "V1", "kind": "voltageSource", "a": 1, "b": 0, "u": "1V"},
+            {"id": "R1", "kind": "resistor", "a": 1, "b": 0, "r": "1k\\Omega"}
+          ]
+        },
+        "input": "V1",
+        "output": {"kind": "voltage", "element": "R1"},
+        "from": "10Hz",
+        "to": "1kHz",
+        "perDecade": 10
+      },
+      "error": "V1 is not an AC source."
+    }
+  ]
+}

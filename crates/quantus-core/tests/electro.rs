@@ -5,7 +5,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use quantus_core::api::{solve_circuit, CircuitRequest};
+use quantus_core::api::{solve_circuit, sweep_circuit, CircuitRequest, SweepRequest};
 use quantus_core::settings::{Language, Mode, Settings};
 use serde_json::{json, Value};
 
@@ -65,6 +65,44 @@ fn circuit_cases_match() {
         let response = serde_json::to_value(outcome.unwrap_or_else(|e| panic!("{name}: {e}"))).unwrap();
         if let Err(problem) = contains(&response, &case["expect"], "") {
             panic!("{name}: {problem}\n{response:#}");
+        }
+    }
+}
+
+/// The frequency responses of `golden/sweep.json`: each case is a `SweepRequest`, and either the
+/// fields of the `SweepResponse` that must match, with the number of `points` on its curve, or
+/// the error.
+#[test]
+fn sweep_cases_match() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden/sweep.json");
+    let golden: Value = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
+    for case in golden["cases"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        let request: SweepRequest = serde_json::from_value(case["request"].clone()).unwrap();
+        let outcome = sweep_circuit(&settings(), &request);
+
+        if case.get("error").is_some() || case.get("errorContains").is_some() {
+            let message = outcome.expect_err(name).error;
+            if let Some(exact) = case["error"].as_str() {
+                assert_eq!(message, exact, "{name}");
+            }
+            if let Some(part) = case["errorContains"].as_str() {
+                assert!(message.contains(part), "{name}: {message:?} should contain {part:?}");
+            }
+            continue;
+        }
+        let response = outcome.unwrap_or_else(|e| panic!("{name}: {e}"));
+        let points = response.frequency.len();
+        assert!(response.magnitude.len() == points && response.phase.len() == points, "{name}");
+        if let Some(want) = case["points"].as_u64() {
+            assert_eq!(points as u64, want, "{name}");
+        }
+        // The marks in the response must be exactly those expected, no more.
+        let marks = case["expect"]["marks"].as_array().map_or(0, Vec::len);
+        assert_eq!(response.marks.len(), marks, "{name}");
+        let response = serde_json::to_value(response).unwrap();
+        if let Err(problem) = contains(&response, &case["expect"], "") {
+            panic!("{name}: {problem}\n{:#}", json!({"marks": response["marks"], "quality": response["quality"], "bandwidth": response["bandwidth"]}));
         }
     }
 }

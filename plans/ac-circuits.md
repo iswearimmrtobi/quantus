@@ -452,8 +452,12 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
 - [x] `crates/quantus-core/src/api.rs`: re-export as for `solve_circuit`.
 - [x] `desktop/src-tauri/src/commands.rs`: the command `sweep_circuit`, registered in `lib.rs`
   like `solve_circuit`.
-- [ ] Golden test file `crates/quantus-core/tests/golden/sweep.json` with a runner in
+- [x] Golden test file `crates/quantus-core/tests/golden/sweep.json` with a runner in
   `tests/electro.rs`: the marks of RC, RL and RLC.
+  - Also three errors (a missing end, a range not in Hz, a DC input). The RC range starts at
+    0.1 Hz: from 1 Hz the level is 2·10⁻⁶ dB low, which moves f_c to 1591.5500 Hz and its fifth
+    digit up. The phase at the RLC resonance is not checked: f_0 is good to about 10⁻⁸, so φ is
+    about 2·10⁻⁶° there, not 0.
 - [x] Locale texts for the errors: `sweep_from`, `sweep_to`, `sweep_lacks_range` (with the interface).
 
 ### B4 Bode view (frontend)
