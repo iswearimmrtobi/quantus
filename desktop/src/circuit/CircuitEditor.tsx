@@ -1,10 +1,12 @@
 import { useMemo, type ReactNode } from 'react';
 import type { CircuitValue } from '../api';
+import { Katex } from '../components/Katex';
 import { useT } from '../i18n';
 import { SchematicEditor, type EditorChrome } from '../schematic/Editor';
 import { pointKey, type Rect } from '../schematic/geometry';
 import type { CanvasLabel } from '../schematic/labels';
 import type { Frame } from '../schematic/frames';
+import { plainOf } from '../schematic/plain';
 import type { Face } from '../schematic/taps';
 import { CircuitInspector, circuitKit, LabelText, nodePlace, partPlace, plainValue, Value, type ElementResult, type Place } from './kit';
 import { body, FIELDS, QUANTITIES, type EditorElement, type EditorKind, type Field, type Point, type Shown } from './model';
@@ -80,6 +82,8 @@ interface Props {
   onTapNode?(at: Point): void;
   /** Read-only: a component frame tapped on its label. */
   onTapFrame?(frame: Frame): void;
+  /** The name a part is shown with instead of its id (LaTeX, such as `R_i`); null for its id. */
+  partName?(element: EditorElement): string | null;
 }
 
 export const PALETTE: EditorKind[] = ['voltageSource', 'currentSource', 'resistor', 'potentiometer', 'powerLoad', 'wire', 'ground'];
@@ -114,6 +118,7 @@ export function CircuitEditor({
   onTapFace,
   onTapNode,
   onTapFrame,
+  partName,
 }: Props) {
   const { t } = useT();
   const kit = useMemo(() => circuitKit(palette), [palette]);
@@ -130,15 +135,16 @@ export function CircuitEditor({
       if (!place) continue;
       const result = results.get(element.id);
       const values = result ? QUANTITIES.flatMap(({ key, symbol }) => (shown[key] && result[key] ? [{ symbol, value: result[key]! }] : [])) : [];
+      const name = partName?.(element) ?? null;
       const content = (
         <>
-          <span className="part-id">{element.id}</span>
+          <span className="part-id">{name ? <Katex latex={name} /> : element.id}</span>
           {values.map(({ symbol, value }) => (
             <Value key={symbol} label={symbol} value={value} />
           ))}
         </>
       );
-      const svg = <LabelText id={element.id} lines={values.map(({ symbol, value }) => plainValue(symbol, value))} />;
+      const svg = <LabelText id={name ? plainOf(name) : element.id} lines={values.map(({ symbol, value }) => plainValue(symbol, value))} />;
       list.push({ ...place, id: element.id, className: 'part-label', content, svg, leaderFrom: body(element) });
     }
     if (preview) return list;
@@ -148,7 +154,7 @@ export function CircuitEditor({
       list.push({ ...nodePlace(point), id: `node-${pointKey(point)}`, className: 'node-label', content: <Value label="φ" value={voltage} />, svg });
     }
     return list;
-  }, [elements, preview, results, shown, extraLabels, voltages]);
+  }, [elements, preview, results, shown, extraLabels, voltages, partName]);
 
   const highlighted = useMemo(() => new Set(highlight), [highlight]);
 
