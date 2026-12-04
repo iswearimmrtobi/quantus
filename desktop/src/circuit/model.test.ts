@@ -92,6 +92,13 @@ describe('nodes', () => {
     expect(nodes.byPoint.get('0,120')).toBe(0);
   });
 
+  it('grounds the negative terminal of an AC source when it is the only source', () => {
+    const ac = loop.filter((e) => e.kind !== 'ground').map((e) => (e.id === 'V1' ? { ...e, kind: 'acVoltageSource' as const } : e));
+    const nodes = numberNodes(ac);
+    expect(nodes.grounded).toBe(false);
+    expect(nodes.byPoint.get('0,120')).toBe(0);
+  });
+
   it('joins a terminal in the middle of an ideal wire to the wire’s start', () => {
     // R3 hangs from the middle of W5.
     const nodes = numberNodes([...loop, at('resistor', 'R3', 80, 160, 1)]);
