@@ -377,7 +377,8 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - what is refused (power load, Kirchhoff)
 - [x] `docs/docs/guides/circuit-files.md`: the new kinds and fields.
 - [x] `CHANGELOG.md` `## [Unreleased]`: one entry for AC circuits.
-- [ ] Tick stage A in `plans/plans.md`.
+- [ ] Tick stage A in `plans/plans.md`. Waits for A8's manual check, which also loads the four `ac-*.json` files
+  (written with the editor's `toFile`, not saved from the running app).
 
 ---
 
