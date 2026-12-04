@@ -372,6 +372,8 @@ export const FIELDS: Record<EditorKind, Field[]> = {
     { key: 'area', label: 'field.area', placeholder: '2mm^2' },
     { key: 'temp', label: 'field.temp', placeholder: '20°C' },
     { key: 'rOverride', label: 'field.rOverride', placeholder: '0{,}1\\Omega' },
+    { key: 'lPerM', label: 'field.lPerM', placeholder: '0{,}8\\mu H/m' },
+    { key: 'cPerM', label: 'field.cPerM', placeholder: '10pF/m' },
   ],
   voltageSource: [
     { key: 'u', label: 'field.u', placeholder: '230V' },
