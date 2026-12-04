@@ -350,7 +350,7 @@ function ResultRow({ label, value }: { label: string; value: CircuitValue }) {
     <div className="result-line">
       <span className="result-line-label">{label}</span>
       {value.status === 'known' && value.result !== null ? (
-        <Katex latex={value.result} />
+        <Katex latex={phasorLatex(value)} />
       ) : (
         <span className={value.status === 'relative' ? 'value-relative' : 'value-unknown'}>
           {value.text ?? t('result.unknown')}
