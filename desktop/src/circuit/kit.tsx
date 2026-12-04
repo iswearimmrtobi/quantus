@@ -139,6 +139,8 @@ function Symbol({ kind }: { kind: EditorKind }) {
           <rect x="-20" y="-7" width="40" height="14" />
         </>
       );
+    case 'capacitor':
+      return <path d={`M${-HALF} 0H-6M6 0H${HALF}M-6 -14V14M6 -14V14`} />;
     case 'potentiometer':
       return (
         <>
