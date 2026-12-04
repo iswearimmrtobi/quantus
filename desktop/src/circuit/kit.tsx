@@ -44,10 +44,11 @@ const pictureStyle = ({ ink, faint }: PictureColors) => `
 .label .id { fill: ${faint}; font-family: ui-monospace, Menlo, Consolas, monospace; }
 `;
 
-/** A computed value as plain text, for a picture: `U = 5 V`; `?` when not known. */
+/** A computed value as plain text, for a picture: `U = 5 V`, `U = 162,6 V ∠ -45°`; `?` when not known. */
 export function plainValue(label: string, value: CircuitValue): string {
   const known = value.status !== 'unknown' && value.result !== null;
-  return `${label} = ${known ? plainOf(value.result!) : '?'}`;
+  if (!known) return `${label} = ?`;
+  return `${label} = ${plainOf(value.result!)}${value.phase ? ` ∠ ${plainOf(value.phase)}` : ''}`;
 }
 
 /** A label's lines as SVG text centred on (0, 0), the first one, an id, set apart. */
