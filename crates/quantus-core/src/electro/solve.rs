@@ -29,6 +29,7 @@ use crate::units::{find, Unit};
 use super::text::msg;
 
 use super::circuit::{Circuit, ElementKind, GROUND};
+use super::float::{solve_dense, FloatScalar, C64};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Output {
@@ -178,6 +179,63 @@ impl Run {
     /// Every value of every harmonic, so two runs are compared value by value.
     fn flat(&self) -> Vec<&Value> {
         self.harmonics.iter().flat_map(|h| h.nodes.iter().chain(h.elements.iter().flatten())).collect()
+    }
+}
+
+/// The MNA system of a lowered network, see [`Model::assemble`].
+struct System<T> {
+    /// `size` rows of `[A | b]`.
+    matrix: Vec<Vec<T>>,
+    size: usize,
+    /// The unknown of each branch's current, for a short or a voltage source.
+    current_row: Vec<Option<usize>>,
+    /// The admittance of each passive branch.
+    admittances: Vec<Option<T>>,
+}
+
+/// The arithmetic the stamps need, so [`Model::assemble`] is written once for exact [`Value`]s
+/// and for floating point.
+trait Stamp: Clone {
+    fn zero() -> Self;
+    fn one() -> Self;
+    fn plus(&self, other: &Self) -> Self;
+    fn minus(&self, other: &Self) -> Self;
+    fn negated(&self) -> Self;
+}
+
+impl Stamp for Value {
+    fn zero() -> Self {
+        Value::zero()
+    }
+    fn one() -> Self {
+        Value::one()
+    }
+    fn plus(&self, other: &Self) -> Self {
+        self.add(other)
+    }
+    fn minus(&self, other: &Self) -> Self {
+        self.sub(other)
+    }
+    fn negated(&self) -> Self {
+        self.neg()
+    }
+}
+
+impl<T: FloatScalar> Stamp for T {
+    fn zero() -> Self {
+        T::ZERO
+    }
+    fn one() -> Self {
+        T::ONE
+    }
+    fn plus(&self, other: &Self) -> Self {
+        *self + *other
+    }
+    fn minus(&self, other: &Self) -> Self {
+        *self - *other
+    }
+    fn negated(&self) -> Self {
+        -*self
     }
 }
 
@@ -861,75 +919,13 @@ impl<'a> Model<'a> {
             };
             round(y).map(Some)
         };
-        let admittances = branches.iter().map(|b| admittance(&b.kind)).collect::<Result<Vec<_>>>()?;
-        // Unknowns: the voltage of every node but ground, then one current per branch that
-        // needs one.
-        let node_row = |id: u32| -> Option<usize> {
-            (id != GROUND).then(|| self.index[&id] - usize::from(self.index[&GROUND] < self.index[&id]))
-        };
-        let nodes = self.index.len() - 1;
-        let mut current_row = vec![None; branches.len()];
-        let mut size = nodes;
-        for (n, branch) in branches.iter().enumerate() {
-            if matches!(branch.kind, BranchKind::Short | BranchKind::VoltageSource { .. }) {
-                current_row[n] = Some(size);
-                size += 1;
-            }
-        }
-
-        let mut matrix = vec![vec![Value::zero(); size + 1]; size];
-        let add = |matrix: &mut Vec<Vec<Value>>, row: Option<usize>, column: Option<usize>, v: &Value| {
-            if let (Some(r), Some(c)) = (row, column) {
-                matrix[r][c] = matrix[r][c].add(v);
-            }
-        };
-        for (n, branch) in branches.iter().enumerate() {
-            let (ra, rb) = (node_row(branch.a), node_row(branch.b));
-            let stamp_admittance = |matrix: &mut Vec<Vec<Value>>, y: &Value| {
-                add(matrix, ra, ra, y);
-                add(matrix, rb, rb, y);
-                add(matrix, ra, rb, &y.neg());
-                add(matrix, rb, ra, &y.neg());
-            };
-            if let Some(y) = &admittances[n] {
-                stamp_admittance(&mut matrix, y);
-                continue;
-            }
-            match &branch.kind {
-                BranchKind::Resistor(_) | BranchKind::Capacitor(_) | BranchKind::Inductor(_) | BranchKind::Impedance(_) => {
-                    unreachable!("a passive branch has an admittance")
-                }
-                BranchKind::Short | BranchKind::VoltageSource { .. } => {
-                    let c = current_row[n];
-                    let (u, r) = match &branch.kind {
-                        BranchKind::VoltageSource { u, r } => (u.clone(), r.clone()),
-                        _ => (Value::zero(), Value::zero()),
-                    };
-                    add(&mut matrix, ra, c, &Value::one());
-                    add(&mut matrix, rb, c, &Value::one().neg());
-                    add(&mut matrix, c, ra, &Value::one());
-                    add(&mut matrix, c, rb, &Value::one().neg());
-                    add(&mut matrix, c, c, &r.neg());
-                    matrix[c.unwrap()][size] = u;
-                }
-                BranchKind::CurrentSource { i, g } => {
-                    stamp_admittance(&mut matrix, g);
-                    if let Some(r) = ra {
-                        matrix[r][size] = matrix[r][size].sub(i);
-                    }
-                    if let Some(r) = rb {
-                        matrix[r][size] = matrix[r][size].add(i);
-                    }
-                }
-            }
-        }
-
+        let System { matrix, size, current_row, admittances } = self.assemble(&branches, admittance, |v: &Value| Ok(v.clone()))?;
         let solution = if ac { linear::solve_square_rounded(matrix, size, digits)? } else { linear::solve_square(matrix, size)? };
         let x = match solution {
             Some(x) => x,
             None => return Err(self.diagnose(&branches)),
         };
-        let voltage = |id: u32| node_row(id).map_or_else(Value::zero, |r| x[r].clone());
+        let voltage = |id: u32| self.node_row(id).map_or_else(Value::zero, |r| x[r].clone());
 
         let mut elements = vec![[Value::zero(), Value::zero(), Value::zero()]; self.circuit.elements.len()];
         let mut seen = vec![false; self.circuit.elements.len()];
@@ -964,6 +960,104 @@ impl<'a> Model<'a> {
             settle(&mut nodes, &mut elements, precision)?;
         }
         Ok(Harmonic { frequency: f.clone(), nodes, elements })
+    }
+
+    /// The row of a node's voltage in the system: every node but ground, in index order.
+    fn node_row(&self, id: u32) -> Option<usize> {
+        (id != GROUND).then(|| self.index[&id] - usize::from(self.index[&GROUND] < self.index[&id]))
+    }
+
+    /// Builds the MNA system `[A | b]` of the lowered network in the number type `T`: exact
+    /// [`Value`] or [`C64`]. `admittance` gives Y of a passive branch at the frequency the
+    /// branches were lowered for (`None` for the others), and `number` converts the values of
+    /// the sources. Unknowns: the voltage of every node but ground, then one current per short
+    /// and voltage source.
+    fn assemble<T: Stamp>(
+        &self,
+        branches: &[Branch],
+        admittance: impl Fn(&BranchKind) -> Result<Option<T>>,
+        number: impl Fn(&Value) -> Result<T>,
+    ) -> Result<System<T>> {
+        let admittances = branches.iter().map(|b| admittance(&b.kind)).collect::<Result<Vec<_>>>()?;
+        let nodes = self.index.len() - 1;
+        let mut current_row = vec![None; branches.len()];
+        let mut size = nodes;
+        for (n, branch) in branches.iter().enumerate() {
+            if matches!(branch.kind, BranchKind::Short | BranchKind::VoltageSource { .. }) {
+                current_row[n] = Some(size);
+                size += 1;
+            }
+        }
+
+        let mut matrix = vec![vec![T::zero(); size + 1]; size];
+        let add = |matrix: &mut Vec<Vec<T>>, row: Option<usize>, column: Option<usize>, v: &T| {
+            if let (Some(r), Some(c)) = (row, column) {
+                matrix[r][c] = matrix[r][c].plus(v);
+            }
+        };
+        for (n, branch) in branches.iter().enumerate() {
+            let (ra, rb) = (self.node_row(branch.a), self.node_row(branch.b));
+            let stamp_admittance = |matrix: &mut Vec<Vec<T>>, y: &T| {
+                add(matrix, ra, ra, y);
+                add(matrix, rb, rb, y);
+                add(matrix, ra, rb, &y.negated());
+                add(matrix, rb, ra, &y.negated());
+            };
+            if let Some(y) = &admittances[n] {
+                stamp_admittance(&mut matrix, y);
+                continue;
+            }
+            match &branch.kind {
+                BranchKind::Resistor(_) | BranchKind::Capacitor(_) | BranchKind::Inductor(_) | BranchKind::Impedance(_) => {
+                    unreachable!("a passive branch has an admittance")
+                }
+                BranchKind::Short | BranchKind::VoltageSource { .. } => {
+                    let c = current_row[n];
+                    let (u, r) = match &branch.kind {
+                        BranchKind::VoltageSource { u, r } => (number(u)?, number(r)?),
+                        _ => (T::zero(), T::zero()),
+                    };
+                    add(&mut matrix, ra, c, &T::one());
+                    add(&mut matrix, rb, c, &T::one().negated());
+                    add(&mut matrix, c, ra, &T::one());
+                    add(&mut matrix, c, rb, &T::one().negated());
+                    add(&mut matrix, c, c, &r.negated());
+                    matrix[c.unwrap()][size] = u;
+                }
+                BranchKind::CurrentSource { i, g } => {
+                    let (i, g) = (number(i)?, number(g)?);
+                    stamp_admittance(&mut matrix, &g);
+                    if let Some(r) = ra {
+                        matrix[r][size] = matrix[r][size].minus(&i);
+                    }
+                    if let Some(r) = rb {
+                        matrix[r][size] = matrix[r][size].plus(&i);
+                    }
+                }
+            }
+        }
+        Ok(System { matrix, size, current_row, admittances })
+    }
+
+    /// Solves the lowered network at the frequency `f` in Hz in floating point, for the
+    /// frequency response. The node voltages in the order of the circuit, or `None` if the
+    /// network is singular there.
+    #[allow(dead_code)] // The sweep (AC B2) calls it.
+    fn solve_float(&self, branches: &[Branch], f: f64) -> Result<Option<Vec<C64>>> {
+        let omega = C64::from(2.0 * std::f64::consts::PI * f);
+        let admittance = |kind: &BranchKind| -> Result<Option<C64>> {
+            Ok(Some(match kind {
+                BranchKind::Resistor(r) => C64::ONE / C64::from_value(r)?,
+                BranchKind::Capacitor(c) => C64::I * omega * C64::from_value(c)?,
+                BranchKind::Inductor(l) => C64::ONE / (C64::I * omega * C64::from_value(l)?),
+                BranchKind::Impedance(z) => C64::ONE / C64::from_value(z)?,
+                _ => return Ok(None),
+            }))
+        };
+        let System { matrix, size, .. } = self.assemble(branches, admittance, C64::from_value)?;
+        Ok(solve_dense(matrix, size).map(|x| {
+            self.circuit.nodes.iter().map(|id| self.node_row(*id).map_or(C64::ZERO, |r| x[r])).collect()
+        }))
     }
 
     /// The result when nothing but the reference potential is known, e.g. for a network with a

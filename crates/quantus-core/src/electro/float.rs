@@ -4,6 +4,9 @@
 
 use std::ops::{Add, Div, Mul, Neg, Sub};
 
+use crate::error::{QuantusError, Result};
+use crate::num::Value;
+
 /// A complex number `re + im·i` in `f64`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct C64 {
@@ -18,6 +21,16 @@ impl C64 {
 
     pub fn new(re: f64, im: f64) -> C64 {
         C64 { re, im }
+    }
+
+    /// An exact value `a + b·i` rounded to the nearest `f64` in each part, through 17 digits.
+    pub fn from_value(value: &Value) -> Result<C64> {
+        let (re, im) = value.re_im().ok_or_else(|| QuantusError::other(format!("not a + b·i: {value}")))?;
+        let part = |v: &Value| -> Result<f64> {
+            let text = v.decimal(17)?.to_string();
+            text.parse().map_err(|_| QuantusError::other(format!("not a float: {text}")))
+        };
+        Ok(C64::new(part(&re)?, part(&im)?))
     }
 
     /// The complex conjugate `re − im·i`.
