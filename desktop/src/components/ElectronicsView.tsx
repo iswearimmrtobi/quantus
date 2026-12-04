@@ -62,9 +62,9 @@ export function ElectronicsView({ elements, onChange, settings, shown, onShownCh
 
   const voltages = useMemo(
     () =>
-      response?.nodes.flatMap(({ id, voltage }) => {
+      response?.nodes.flatMap(({ id, voltage, harmonics }) => {
         const point = nodes.pointOf.get(id);
-        return point ? [{ point, voltage }] : [];
+        return point ? [{ point, voltage, several: (harmonics?.length ?? 0) > 0 }] : [];
       }),
     [response, nodes],
   );

@@ -32,8 +32,8 @@ interface Props {
   fields?: Record<EditorKind, Field[]>;
   /** U, I, P and R per part, shown on the canvas and in the inspector. */
   results?: ElementResult[];
-  /** The potentials, each at one point of its node. */
-  voltages?: { point: Point; voltage: CircuitValue }[];
+  /** The potentials, each at one point of its node; `several` when it is an RMS total over several frequencies. */
+  voltages?: { point: Point; voltage: CircuitValue; several?: boolean }[];
   /** Why there are no results; shown as an error under the canvas. */
   failure?: string | null;
   /** A hint under the canvas when there is no failure. */
@@ -121,6 +121,7 @@ export function CircuitEditor({
   partName,
 }: Props) {
   const { t } = useT();
+  const rms = t('result.rms');
   const kit = useMemo(() => circuitKit(palette), [palette]);
   const results = useMemo(() => new Map(resultList?.map((e) => [e.id, e])), [resultList]);
 
@@ -134,27 +135,34 @@ export function CircuitEditor({
       const place = partPlace(element);
       if (!place) continue;
       const result = results.get(element.id);
-      const values = result ? QUANTITIES.flatMap(({ key, symbol }) => (shown[key] && result[key] ? [{ symbol, value: result[key]! }] : [])) : [];
+      // Over several frequencies, U and I are RMS totals; P, Q and S are sums and keep their names.
+      const several = (result?.harmonics?.length ?? 0) > 0;
+      const values = result
+        ? QUANTITIES.flatMap(({ key, symbol }) =>
+            shown[key] && result[key] ? [{ symbol, value: result[key]!, rms: several && (key === 'voltage' || key === 'current') ? rms : undefined }] : [],
+          )
+        : [];
       const name = partName?.(element) ?? null;
       const content = (
         <>
           <span className="part-id">{name ? <Katex latex={name} /> : element.id}</span>
-          {values.map(({ symbol, value }) => (
-            <Value key={symbol} label={symbol} value={value} />
+          {values.map(({ symbol, value, rms }) => (
+            <Value key={symbol} label={symbol} value={value} rms={rms} />
           ))}
         </>
       );
-      const svg = <LabelText id={name ? plainOf(name) : element.id} lines={values.map(({ symbol, value }) => plainValue(symbol, value))} />;
+      const svg = <LabelText id={name ? plainOf(name) : element.id} lines={values.map(({ symbol, value, rms }) => plainValue(symbol, value, rms))} />;
       list.push({ ...place, id: element.id, className: 'part-label', content, svg, leaderFrom: body(element) });
     }
     if (preview) return list;
     for (const extra of extraLabels ?? []) list.push({ ...extra, className: extra.className ?? '' });
-    for (const { point, voltage } of voltages ?? []) {
-      const svg = <LabelText lines={[plainValue('φ', voltage)]} />;
-      list.push({ ...nodePlace(point), id: `node-${pointKey(point)}`, className: 'node-label', content: <Value label="φ" value={voltage} />, svg });
+    for (const { point, voltage, several } of voltages ?? []) {
+      const sub = several ? rms : undefined;
+      const svg = <LabelText lines={[plainValue('φ', voltage, sub)]} />;
+      list.push({ ...nodePlace(point), id: `node-${pointKey(point)}`, className: 'node-label', content: <Value label="φ" value={voltage} rms={sub} />, svg });
     }
     return list;
-  }, [elements, preview, results, shown, extraLabels, voltages, partName]);
+  }, [elements, preview, results, shown, extraLabels, voltages, partName, rms]);
 
   const highlighted = useMemo(() => new Set(highlight), [highlight]);
 

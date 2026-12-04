@@ -537,6 +537,7 @@
     "app.result.power": "Power",
     "app.result.reactive": "Reactive power",
     "app.result.resistance": "Resistance",
+    "app.result.rms": "rms",
     "app.result.unknown": "Unknown",
     "app.result.voltage": "Voltage",
     "app.sessions": "Sessions",

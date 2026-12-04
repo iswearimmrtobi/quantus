@@ -44,11 +44,15 @@ const pictureStyle = ({ ink, faint }: PictureColors) => `
 .label .id { fill: ${faint}; font-family: ui-monospace, Menlo, Consolas, monospace; }
 `;
 
-/** A computed value as plain text, for a picture: `U = 5 V`, `U = 162,6 V ∠ -45°`; `?` when not known. */
-export function plainValue(label: string, value: CircuitValue): string {
+/**
+ * A computed value as plain text, for a picture: `U = 5 V`, `U = 162,6 V ∠ -45°`; `?` when not
+ * known. An RMS total over several frequencies has its subscript after the label: `U_rms = 5 V`.
+ */
+export function plainValue(label: string, value: CircuitValue, rms?: string): string {
+  const name = rms ? `${label}_${rms}` : label;
   const known = value.status !== 'unknown' && value.result !== null;
-  if (!known) return `${label} = ?`;
-  return `${label} = ${plainOf(value.result!)}${value.phase ? ` ∠ ${plainOf(value.phase)}` : ''}`;
+  if (!known) return `${name} = ?`;
+  return `${name} = ${plainOf(value.result!)}${value.phase ? ` ∠ ${plainOf(value.phase)}` : ''}`;
 }
 
 /** A label's lines as SVG text centred on (0, 0), the first one, an id, set apart. */
@@ -254,12 +258,18 @@ export const nodePlace = (point: Point): Place => ({
 /** A known value's LaTeX, a phasor's as magnitude ∠ phase. */
 const phasorLatex = (value: CircuitValue) => (value.phase ? `${value.result}\\angle ${value.phase}` : value.result!);
 
-/** A computed value on the canvas: set in KaTeX when known, amber when relative, greyed out when not. */
-export function Value({ label, value }: { label: string; value: CircuitValue }) {
+/**
+ * A computed value on the canvas: set in KaTeX when known, amber when relative, greyed out when
+ * not. An RMS total over several frequencies has no phase and its subscript `rms` after the label.
+ */
+export function Value({ label, value, rms }: { label: string; value: CircuitValue; rms?: string }) {
   const shown = value.status !== 'unknown' && value.result !== null;
   return (
     <div className="canvas-value" title={value.text ?? undefined}>
-      <span className="value-label">{label} =</span>{' '}
+      <span className="value-label">
+        {label}
+        {rms && <sub>{rms}</sub>} =
+      </span>{' '}
       {shown ? (
         <Katex latex={phasorLatex(value)} className={value.status === 'relative' ? 'value-relative' : undefined} />
       ) : (

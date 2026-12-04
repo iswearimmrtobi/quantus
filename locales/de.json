@@ -537,6 +537,7 @@
     "app.result.power": "Leistung",
     "app.result.reactive": "Blindleistung",
     "app.result.resistance": "Widerstand",
+    "app.result.rms": "eff",
     "app.result.unknown": "Unbekannt",
     "app.result.voltage": "Spannung",
     "app.sessions": "Sitzungen",

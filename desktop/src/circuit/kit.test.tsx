@@ -21,6 +21,10 @@ describe('plain values', () => {
     expect(plainValue('U', value('162{,}6\\,\\mathrm{V}', { phase: '-45^{\\circ}' }))).toBe('U = 162,6 V ∠ -45°');
   });
 
+  it('writes an RMS total with its subscript after the label', () => {
+    expect(plainValue('U', value('5\\,\\mathrm{V}'), 'rms')).toBe('U_rms = 5 V');
+  });
+
   it('writes an unknown value as a question mark, without a phase', () => {
     expect(plainValue('I', value(null, { phase: '0^{\\circ}' }))).toBe('I = ?');
   });
