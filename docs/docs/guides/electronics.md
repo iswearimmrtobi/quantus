@@ -6,7 +6,8 @@ title: Electronics
 # Electronics
 
 **Electronics** mode is a circuit calculator for DC circuits: resistor networks, voltage
-dividers, voltage drop on a cable. You draw the circuit, and every part shows its voltage and
+dividers, voltage drop on a cable. With capacitors, inductors and AC sources it also solves
+[AC circuits](ac-circuits.md). You draw the circuit, and every part shows its voltage and
 current as you go. The values are exact until they are written; inputs are read as in
 [Physics](physics/index.md): `230V`, `2k\Omega`, `2.5mm^2`.
 
@@ -22,8 +23,10 @@ middle; a click on a part opens its values beside it.
 | **Resistor** | Resistance | `10\Omega` |
 | **Potentiometer** | Total resistance, position (0 to 1) | `10k\Omega`, `0.25` |
 | **Power load** | Power | `500W` |
-| **Wire** | Material, length, cross-section, temperature, or a fixed resistance | `100m`, `2mm^2`, `20°C` |
+| **Wire** | Material, length, cross-section, temperature, or a fixed resistance; for AC also inductance and capacitance per metre | `100m`, `2mm^2`, `20°C` |
 | **Ground** | none: the reference potential | |
+
+The AC parts (AC sources, capacitor, inductor, impedance) are in [AC circuits](ac-circuits.md).
 
 A plain number is in the field's standard unit: `100` for a resistor is $100\,\Omega$, `230` for
 a voltage source $230\,\mathrm{V}$ (Ω, V, A, S, W). A wire's fields
@@ -95,7 +98,8 @@ Ideal wires get no label on the canvas; their values show in the inspector.
 
 Each part has a label beside it with its name and its values. The buttons **U I P R** at the top
 right choose which values are shown: voltage, current, power and resistance (voltage and current
-to start with). A click on a part opens its inspector beside it, which always shows all of them.
+to start with); **Q S Z** add the reactive and apparent power and the impedance of an
+[AC circuit](ac-circuits.md). A click on a part opens its inspector beside it, which always shows all of them.
 
 - Values get the unit prefix that fits: $4\,\mathrm{mA}$ instead of $0{,}004\,\mathrm{A}$,
   $2\,\mathrm{kW}$ instead of $2000\,\mathrm{W}$.
@@ -152,5 +156,6 @@ See [Settings](../reference/settings.md).
 
 ## See also
 
+- [AC circuits](ac-circuits.md): capacitors, inductors, AC sources, several frequencies
 - [Kirchhoff](kirchhoff/index.md): the same kind of circuit worked out with the junction and loop rules
 - [Units and quantities](physics/index.md)
