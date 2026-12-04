@@ -203,7 +203,12 @@ export type ElementKind =
   | 'voltageSource'
   | 'currentSource'
   | 'potentiometer'
-  | 'powerLoad';
+  | 'powerLoad'
+  | 'capacitor'
+  | 'inductor'
+  | 'impedance'
+  | 'acVoltageSource'
+  | 'acCurrentSource';
 
 /**
  * One element of a circuit as `CircuitRequest` takes it. Parameters are the text the user typed
