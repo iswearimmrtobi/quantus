@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EditorElement } from './model';
+import { plainValue } from './kit';
 import { circuitPicture } from './picture';
 
 const elements: EditorElement[] = [
@@ -25,5 +26,20 @@ describe('circuit pictures', () => {
 
   it('labels the parts with their ids by default', () => {
     expect(circuitPicture(elements, { theme: 'export' }).svg).toContain('>V1<');
+  });
+
+  it('draws a capacitor, an inductor and an AC source, with a phasor in a label', () => {
+    const ac: EditorElement[] = [
+      { id: 'V1', kind: 'acVoltageSource', x: 0, y: 40, rotation: 1 },
+      { id: 'C1', kind: 'capacitor', x: 80, y: 0, rotation: 0 },
+      { id: 'L1', kind: 'inductor', x: 160, y: 40, rotation: 1 },
+    ];
+    const voltage = { status: 'known', result: '162{,}6\\,\\mathrm{V}', value: null, unit: null, source: null, text: null, phase: '-45^{\\circ}' } as const;
+    const { svg } = circuitPicture(ac, { theme: 'export', label: (e) => (e.id === 'C1' ? plainValue('U', voltage) : e.id) });
+    expect(svg).toContain('U = 162,6 V ∠ -45°');
+    expect(svg).toContain('>L1<');
+    // The sine in the source's circle and the inductor's half turns.
+    expect(svg).toContain('C-7 -9');
+    expect(svg).toContain('a5 5 0 0 1 10 0');
   });
 });
