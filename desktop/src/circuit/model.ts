@@ -346,13 +346,16 @@ export const QUANTITIES = [
   { key: 'current', symbol: 'I', label: 'result.current' },
   { key: 'power', symbol: 'P', label: 'result.power' },
   { key: 'resistance', symbol: 'R', label: 'result.resistance' },
+  { key: 'reactive', symbol: 'Q', label: 'result.reactive' },
+  { key: 'apparent', symbol: 'S', label: 'result.apparent' },
+  { key: 'impedance', symbol: 'Z', label: 'result.impedance' },
 ] as const satisfies readonly { key: string; symbol: string; label: TextKey }[];
 
 export type Quantity = (typeof QUANTITIES)[number]['key'];
 
 /** Which results the canvas shows; voltage and current until changed. */
 export type Shown = Record<Quantity, boolean>;
-export const SHOWN: Shown = { voltage: true, current: true, power: false, resistance: false };
+export const SHOWN: Shown = { voltage: true, current: true, power: false, resistance: false, reactive: false, apparent: false, impedance: false };
 
 /** The text fields the inspector offers per kind; `{,}` in a placeholder is the decimal mark. */
 export interface Field {
