@@ -415,3 +415,218 @@ fn values(model: &Model, input: usize) -> BTreeMap<Slot, Value> {
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use std::f64::consts::PI;
+
+    use super::*;
+    use crate::electro::{Ac, Element};
+
+    fn q(value: Value, symbol: &str) -> Option<PhysicalQuantity> {
+        Some(PhysicalQuantity::new(value, find(symbol).expect("unit is registered")))
+    }
+
+    fn element(id: &str, a: u32, b: u32, kind: ElementKind) -> Element {
+        Element { id: id.to_string(), a, b, kind }
+    }
+
+    /// An AC voltage source without value or frequency: the sweep needs neither.
+    fn input(id: &str, a: u32, b: u32) -> Element {
+        element(id, a, b, ElementKind::VoltageSource { u: None, internal_resistance: None, ac: Some(Ac::default()) })
+    }
+
+    fn resistor(id: &str, a: u32, b: u32, ohms: Option<Value>) -> Element {
+        element(id, a, b, ElementKind::Resistor { r: ohms.and_then(|r| q(r, "Ω")) })
+    }
+
+    fn capacitor(id: &str, a: u32, b: u32, farads: Value) -> Element {
+        element(id, a, b, ElementKind::Capacitor { c: q(farads, "F") })
+    }
+
+    fn inductor(id: &str, a: u32, b: u32, henries: Value) -> Element {
+        element(id, a, b, ElementKind::Inductor { l: q(henries, "H") })
+    }
+
+    /// 1 kΩ and 1 µF: f_c = 1/(2π·1 ms).
+    fn rc_lowpass() -> Circuit {
+        Circuit {
+            nodes: vec![0, 1, 2],
+            elements: vec![
+                input("V1", 1, 0),
+                resistor("R1", 1, 2, Some(Value::int(1000))),
+                capacitor("C1", 2, 0, Value::ratio(1, 1_000_000)),
+            ],
+        }
+    }
+
+    /// 10 mH, 1 µF and 10 Ω in series: f_0 = 1/(2π·10⁻⁴), Q = (1/R)·√(L/C) = 10.
+    fn series_rlc() -> Circuit {
+        Circuit {
+            nodes: vec![0, 1, 2, 3],
+            elements: vec![
+                input("V1", 1, 0),
+                inductor("L1", 1, 2, Value::ratio(1, 100)),
+                capacitor("C1", 2, 3, Value::ratio(1, 1_000_000)),
+                resistor("R1", 3, 0, Some(Value::int(10))),
+            ],
+        }
+    }
+
+    fn request(output: Measure, from: f64, to: f64, per_decade: usize) -> Sweep {
+        Sweep { input: "V1".into(), output, from, to, per_decade }
+    }
+
+    fn float(value: &Value) -> f64 {
+        value.decimal(17).unwrap().to_plain_string().parse().unwrap()
+    }
+
+    fn hz(mark: &Mark) -> f64 {
+        float(&mark.frequency.value)
+    }
+
+    fn relative(got: f64, want: f64) -> f64 {
+        ((got - want) / want).abs()
+    }
+
+    #[test]
+    fn the_grid_has_its_points_per_decade_and_both_ends() {
+        assert_eq!(grid(1.0, 1000.0, 10).len(), 31);
+        let points = grid(20.0, 50.0, 5);
+        assert_eq!(points.len(), 3);
+        assert_eq!(points[0], 20.0);
+        assert_eq!(*points.last().unwrap(), 50.0);
+        assert_eq!(unwrapped(170.0, Some(-170.0)), -190.0);
+        assert_eq!(unwrapped(-90.0, Some(260.0)), 270.0);
+        assert_eq!(unwrapped(-90.0, None), -90.0);
+    }
+
+    #[test]
+    fn an_rc_lowpass_has_its_corner_at_one_over_2_pi_rc() {
+        // From far below the corner, so the largest |H| in the range is that at DC.
+        let r = sweep(&rc_lowpass(), &request(Measure::NodeVoltage(2), 1e-3, 1e6, 20), 20).unwrap();
+        assert_eq!(r.frequency.len(), 9 * 20 + 1);
+        assert_eq!(r.marks.len(), 1);
+        let corner = &r.marks[0];
+        assert_eq!(corner.kind, MarkKind::Cutoff);
+        assert!(relative(hz(corner), 1.0 / (2.0 * PI * 1e-3)) < 1e-9, "{}", hz(corner));
+        assert!((float(&corner.phase) + 45.0).abs() < 1e-6, "{}", corner.phase);
+        assert!((float(&corner.magnitude) + HALF_POWER).abs() < 1e-6, "{}", corner.magnitude);
+        // −20 dB per decade from 10 kHz to 100 kHz, and the phase goes to −90°.
+        let at = |f: f64| r.frequency.iter().position(|g| relative(*g, f) < 1e-9).unwrap();
+        assert!((r.magnitude[at(1e5)] - r.magnitude[at(1e4)] + 20.0).abs() < 0.01);
+        assert!((r.phase[at(1e6)] + 90.0).abs() < 0.01);
+        assert_eq!((r.quality, r.bandwidth), (None, None));
+    }
+
+    #[test]
+    fn a_series_rlc_bandpass_has_its_resonance_quality_and_bandwidth() {
+        let r = sweep(&series_rlc(), &request(Measure::Voltage("R1".into()), 10.0, 1e5, 10), 20).unwrap();
+        let kinds: Vec<MarkKind> = r.marks.iter().map(|m| m.kind).collect();
+        assert_eq!(kinds, [MarkKind::Cutoff, MarkKind::Resonance, MarkKind::Cutoff]);
+        let f0 = 1.0 / (2.0 * PI * 1e-4);
+        let resonance = &r.marks[1];
+        // The peak is flat, so its frequency is only as good as √ε of the float solve.
+        assert!(relative(hz(resonance), f0) < 1e-7, "{}", hz(resonance));
+        assert!(float(&resonance.magnitude).abs() < 1e-9);
+        assert!(float(&resonance.phase).abs() < 1e-4);
+        assert!((float(&r.marks[0].phase) - 45.0).abs() < 1e-6);
+        assert!((float(&r.marks[2].phase) + 45.0).abs() < 1e-6);
+        assert!(relative(float(r.quality.as_ref().unwrap()), 10.0) < 1e-7);
+        let bandwidth = r.bandwidth.unwrap();
+        assert_eq!(bandwidth.unit, find("Hz").unwrap());
+        assert!(relative(float(&bandwidth.value), f0 / 10.0) < 1e-7);
+        // The phase falls from +90° to −90° without a jump.
+        assert!((r.phase[0] - 90.0).abs() < 1.0 && (r.phase.last().unwrap() + 90.0).abs() < 1.0);
+        assert!(r.phase.windows(2).all(|p| p[1] <= p[0]));
+    }
+
+    #[test]
+    fn a_current_is_measured_in_amperes_per_volt() {
+        // At resonance only R limits the current: 1/10 A per volt, −20 dB.
+        let r = sweep(&series_rlc(), &request(Measure::Current("C1".into()), 10.0, 1e5, 10), 20).unwrap();
+        let resonance = r.marks.iter().find(|m| m.kind == MarkKind::Resonance).unwrap();
+        assert!((float(&resonance.magnitude) + 20.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn another_source_is_switched_off_and_its_value_may_be_missing() {
+        // A current source without a value across C is open when switched off.
+        let mut c = rc_lowpass();
+        c.elements.push(element("I1", 2, 0, ElementKind::CurrentSource { i: None, internal_conductance: None, ac: None }));
+        let request = request(Measure::NodeVoltage(2), 1.0, 1e4, 10);
+        assert_eq!(sweep(&c, &request, 20).unwrap(), sweep(&rc_lowpass(), &request, 20).unwrap());
+    }
+
+    #[test]
+    fn a_balanced_bridge_stays_at_the_floor() {
+        let r = || Some(Value::int(100));
+        let c = Circuit {
+            nodes: vec![0, 1, 2, 3],
+            elements: vec![
+                input("V1", 1, 0),
+                resistor("R1", 1, 2, r()),
+                resistor("R2", 2, 0, r()),
+                resistor("R3", 1, 3, r()),
+                resistor("R4", 3, 0, r()),
+                resistor("R5", 2, 3, r()),
+            ],
+        };
+        let r = sweep(&c, &request(Measure::Voltage("R5".into()), 1.0, 100.0, 5), 20).unwrap();
+        assert!(r.magnitude.iter().all(|m| *m == FLOOR));
+        assert!(r.marks.is_empty());
+    }
+
+    #[test]
+    fn a_singular_frequency_is_moved_aside() {
+        // L = 1 H and C = 1 F across the input short it at ω = 1, the first point of the grid.
+        let c = Circuit {
+            nodes: vec![0, 1, 2],
+            elements: vec![input("V1", 1, 0), inductor("L1", 1, 2, Value::one()), capacitor("C1", 2, 0, Value::one())],
+        };
+        let r = sweep(&c, &request(Measure::Current("L1".into()), 1.0 / (2.0 * PI), 10.0, 5), 20).unwrap();
+        assert!(r.magnitude[0] > 150.0, "{}", r.magnitude[0]);
+        // An ideal voltage source across the input shorts it at every frequency.
+        let mut shorted = rc_lowpass();
+        shorted.elements.push(element("V2", 1, 0, ElementKind::VoltageSource { u: None, internal_resistance: None, ac: None }));
+        let error = sweep(&shorted, &request(Measure::NodeVoltage(2), 1.0, 10.0, 5), 20).unwrap_err();
+        assert_eq!(error.to_string(), "short circuit");
+    }
+
+    #[test]
+    fn what_cannot_be_swept_is_said() {
+        let message = |c: &Circuit, s: &Sweep| sweep(c, s, 20).unwrap_err().to_string();
+        let c = rc_lowpass();
+        let good = request(Measure::NodeVoltage(2), 1.0, 1e3, 10);
+        let range = "The frequency range must start above 0 Hz and end above its start.";
+        assert_eq!(message(&c, &Sweep { from: 0.0, ..good.clone() }), range);
+        assert_eq!(message(&c, &Sweep { from: 1e3, to: 1.0, ..good.clone() }), range);
+        assert_eq!(message(&c, &Sweep { to: f64::NAN, ..good.clone() }), range);
+        let per_decade = "The points per decade must be between 1 and 200.";
+        assert_eq!(message(&c, &Sweep { per_decade: 0, ..good.clone() }), per_decade);
+        assert_eq!(message(&c, &Sweep { per_decade: 201, ..good.clone() }), per_decade);
+        assert!(sweep(&c, &Sweep { per_decade: 200, ..good.clone() }, 20).is_ok());
+
+        assert_eq!(message(&c, &Sweep { input: "V9".into(), ..good.clone() }), "Element V9 does not exist");
+        assert_eq!(message(&c, &Sweep { input: "R1".into(), ..good.clone() }), "R1 is not an AC source.");
+        let mut dc = rc_lowpass();
+        dc.elements[0] = element("V1", 1, 0, ElementKind::VoltageSource { u: None, internal_resistance: None, ac: None });
+        assert_eq!(message(&dc, &good), "V1 is not an AC source.");
+
+        assert_eq!(message(&c, &Sweep { output: Measure::NodeVoltage(7), ..good.clone() }), "Node 7 does not exist");
+        assert_eq!(message(&c, &Sweep { output: Measure::Current("R9".into()), ..good.clone() }), "Element R9 does not exist");
+        assert_eq!(
+            message(&c, &Sweep { output: Measure::Power("R1".into()), ..good.clone() }),
+            "The frequency response measures a node voltage, or the voltage or current of an element."
+        );
+
+        let mut loaded = rc_lowpass();
+        loaded.elements.push(element("PL1", 2, 0, ElementKind::PowerLoad { p: None }));
+        assert_eq!(message(&loaded, &good), "A constant-power load cannot be combined with an AC source.");
+
+        let mut missing = rc_lowpass();
+        missing.elements[1] = resistor("R1", 1, 2, None);
+        missing.elements.push(resistor("R2", 2, 0, None));
+        assert_eq!(message(&missing, &good), "The frequency response needs every value of the circuit; missing: R1, R2.");
+    }
+}
