@@ -329,6 +329,9 @@ export function CircuitInspector({
           <ResultRow label={t('result.voltage')} value={result.voltage} />
           <ResultRow label={t('result.current')} value={result.current} />
           <ResultRow label={t('result.power')} value={result.power} />
+          {result.reactive && <ResultRow label={t('result.reactive')} value={result.reactive} />}
+          {result.apparent && <ResultRow label={t('result.apparent')} value={result.apparent} />}
+          {result.impedance && <ResultRow label={t('result.impedance')} value={result.impedance} />}
           {result.resistance && <ResultRow label={t('result.resistance')} value={result.resistance} />}
           {result.notes.map((note) => (
             <div className="inspector-note" key={note}>
