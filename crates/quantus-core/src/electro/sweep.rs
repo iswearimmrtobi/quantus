@@ -4,12 +4,12 @@
 //!
 //! The curve is solved in floating point ([`C64`](super::float::C64)), hundreds of frequencies
 //! at a time. Each mark is found on the float solve too, then solved once more exactly at the
-//! frequency found, so that |H| and φ there are reported at the calculator's precision.
+//! frequency found, so that |H| and φ there are reported to `precision` significant digits.
 
 use std::collections::{BTreeMap, HashMap};
 
 use crate::error::{QuantusError, Result};
-use crate::num::{Decimal, Value};
+use crate::num::{Decimal, MathFunction, Value};
 use crate::quantity::PhysicalQuantity;
 use crate::units::find;
 
@@ -125,8 +125,9 @@ fn validate<'a>(circuit: &'a Circuit, sweep: &Sweep) -> Result<(Model<'a>, usize
     Ok((model, input))
 }
 
-/// Sweeps the frequency response of `circuit` as `sweep` asks.
-pub fn sweep(circuit: &Circuit, sweep: &Sweep) -> Result<Response> {
+/// Sweeps the frequency response of `circuit` as `sweep` asks; the marks are solved exactly to
+/// `precision` significant digits.
+pub fn sweep(circuit: &Circuit, sweep: &Sweep, precision: usize) -> Result<Response> {
     let curve = Curve::new(circuit, sweep)?;
     let frequency = grid(sweep.from, sweep.to, sweep.per_decade);
     let mut magnitude = Vec::with_capacity(frequency.len());
@@ -156,15 +157,11 @@ pub fn sweep(circuit: &Circuit, sweep: &Sweep) -> Result<Response> {
     let marks = found
         .iter()
         .map(|(kind, x)| {
-            let h = curve.at(10f64.powf(*x))?;
             // On the branch of the curve at the grid point below.
             let below = log.iter().rposition(|l| l <= x).unwrap_or(0);
-            Ok(Mark {
-                kind: *kind,
-                frequency: hertz(10f64.powf(*x))?,
-                magnitude: number(decibels(h))?,
-                phase: number(unwrapped(h.arg().to_degrees(), Some(phase[below])))?,
-            })
+            let branch = unwrapped(curve.at(10f64.powf(*x))?.arg().to_degrees(), Some(phase[below]));
+            let (magnitude, phase) = curve.exact(10f64.powf(*x), branch, precision)?;
+            Ok(Mark { kind: *kind, frequency: hertz(10f64.powf(*x))?, magnitude, phase })
         })
         .collect::<Result<Vec<_>>>()?;
 
@@ -234,6 +231,9 @@ fn unwrapped(degrees: f64, previous: Option<f64>) -> f64 {
 /// The lowered network of a sweep, ready to be solved at any frequency above 0.
 struct Curve<'a> {
     model: Model<'a>,
+    /// The parameters, see [`values`].
+    values: BTreeMap<Slot, Value>,
+    input: usize,
     branches: Vec<Branch>,
     /// Where the measure is read: a node or an element of the circuit.
     measure: Reading,
@@ -256,8 +256,9 @@ impl<'a> Curve<'a> {
             Measure::Current(id) => Reading::Current(element(id)),
             Measure::Power(_) | Measure::RelativeDrop { .. } => unreachable!("validated"),
         };
-        let branches = model.lower(&values(&model, input), &HashMap::new(), &Value::one(), Some(input))?;
-        Ok(Curve { model, branches, measure })
+        let values = values(&model, input);
+        let branches = model.lower(&values, &HashMap::new(), &Value::one(), Some(input))?;
+        Ok(Curve { model, values, input, branches, measure })
     }
 
     /// H at `f` in Hz. A frequency where the network is singular is moved by 10⁻⁹ of itself; if
@@ -277,6 +278,32 @@ impl<'a> Curve<'a> {
 }
 
 impl Curve<'_> {
+    /// |H| in dB and the phase of H in degrees at `f` in Hz, solved exactly (stage A's solver)
+    /// and rounded to `precision` significant digits. The phase is taken on the branch nearest
+    /// to `branch` degrees.
+    fn exact(&self, f: f64, branch: f64, precision: usize) -> Result<(Value, Value)> {
+        let harmonic = self.model.run_linear(&self.values, &HashMap::new(), &number(f)?, Some(self.input), precision)?;
+        let h = match self.measure {
+            Reading::Node(n) => &harmonic.nodes[n],
+            Reading::Voltage(n) => &harmonic.elements[n][0],
+            Reading::Current(n) => &harmonic.elements[n][1],
+        };
+        let not_complex = || QuantusError::other(format!("not a + b·i: {h}"));
+        let rounded = |v: &Value| -> Result<Value> { Ok(Value::from_decimal(&v.decimal(precision)?)) };
+        let size = h.modulus().ok_or_else(not_complex)??;
+        let magnitude = if size.is_zero() {
+            number(FLOOR)?
+        } else {
+            let decibels = Value::int(20).mul(&size.apply(MathFunction::Log)?);
+            if decibels.sub(&number(FLOOR)?).is_negative()? { number(FLOOR)? } else { rounded(&decibels)? }
+        };
+        let degrees = h.argument().ok_or_else(not_complex)??.mul(&Value::int(180)).div(&Value::Pi)?;
+        let approximate: f64 = degrees.decimal(17)?.to_plain_string().parse().map_err(|_| not_complex())?;
+        let turns = ((branch - approximate) / 360.0).round() as i64;
+        let phase = rounded(&degrees.add(&Value::int(360 * turns)))?;
+        Ok((magnitude, phase))
+    }
+
     /// |H| in dB at 10^x Hz.
     fn decibels_at(&self, x: f64) -> Result<f64> {
         Ok(decibels(self.at(10f64.powf(x))?))
