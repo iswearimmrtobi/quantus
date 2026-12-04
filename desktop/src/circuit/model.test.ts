@@ -180,6 +180,14 @@ describe('dots and boxes', () => {
     expect(obstacles(loop)).toMatchSnapshot();
     expect(obstacles([at('potentiometer', 'P', 0, 0), at('resistor', 'R', 200, 0, 0.5), at('terminal', 'A', 0, 100)])).toMatchSnapshot();
   });
+
+  it('boxes the AC parts', () => {
+    expect(body(at('capacitor', 'C', 0, 0))).toEqual({ x: -6, y: -14, w: 12, h: 28 });
+    expect(body(at('inductor', 'L', 0, 0, 1))).toEqual({ x: -7, y: -20, w: 14, h: 40 });
+    const parts = [at('capacitor', 'C', 0, 0), at('inductor', 'L', 200, 0), at('impedance', 'Z', 0, 200), at('acVoltageSource', 'V', 200, 200), at('acCurrentSource', 'I', 400, 200)];
+    for (const part of parts) expect(terminals(part)).toEqual({ a: { x: part.x - 40, y: part.y }, b: { x: part.x + 40, y: part.y } });
+    expect(obstacles(parts)).toMatchSnapshot();
+  });
 });
 
 describe('new parts', () => {
