@@ -289,14 +289,14 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
 - [x] Check: `cargo test -p quantus-core --test electro`, `cargo clippy -p quantus-core --all-targets`.
 
 ### A7 Frontend: types and model
-- [ ] `desktop/src/api.ts`:
+- [x] `desktop/src/api.ts`:
   - `ElementKind` gets `capacitor | inductor | impedance | acVoltageSource | acCurrentSource`.
   - `CircuitElement` gets `c?`, `l?`, `z?`, `f?`, `phase?`.
   - `CircuitValue` gets `phase: string | null` and `phaseValue: string | null` (optional, since
     DC leaves them out).
   - Element results get `reactive?`, `apparent?`, `impedance?` and `harmonics?`; nodes get
     `harmonics?`; `CircuitResponse` gets `frequencies?`.
-- [ ] `desktop/src/circuit/model.ts`:
+- [x] `desktop/src/circuit/model.ts`:
   - `PREFIX`: `capacitor: 'C'`, `inductor: 'L'`, `impedance: 'Z'`, `acVoltageSource: 'V'`,
     `acCurrentSource: 'I'`, and `powerLoad: 'PL'`.
   - `KIND_LABELS`: `kind.capacitor`, `kind.inductor`, `kind.impedance`, `kind.acVoltageSource`,
@@ -315,21 +315,23 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
     also takes `acVoltageSource`.
   - `QUANTITIES` gets `reactive` (Q), `apparent` (S) and `impedance` (Z). `SHOWN` defaults them
     to `false`.
-- [ ] `desktop/src/circuit/CircuitEditor.tsx` `PALETTE`: add `acVoltageSource` after
+- [x] `desktop/src/circuit/CircuitEditor.tsx` `PALETTE`: add `acVoltageSource` after
   `currentSource`, `acCurrentSource` after that, and `capacitor`, `inductor`, `impedance` after
   `resistor`. `KirchhoffView`'s palette stays as it is.
-- [ ] `desktop/src/circuit/picture.tsx` `KINDS`: add the new kinds.
-- [ ] Locales, `app.*` in every file:
+- [x] `desktop/src/circuit/picture.tsx` `KINDS`: add the new kinds.
+- [x] Locales, `app.*` in every file:
   - `kind.capacitor`, `kind.inductor`, `kind.impedance`, `kind.acVoltageSource`,
     `kind.acCurrentSource`
   - `field.c`, `field.l`, `field.z`, `field.f`, `field.phase`, `field.lPerM`, `field.cPerM`
-  - `result.reactive`, `result.apparent`, `result.impedance`, `result.frequency`, `result.total`
-- [ ] `model.test.ts`:
+  - `result.reactive`, `result.apparent`, `result.impedance`
+  - `result.frequency` and `result.total` moved to A8, which first uses them
+    (`every_text_is_used` refuses a text nobody reads).
+- [x] `model.test.ts`:
   - `toRequest` carries `c`, `l`, `z`, `f` and `phase`.
   - A new power load gets `PL1`, a new inductor `L1`.
   - A drawing with only an AC source takes ground from its negative terminal.
   - Update the snapshots.
-- [ ] Check: `npm run typecheck`, `npx vitest run src/circuit`, `cargo test -p quantus-texts`.
+- [x] Check: `npm run typecheck`, `npx vitest run src/circuit`, `cargo test -p quantus-texts`.
 
 ### A8 Frontend: symbols, labels, inspector (`desktop/src/circuit/kit.tsx`)
 - [ ] `Symbol` gets these cases:
@@ -348,6 +350,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - `ResultRow` shows the phase.
   - With `result.harmonics`, a block per harmonic: a heading `f = 50 Hz`, then U, I, P and Q
     rows. The DC harmonic is headed "DC" (`result.dc`, new key).
+  - New keys `result.frequency` and `result.total` (from A7), where they are used.
 - [ ] Node labels in the editor (`voltages` in `ElectronicsView.tsx`) pass the whole
   `CircuitValue`, so the phase shows there too. Check that `nodePlace` still finds room for the
   longer label.
