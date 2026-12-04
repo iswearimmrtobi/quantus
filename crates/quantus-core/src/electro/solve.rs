@@ -1082,7 +1082,6 @@ impl<'a> Model<'a> {
 
     /// Solves the lowered network at the frequency `f` in Hz in floating point, for the
     /// frequency response; `None` if the network is singular there.
-    #[allow(dead_code)] // The sweep (AC B2) calls it.
     pub(super) fn solve_float(&self, branches: &[Branch], f: f64) -> Result<Option<FloatHarmonic>> {
         let omega = C64::from(2.0 * std::f64::consts::PI * f);
         let admittance = |kind: &BranchKind| -> Result<Option<C64>> {

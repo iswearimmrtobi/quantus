@@ -14,6 +14,6 @@ pub use circuit::{Ac, Circuit, Element, ElementKind, GROUND};
 pub use materials::Material;
 pub use reverse::{solve_for, Measure, Parameter, Reverse, Target};
 pub use solve::{solve, solve_at, ElementResult, NodeResult, Output, Reason, Solution};
-pub use sweep::{Mark, MarkKind, Response, Sweep};
+pub use sweep::{sweep, Mark, MarkKind, Response, Sweep};
 pub use wire::{Warning, Wire};
 pub use interface::{CircuitRequest, CircuitResponse};
