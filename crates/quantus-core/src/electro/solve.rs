@@ -1694,6 +1694,43 @@ mod tests {
     }
 
     #[test]
+    fn the_float_solve_agrees_with_the_exact_one() {
+        let c = rc_lowpass();
+        let model = Model::new(&c).unwrap();
+        let exact = model.run_linear(&given(&model), &HashMap::new(), &Value::int(50), 30).unwrap();
+        let branches = model.lower(&given(&model), &HashMap::new(), &Value::int(50)).unwrap();
+        let float = model.solve_float(&branches, 50.0).unwrap().expect("the low-pass is regular");
+        assert_eq!(float.len(), exact.nodes.len());
+        for (got, want) in float.iter().zip(&exact.nodes) {
+            let want = C64::from_value(want).unwrap();
+            assert!((*got - want).abs() <= 1e-12, "{got:?} against {want:?}");
+        }
+        // U_C = (1 − i)/2 at the corner.
+        assert!((float[2] - C64::new(0.5, -0.5)).abs() <= 1e-12);
+    }
+
+    #[test]
+    fn the_float_solve_finds_a_singular_network() {
+        // L = 1 H and C = 1 F in series across a source at their resonance, ω = 1.
+        let f = Value::one().div(&Value::int(2).mul(&Value::Pi)).unwrap();
+        let ac = crate::electro::Ac { frequency: Some(PhysicalQuantity::new(f.clone(), unit("Hz"))), phase: None };
+        let c = circuit(
+            &[0, 1, 2],
+            vec![
+                element("V1", 1, 0, ElementKind::VoltageSource { u: q(1, "V"), internal_resistance: None, ac: Some(ac) }),
+                element("L1", 1, 2, ElementKind::Inductor { l: q(1, "H") }),
+                element("C1", 2, 0, ElementKind::Capacitor { c: q(1, "F") }),
+            ],
+        );
+        let model = Model::new(&c).unwrap();
+        let branches = model.lower(&given(&model), &HashMap::new(), &f).unwrap();
+        assert_eq!(model.solve_float(&branches, 1.0 / (2.0 * std::f64::consts::PI)).unwrap(), None);
+        // Away from the resonance it is regular: U_C = 1/(1 − ω²LC) = −1/3 at ω = 2.
+        let voltages = model.solve_float(&branches, 1.0 / std::f64::consts::PI).unwrap().unwrap();
+        assert!((voltages[2] - C64::from(-1.0 / 3.0)).abs() <= 1e-12);
+    }
+
+    #[test]
     fn a_node_behind_a_capacitor_floats_at_dc_only() {
         // A DC and a 50 Hz source in series, then a capacitor to node 3 and a resistor to ground.
         let c = circuit(
