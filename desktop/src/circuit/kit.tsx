@@ -144,6 +144,14 @@ function Symbol({ kind }: { kind: EditorKind }) {
     case 'inductor':
       // Four half turns of radius 5, bulging to one side.
       return <path d={`M${-HALF} 0H-20a5 5 0 0 1 10 0a5 5 0 0 1 10 0a5 5 0 0 1 10 0a5 5 0 0 1 10 0H${HALF}`} />;
+    case 'impedance':
+      return (
+        <>
+          <path d={`M${-HALF} 0H-20M20 0H${HALF}`} />
+          <rect x="-20" y="-7" width="40" height="14" />
+          <path d="M-4 -3.5H4L-4 3.5H4" />
+        </>
+      );
     case 'potentiometer':
       return (
         <>
