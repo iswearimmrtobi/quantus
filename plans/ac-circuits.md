@@ -385,14 +385,18 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
 ## Stage B: frequency response
 
 ### B1 Float MNA (`electro/float.rs`, new)
-- [ ] A `C64 { re: f64, im: f64 }` with `add`, `sub`, `mul`, `div`, `conj`, `abs` and `arg`. Small
+- [x] A `C64 { re: f64, im: f64 }` with `add`, `sub`, `mul`, `div`, `conj`, `abs` and `arg`. Small
   and with no dependency.
-- [ ] `solve_dense<T: FloatScalar>(matrix, size) -> Option<Vec<T>>`: Gaussian elimination with
+- [x] `solve_dense<T: FloatScalar>(matrix, size) -> Option<Vec<T>>`: Gaussian elimination with
   partial pivoting by magnitude. `FloatScalar` is implemented for `f64` (used in C) and `C64`.
-- [ ] Refactor `solve.rs` so that stamping is written once: a
+- [x] Refactor `solve.rs` so that stamping is written once: a
   `fn assemble<T>(branches, ω, admittance: impl Fn(&BranchKind, ω) -> T, …)` builds the matrix
   for either number type. `Value → f64` goes through `decimal(17)`.
-- [ ] Tests:
+  - Landed as `Model::assemble<T: Stamp>(branches, admittance, number)`: ω is captured by the
+    `admittance` closure, `number` converts the source values, and `Stamp` is implemented for
+    `Value` and every `FloatScalar`. `Model::solve_float(branches, f)` gives the node voltages
+    in `C64` (`None` if singular); B2 drops its `allow(dead_code)`. `C64::from_value` converts.
+- [x] Tests:
   - The float RC low-pass agrees with the exact solve to 1e-12.
   - A singular matrix gives `None`.
 
