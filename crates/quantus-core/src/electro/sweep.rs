@@ -9,8 +9,9 @@
 use std::collections::{BTreeMap, HashMap};
 
 use crate::error::{QuantusError, Result};
-use crate::num::Value;
+use crate::num::{Decimal, Value};
 use crate::quantity::PhysicalQuantity;
+use crate::units::find;
 
 use super::circuit::{Circuit, ElementKind};
 use super::reverse::Measure;
@@ -135,7 +136,72 @@ pub fn sweep(circuit: &Circuit, sweep: &Sweep) -> Result<Response> {
         magnitude.push(decibels(h));
         phase.push(unwrapped(h.arg().to_degrees(), phase.last().copied()));
     }
-    Ok(Response { frequency, magnitude, phase, marks: Vec::new(), quality: None, bandwidth: None })
+
+    let log: Vec<f64> = frequency.iter().map(|f| f.log10()).collect();
+    let resonances = curve.resonances(&log, &magnitude)?;
+    // The refined peaks join the grid, so a narrow peak between two points has its cutoffs.
+    let mut samples: Vec<(f64, f64)> = log.iter().copied().zip(magnitude.iter().copied()).collect();
+    samples.extend(resonances.iter().copied());
+    samples.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let peak = samples.iter().map(|s| s.1).fold(f64::NEG_INFINITY, f64::max);
+    let cutoffs = curve.cutoffs(&samples, peak - HALF_POWER)?;
+    let mut resonances: Vec<f64> = resonances.iter().map(|r| r.0).collect();
+    if resonances.is_empty() {
+        resonances = curve.phase_zeros(&cutoffs)?;
+    }
+
+    let mut found: Vec<(MarkKind, f64)> =
+        cutoffs.iter().map(|x| (MarkKind::Cutoff, *x)).chain(resonances.iter().map(|x| (MarkKind::Resonance, *x))).collect();
+    found.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let marks = found
+        .iter()
+        .map(|(kind, x)| {
+            let h = curve.at(10f64.powf(*x))?;
+            // On the branch of the curve at the grid point below.
+            let below = log.iter().rposition(|l| l <= x).unwrap_or(0);
+            Ok(Mark {
+                kind: *kind,
+                frequency: hertz(10f64.powf(*x))?,
+                magnitude: number(decibels(h))?,
+                phase: number(unwrapped(h.arg().to_degrees(), Some(phase[below])))?,
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+
+    // Q and B of the one resonance with a cutoff on each side.
+    let framed: Vec<(f64, f64, f64)> = resonances
+        .iter()
+        .filter_map(|x| {
+            let low = cutoffs.iter().copied().filter(|c| c < x).fold(None, |_, c| Some(c))?;
+            let high = cutoffs.iter().copied().find(|c| c > x)?;
+            Some((10f64.powf(*x), 10f64.powf(low), 10f64.powf(high)))
+        })
+        .collect();
+    let (quality, bandwidth) = match framed[..] {
+        [(f0, low, high)] => (Some(number(f0 / (high - low))?), Some(hertz(high - low)?)),
+        _ => (None, None),
+    };
+    Ok(Response { frequency, magnitude, phase, marks, quality, bandwidth })
+}
+
+/// 10·log10(2) dB: half the power.
+const HALF_POWER: f64 = 3.010_299_956_639_812;
+
+/// A mark is found to this width in log10 f, about 10⁻¹⁰ of the frequency.
+const WIDTH: f64 = 4e-11;
+
+/// A local maximum must stand this far (in dB) above a neighbour, or it is rounding noise on a
+/// flat curve.
+const PROMINENCE: f64 = 1e-6;
+
+/// An `f64` as an exact value, through its shortest decimal form.
+fn number(x: f64) -> Result<Value> {
+    let decimal = Decimal::parse(&format!("{x:e}")).ok_or_else(|| QuantusError::other(format!("not a number: {x}")))?;
+    Ok(Value::from_decimal(&decimal))
+}
+
+fn hertz(f: f64) -> Result<PhysicalQuantity> {
+    Ok(PhysicalQuantity::new(number(f)?, find("Hz").expect("unit is registered")))
 }
 
 /// `per_decade` points per decade from `from` to `to`, both included; the last step may be shorter.
@@ -207,6 +273,106 @@ impl<'a> Curve<'a> {
             }
         }
         Err(self.model.diagnose(&self.branches))
+    }
+}
+
+impl Curve<'_> {
+    /// |H| in dB at 10^x Hz.
+    fn decibels_at(&self, x: f64) -> Result<f64> {
+        Ok(decibels(self.at(10f64.powf(x))?))
+    }
+
+    /// Each local maximum of |H| inside the grid (`log` is log10 f), refined by golden-section
+    /// search between its neighbours: (log10 f, dB) of the peak.
+    fn resonances(&self, log: &[f64], magnitude: &[f64]) -> Result<Vec<(f64, f64)>> {
+        let mut found = Vec::new();
+        for k in 1..log.len().saturating_sub(1) {
+            let (left, middle, right) = (magnitude[k - 1], magnitude[k], magnitude[k + 1]);
+            if !(middle > left && middle >= right && middle - left.min(right) > PROMINENCE) {
+                continue;
+            }
+            let ratio = (5f64.sqrt() - 1.0) / 2.0;
+            let (mut a, mut b) = (log[k - 1], log[k + 1]);
+            let mut c = b - ratio * (b - a);
+            let mut d = a + ratio * (b - a);
+            let (mut fc, mut fd) = (self.decibels_at(c)?, self.decibels_at(d)?);
+            while b - a > WIDTH {
+                if fc >= fd {
+                    b = d;
+                    (d, fd) = (c, fc);
+                    c = b - ratio * (b - a);
+                    fc = self.decibels_at(c)?;
+                } else {
+                    a = c;
+                    (c, fc) = (d, fd);
+                    d = a + ratio * (b - a);
+                    fd = self.decibels_at(d)?;
+                }
+            }
+            let x = (a + b) / 2.0;
+            found.push((x, self.decibels_at(x)?));
+        }
+        Ok(found)
+    }
+
+    /// Where |H| crosses `level` dB between two neighbouring samples (log10 f, dB), refined by
+    /// bisection: log10 f of each crossing.
+    fn cutoffs(&self, samples: &[(f64, f64)], level: f64) -> Result<Vec<f64>> {
+        let mut found = Vec::new();
+        for pair in samples.windows(2) {
+            let ((mut low, at_low), (mut high, at_high)) = (pair[0], pair[1]);
+            let above = at_low >= level;
+            if above == (at_high >= level) {
+                continue;
+            }
+            while high - low > WIDTH {
+                let middle = (low + high) / 2.0;
+                if (self.decibels_at(middle)? >= level) == above {
+                    low = middle;
+                } else {
+                    high = middle;
+                }
+            }
+            found.push((low + high) / 2.0);
+        }
+        Ok(found)
+    }
+
+    /// Where the phase of H crosses 0° between two neighbouring cutoffs (log10 f of each): the
+    /// resonance of a curve without a peak inside the range. Looked for on a grid of 64 steps,
+    /// then refined by bisection.
+    fn phase_zeros(&self, cutoffs: &[f64]) -> Result<Vec<f64>> {
+        // The sign of the phase near 0°, `None` near ±180°.
+        let side = |x: f64| -> Result<Option<bool>> {
+            let h = self.at(10f64.powf(x))?;
+            Ok((h.re > 0.0).then_some(h.im >= 0.0))
+        };
+        let mut found = Vec::new();
+        for pair in cutoffs.windows(2) {
+            let step = (pair[1] - pair[0]) / 64.0;
+            let mut last = (pair[0], side(pair[0])?);
+            for k in 1..=64 {
+                let x = pair[0] + step * k as f64;
+                let here = side(x)?;
+                if let (Some(before), Some(now)) = (last.1, here) {
+                    if before != now {
+                        let (mut low, mut high) = (last.0, x);
+                        while high - low > WIDTH {
+                            let middle = (low + high) / 2.0;
+                            if side(middle)? == Some(before) {
+                                low = middle;
+                            } else {
+                                high = middle;
+                            }
+                        }
+                        found.push((low + high) / 2.0);
+                        break;
+                    }
+                }
+                last = (x, here);
+            }
+        }
+        Ok(found)
     }
 }
 
