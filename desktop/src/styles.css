@@ -4805,3 +4805,63 @@ svg:has(.kirchhoff-loop.active.loop-c3) .part.highlighted :is(.symbol, .wire) { 
   color: var(--danger);
   font-size: 13px;
 }
+
+/* A phasor diagram: voltages and currents on the complex plane, each in its colour and scale. */
+.phasor-canvas {
+  position: relative;
+  user-select: none;
+}
+
+.phasor-canvas svg {
+  display: block;
+}
+
+.phasor line,
+.phasor polyline {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.phasor.kind-voltage line {
+  stroke: var(--primary);
+}
+
+.phasor.kind-voltage polygon {
+  fill: var(--primary);
+}
+
+.phasor.kind-current line,
+.phasor.kind-current polyline {
+  stroke: var(--geometry-1);
+}
+
+.phasor-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  padding: 0 2px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.phasor-label.kind-voltage {
+  color: var(--primary);
+}
+
+.phasor-label.kind-current {
+  color: var(--geometry-1);
+}
+
+.phasor-swatch {
+  display: inline-block;
+  width: 14px;
+  border-top: 2px solid var(--primary);
+}
+
+.phasor-swatch.kind-current {
+  border-top-color: var(--geometry-1);
+}
