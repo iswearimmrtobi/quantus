@@ -500,6 +500,27 @@
           {"id": "R1", "voltage": {"status": "relative", "result": "70{,}71\\,\\%", "phase": "45^{\\circ}"}}
         ]
       }
+    },
+    {
+      "name": "reverse: the frequency for 1 A in an RL circuit",
+      "request": {
+        "precision": 4,
+        "nodes": [0, 1, 2],
+        "elements": [
+          {"id": "V1", "kind": "acVoltageSource", "a": 1, "b": 0, "u": "10V"},
+          {"id": "R1", "kind": "resistor", "a": 1, "b": 2, "r": "6\\Omega"},
+          {"id": "L1", "kind": "inductor", "a": 2, "b": 0, "l": "10mH"}
+        ],
+        "reverse": {
+          "element": "V1",
+          "parameter": "frequency",
+          "measure": {"kind": "current", "element": "L1"},
+          "value": "1A"
+        }
+      },
+      "expect": {
+        "reverse": {"element": "V1", "parameter": "frequency", "value": {"status": "known", "result": "127{,}3\\,\\mathrm{Hz}", "unit": "Hz"}}
+      }
     }
   ]
 }
