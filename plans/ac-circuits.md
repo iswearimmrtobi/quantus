@@ -468,12 +468,15 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - Landed with `tickStep`, `ticks`, `logTicks` (only powers of ten, then every second or fifth,
     when 1-2-5 would crowd) and `prefixed` (`2k`, `1.5M`) for tick labels. `FunctionPlot` has no
     tests; its ticks are the moved code unchanged.
-- [ ] `desktop/src/components/BodePlot.tsx` (new):
+- [x] `desktop/src/components/BodePlot.tsx` (new):
   - An SVG with two stacked panels, magnitude (dB) and phase (°), and a shared logarithmic f
     axis.
   - Mark lines for cutoffs and resonance, labelled with their values in KaTeX.
   - A cursor line on hover, with a readout of f, |H| and φ.
   - Theme colours as in `FunctionPlot`.
+  - Landed with |H| drawn down to 120 dB under its maximum (a notch at the floor would flatten
+    the rest), phase ticks at multiples of 15°, 45° or 90°, the marks with |H| and φ and Q and B
+    in the footer, and `hertz` turning a mark's prefixed frequency (kHz) back into Hz.
 - [x] `api.ts`: `sweepCircuit(request)` and the types.
 - [ ] `CircuitInspector`: for a passive part or wire in a circuit with an AC source, a "Bode
   plot" button and a select for the output (voltage or current of this part).

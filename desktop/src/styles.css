@@ -4696,3 +4696,70 @@ svg:has(.kirchhoff-loop.active.loop-c3) .part.highlighted :is(.symbol, .wire) { 
   max-width: 100%;
   height: auto;
 }
+
+/* The Bode plot of Electronics: |H| and φ over a shared logarithmic frequency axis. */
+.bode-canvas {
+  position: relative;
+  height: 360px;
+  cursor: crosshair;
+  user-select: none;
+}
+
+.bode-canvas svg {
+  display: block;
+}
+
+.bode-frame {
+  fill: none;
+  stroke: var(--hairline-strong);
+  stroke-width: 1;
+}
+
+.plot-grid.minor {
+  opacity: 0.5;
+}
+
+.bode-title {
+  fill: var(--text-faint);
+  font-size: 11px;
+}
+
+.bode-mark {
+  stroke: var(--accent);
+  stroke-width: 1.2;
+  stroke-dasharray: 5 4;
+}
+
+.bode-mark.kind-resonance {
+  stroke: var(--geometry-2);
+}
+
+.bode-cursor {
+  stroke: var(--text-faint);
+  stroke-width: 1;
+}
+
+.bode-mark-label {
+  position: absolute;
+  pointer-events: none;
+  padding: 0 4px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.bode-readout {
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.bode-swatch {
+  display: inline-block;
+  width: 14px;
+  border-top: 2px dashed var(--accent);
+}
+
+.bode-swatch.kind-resonance {
+  border-top-color: var(--geometry-2);
+}
