@@ -128,7 +128,7 @@ export function ElectronicsView({ elements, onChange, settings, shown, onShownCh
     <section className="bode-panel" aria-label={t('bode.title')}>
       <div className="bode-head">
         <span className="bode-heading">
-          {t('bode.title')} <Katex latex={`${shownBode.output === 'voltage' ? 'U' : 'I'}_{\text{${shownBode.element}}}`} />
+          {t('bode.title')} <Katex latex={`${shownBode.output === 'voltage' ? 'U' : 'I'}_{\\text{${shownBode.element}}}`} />
         </span>
         {acSources.length > 1 && (
           <SelectField
