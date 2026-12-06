@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { logTicks, prefixed, ticks } from './axes';
+import { logTicks, prefixed, ticks, unprefixed } from './axes';
 
 describe('ticks', () => {
   it('steps by 1, 2 or 5 times a power of ten', () => {
@@ -57,5 +57,24 @@ describe('prefixed', () => {
   it('rounds to the given digits and uses the decimal separator', () => {
     expect(prefixed(1591.549, 4)).toBe('1.592k');
     expect(prefixed(1591.549, 4, ',')).toBe('1,592k');
+  });
+});
+
+describe('unprefixed', () => {
+  it('multiplies out the prefix', () => {
+    expect(unprefixed('1.5', 'kHz', 'Hz')).toBe(1500);
+    expect(unprefixed('2', 'V', 'V')).toBe(2);
+    expect(unprefixed('250', 'mA', 'A')).toBeCloseTo(0.25, 15);
+    expect(unprefixed('3', 'µA', 'A')).toBeCloseTo(3e-6, 20);
+    expect(unprefixed('3', 'uA', 'A')).toBeCloseTo(3e-6, 20);
+  });
+
+  it('is null for another unit or no number', () => {
+    expect(unprefixed('1', 'V', 'A')).toBeNull();
+    expect(unprefixed('1', 'xV', 'V')).toBeNull();
+    expect(unprefixed(null, 'V', 'V')).toBeNull();
+    expect(unprefixed('1', null, 'V')).toBeNull();
+    expect(unprefixed('', 'V', 'V')).toBeNull();
+    expect(unprefixed('abc', 'V', 'V')).toBeNull();
   });
 });

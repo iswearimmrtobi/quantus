@@ -81,3 +81,15 @@ export function prefixed(value: number, digits = 3, decimal = '.'): string {
   const text = String(Number((value / factor).toPrecision(digits)));
   return `${decimal === '.' ? text : text.replace('.', decimal)}${prefix}`;
 }
+
+/**
+ * A number given in a prefixed unit (`1.59` in `kHz`) in the base unit `base` (Hz); null if the
+ * unit is not `base` with a metric prefix, or the number is not one. `u` counts as `µ`.
+ */
+export function unprefixed(value: string | null, unit: string | null, base: string): number | null {
+  if (value === null || !unit?.endsWith(base)) return null;
+  const prefix = unit.slice(0, -base.length).replace('u', 'µ');
+  const factor = PREFIXES.find(([, p]) => p === prefix)?.[0];
+  const number = Number(value);
+  return factor === undefined || value.trim() === '' || !Number.isFinite(number) ? null : number * factor;
+}

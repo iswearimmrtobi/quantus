@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CircuitValue, SweepMark, SweepResponse } from '../api';
 import { useT } from '../i18n';
-import { logTicks, prefixed, tickStep, ticks } from '../plot/axes';
+import { logTicks, prefixed, tickStep, ticks, unprefixed } from '../plot/axes';
 import { Katex } from './Katex';
 
 interface Props {
@@ -20,16 +20,8 @@ const DEPTH = 120;
 /** The readout's width, kept inside the plot. */
 const READOUT_WIDTH = 150;
 
-/** The prefix of a frequency's unit as a factor: `kHz` → 1000. */
-const FACTORS: Record<string, number> = { T: 1e12, G: 1e9, M: 1e6, k: 1e3, '': 1, m: 1e-3, µ: 1e-6, u: 1e-6, n: 1e-9, p: 1e-12 };
-
 /** A frequency as the engine gives it (with a prefix, `1.59 kHz`) in Hz; null if it has none. */
-export function hertz(value: CircuitValue): number | null {
-  if (value.value === null || !value.unit?.endsWith('Hz')) return null;
-  const factor = FACTORS[value.unit.slice(0, -2)];
-  const number = Number(value.value);
-  return factor === undefined || !Number.isFinite(number) ? null : number * factor;
-}
+export const hertz = (value: CircuitValue): number | null => unprefixed(value.value, value.unit, 'Hz');
 
 /** A phase step: a multiple of 15°, 45° or 90° that suits a phase axis, so about `count` ticks fit. */
 function phaseStep(span: number, count: number): number {
