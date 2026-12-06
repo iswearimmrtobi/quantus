@@ -1200,11 +1200,11 @@ impl<'a> Model<'a> {
     }
 }
 
-/// How many parameters of the circuit are missing, not counting the value of the only source of
-/// a linear circuit: that one is handled as a ratio.
+/// How many parameters of the circuit are missing, the frequencies of AC sources among them, not
+/// counting the value of the only source of a linear circuit: that one is handled as a ratio.
 pub(super) fn missing_parameters(circuit: &Circuit) -> Result<usize> {
     let model = Model::new(circuit)?;
-    let missing = model.params.values().filter(|v| v.is_none()).count();
+    let missing = model.params.values().filter(|v| v.is_none()).count() + model.missing_frequency.len();
     let linear = !model.circuit.elements.iter().any(|e| matches!(e.kind, ElementKind::PowerLoad { .. }));
     Ok(missing - usize::from(linear && model.relative_source().is_some()))
 }

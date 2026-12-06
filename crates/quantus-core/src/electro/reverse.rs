@@ -13,7 +13,7 @@ use super::text::msg;
 use crate::units::{find, Unit};
 
 use super::circuit::{Circuit, ElementKind};
-use super::solve::{has_ac, magnitude, missing_parameters, solve_at, Output, Solution};
+use super::solve::{magnitude, missing_parameters, solve_at, Output, Solution};
 
 /// The parameter that is looked for, with the kind of element it belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,9 +79,6 @@ pub fn solve_for(circuit: &Circuit, element: &str, parameter: Parameter, target:
     let trial = |x: &Value| with_parameter(circuit, element, parameter, x);
     if missing_parameters(&trial(&Value::one())?)? > 0 {
         return Err(QuantusError::other(msg!("core.electro.reverse.more_than_one_unknown")));
-    }
-    if has_ac(circuit)? {
-        return Err(QuantusError::other(msg!("core.electro.reverse.not_with_ac")));
     }
     let goal = target_value(&target.measure, &target.value)?;
     // The inner solves converge a little further than the answer is looked for.
@@ -274,15 +271,33 @@ fn read(circuit: &Circuit, measure: &Measure, solution: &Solution) -> Result<Val
         Measure::Current(id) => size(number(&element(id)?.current)?.0),
         Measure::Power(id) => Ok(number(&element(id)?.power)?.0),
         Measure::RelativeDrop { elements, source } => {
-            let mut sum = Value::zero();
+            // The phasors add up before their size is taken; with several harmonics that is done
+            // at each, and the drop is the RMS total √Σ|ΣU_k|² of the sums.
             let mut ratio = false;
-            for id in elements {
-                let (value, relative) = number(&element(id)?.voltage)?;
-                sum = sum.add(&value);
-                ratio |= relative;
-            }
-            // The phasors add up before their size is taken.
-            let sum = size(sum)?;
+            let mut drop_at = |k: Option<usize>| -> Result<Value> {
+                let mut sum = Value::zero();
+                for id in elements {
+                    let result = element(id)?;
+                    let voltage = match k {
+                        Some(k) => &result.harmonics[k].voltage,
+                        None => &result.voltage,
+                    };
+                    let (value, relative) = number(voltage)?;
+                    sum = sum.add(&value);
+                    ratio |= relative;
+                }
+                size(sum)
+            };
+            let sum = if solution.frequencies.len() > 1 {
+                let mut squares = Value::zero();
+                for k in 0..solution.frequencies.len() {
+                    let d = drop_at(Some(k))?;
+                    squares = squares.add(&d.mul(&d));
+                }
+                squares.pow(&Value::ratio(1, 2))?
+            } else {
+                drop_at(None)?
+            };
             if ratio {
                 return Ok(sum);
             }
@@ -425,11 +440,11 @@ mod tests {
         assert_eq!(message(&given, Parameter::Area, &drop(3)), "The parameter of W1 is already given");
         assert_eq!(message(&cable(Some(230)), Parameter::Power, &drop(3)), "The parameter does not fit W1");
 
-        // Not yet with an AC source.
+        // The missing frequency of an AC source is an unknown too.
         let mut ac = cable(Some(230));
         let ElementKind::VoltageSource { ac: source, .. } = &mut ac.elements[0].kind else { unreachable!() };
-        *source = Some(crate::electro::Ac { frequency: q(50, "Hz"), phase: None });
-        assert_eq!(message(&ac, Parameter::Area, &drop(3)), "Reverse solving does not work with AC sources yet.");
+        *source = Some(crate::electro::Ac { frequency: None, phase: None });
+        assert_eq!(message(&ac, Parameter::Area, &drop(3)), "more than one unknown");
 
         // The target must have the unit of its measure.
         let volts = Target { measure: Measure::Current("R1".into()), value: q(1, "V").unwrap() };
