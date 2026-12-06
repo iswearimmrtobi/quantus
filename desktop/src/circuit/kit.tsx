@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { CircuitResponse, CircuitValue } from '../api';
 import { Katex } from '../components/Katex';
 import { useT } from '../i18n';
@@ -279,6 +280,9 @@ export function Value({ label, value, rms }: { label: string; value: CircuitValu
   );
 }
 
+/** What a Bode plot of a part shows: its voltage or its current over the frequency. */
+export type BodeOutput = 'voltage' | 'current';
+
 export function CircuitInspector({
   element,
   fields,
@@ -287,6 +291,7 @@ export function CircuitInspector({
   onRename,
   onRemove,
   onClose,
+  onBode,
 }: {
   element: EditorElement;
   fields: Field[];
@@ -296,8 +301,11 @@ export function CircuitInspector({
   onRename?(name: string): boolean;
   onRemove(): void;
   onClose(): void;
+  /** Opens the Bode plot of this part's voltage or current; without it there is no button. */
+  onBode?(output: BodeOutput): void;
 }) {
   const { t, language } = useT();
+  const [bodeOutput, setBodeOutput] = useState<BodeOutput>('voltage');
   const parameters = element as unknown as Record<string, string | undefined>;
   const several = (result?.harmonics?.length ?? 0) > 0;
   return (
@@ -324,6 +332,23 @@ export function CircuitInspector({
           onChange={(text) => onChange({ [field.key]: text })}
         />
       ))}
+
+      {onBode && (
+        <div className="inspector-bode">
+          <SelectField<BodeOutput>
+            label={t('bode.output')}
+            value={bodeOutput}
+            options={[
+              { value: 'voltage', label: t('result.voltage') },
+              { value: 'current', label: t('result.current') },
+            ]}
+            onChange={setBodeOutput}
+          />
+          <button className="copy-btn" onClick={() => onBode(bodeOutput)}>
+            {t('bode.title')}
+          </button>
+        </div>
+      )}
 
       {result && (
         <div className="inspector-results">

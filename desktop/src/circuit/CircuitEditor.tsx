@@ -8,7 +8,7 @@ import type { CanvasLabel } from '../schematic/labels';
 import type { Frame } from '../schematic/frames';
 import { plainOf } from '../schematic/plain';
 import type { Face } from '../schematic/taps';
-import { CircuitInspector, circuitKit, LabelText, nodePlace, partPlace, plainValue, Value, type ElementResult, type Place } from './kit';
+import { CircuitInspector, circuitKit, type BodeOutput, LabelText, nodePlace, partPlace, plainValue, Value, type ElementResult, type Place } from './kit';
 import { body, FIELDS, QUANTITIES, type EditorElement, type EditorKind, type Field, type Point, type Shown } from './model';
 
 /** A label a mode adds to the canvas; it is laid out with the part labels and kept clear of them. */
@@ -84,7 +84,12 @@ interface Props {
   onTapFrame?(frame: Frame): void;
   /** The name a part is shown with instead of its id (LaTeX, such as `R_i`); null for its id. */
   partName?(element: EditorElement): string | null;
+  /** Opens the Bode plot of a passive part; offered in its inspector when the circuit has an AC source. */
+  onBode?(element: string, output: BodeOutput): void;
 }
+
+/** The parts a Bode plot can look at: two terminals and no source. */
+const PASSIVE = new Set<EditorKind>(['resistor', 'capacitor', 'inductor', 'impedance', 'wire']);
 
 export const PALETTE: EditorKind[] = ['voltageSource', 'currentSource', 'acVoltageSource', 'acCurrentSource', 'resistor', 'capacitor', 'inductor', 'impedance', 'potentiometer', 'powerLoad', 'wire', 'ground'];
 
@@ -119,6 +124,7 @@ export function CircuitEditor({
   onTapNode,
   onTapFrame,
   partName,
+  onBode,
 }: Props) {
   const { t } = useT();
   const rms = t('result.rms');
@@ -165,6 +171,7 @@ export function CircuitEditor({
   }, [elements, preview, results, shown, extraLabels, voltages, partName, rms]);
 
   const highlighted = useMemo(() => new Set(highlight), [highlight]);
+  const hasAc = elements.some((e) => e.kind === 'acVoltageSource' || e.kind === 'acCurrentSource');
 
   return (
     <SchematicEditor
@@ -215,6 +222,7 @@ export function CircuitEditor({
           onRename={actions.rename}
           onRemove={actions.remove}
           onClose={actions.close}
+          onBode={onBode && hasAc && PASSIVE.has(element.kind) ? (output) => onBode(element.id, output) : undefined}
         />
       )}
     />

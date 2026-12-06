@@ -4763,3 +4763,13 @@ svg:has(.kirchhoff-loop.active.loop-c3) .part.highlighted :is(.symbol, .wire) { 
 .bode-swatch.kind-resonance {
   border-top-color: var(--geometry-2);
 }
+
+.inspector-bode {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.inspector-bode .field {
+  flex: 1;
+}

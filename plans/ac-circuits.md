@@ -478,8 +478,10 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
     the rest), phase ticks at multiples of 15°, 45° or 90°, the marks with |H| and φ and Q and B
     in the footer, and `hertz` turning a mark's prefixed frequency (kHz) back into Hz.
 - [x] `api.ts`: `sweepCircuit(request)` and the types.
-- [ ] `CircuitInspector`: for a passive part or wire in a circuit with an AC source, a "Bode
+- [x] `CircuitInspector`: for a passive part or wire in a circuit with an AC source, a "Bode
   plot" button and a select for the output (voltage or current of this part).
+  - Landed as `onBode(element, output)` on `CircuitEditor`, for a resistor, capacitor, inductor,
+    impedance or wire (not a potentiometer, which has three terminals); Kirchhoff passes none.
 - [ ] `ElectronicsView.tsx`:
   - The state `bode: { output, input } | null`.
   - A panel under the editor with the BodePlot, from/to fields (defaults 1 Hz and 1 MHz), an
