@@ -95,6 +95,18 @@ first, then a Bode plot and phasor diagram, then transient analysis. Plan and ch
 - [ ] Stage B: frequency response (B1–B8).
 - [ ] Stage C: transient (C1–C5).
 
+## 8. Hand-drawn circuits
+
+Pen input in the electronics and Kirchhoff editors: strokes become parts, wires and values after a
+short pause, and `U = 12V` next to a source sets its U. Our own recogniser in TypeScript, offline,
+trained on our own stroke corpus. Plan and checklist in [hand-drawn-circuits.md](hand-drawn-circuits.md).
+
+- [ ] Stage A: values on the canvas, typed targets, ink notes (A1–A4).
+- [ ] Stage B: ink capture (B1–B5).
+- [ ] Stage C: shapes (C1–C5).
+- [ ] Stage D: text (D1–D7).
+- [ ] Stage E: correction and docs (E1–E4).
+
 ## 9. Later
 
 - The Geometrie tile on the handheld: the engine and its 3D view are shared, the tile, the
