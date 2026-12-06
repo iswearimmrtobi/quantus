@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, type Asymptote, type Line, type MarkedPoint, type PlotData, type Segment } from '../api';
 import { useT } from '../i18n';
+import { ticks } from '../plot/axes';
 import { useFullscreen } from '../schematic/view';
 import { Katex } from './Katex';
 
@@ -71,21 +72,6 @@ function repeats(x: number, period: number | null, min: number, max: number): nu
   if (!period || period <= 0 || (max - min) / period > MAX_REPEATS) return [x];
   const out: number[] = [];
   for (let k = Math.ceil((min - x) / period); x + k * period <= max; k++) out.push(x + k * period);
-  return out;
-}
-
-/** 1, 2 or 5 times a power of ten, so that about `count` ticks fit into `span`. */
-function tickStep(span: number, count: number): number {
-  const raw = span / count;
-  const magnitude = 10 ** Math.floor(Math.log10(raw));
-  const unit = raw / magnitude;
-  return (unit < 1.5 ? 1 : unit < 3.5 ? 2 : unit < 7.5 ? 5 : 10) * magnitude;
-}
-
-function ticks(min: number, max: number, count: number): number[] {
-  const step = tickStep(max - min, count);
-  const out: number[] = [];
-  for (let v = Math.ceil(min / step) * step; v <= max + step * 1e-9; v += step) out.push(Math.abs(v) < step * 1e-9 ? 0 : v);
   return out;
 }
 

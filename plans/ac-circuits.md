@@ -461,10 +461,13 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
 - [x] Locale texts for the errors: `sweep_from`, `sweep_to`, `sweep_lacks_range` (with the interface).
 
 ### B4 Bode view (frontend)
-- [ ] `desktop/src/plot/axes.ts` (new): the tick logic pulled out of
+- [x] `desktop/src/plot/axes.ts` (new): the tick logic pulled out of
   `components/FunctionPlot.tsx` (`magnitude = 10 ** floor(log10)` and so on), plus logarithmic
   ticks (1-2-5 per decade). `FunctionPlot` uses it, with no visible change; check by hand and with
   its tests if it has any.
+  - Landed with `tickStep`, `ticks`, `logTicks` (only powers of ten, then every second or fifth,
+    when 1-2-5 would crowd) and `prefixed` (`2k`, `1.5M`) for tick labels. `FunctionPlot` has no
+    tests; its ticks are the moved code unchanged.
 - [ ] `desktop/src/components/BodePlot.tsx` (new):
   - An SVG with two stacked panels, magnitude (dB) and phase (°), and a shared logarithmic f
     axis.
