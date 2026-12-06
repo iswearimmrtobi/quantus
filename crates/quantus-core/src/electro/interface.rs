@@ -582,6 +582,9 @@ fn parameter_of(name: &str) -> Result<Parameter> {
         "power" => Parameter::Power,
         "totalResistance" => Parameter::TotalResistance,
         "position" => Parameter::Position,
+        "capacitance" => Parameter::Capacitance,
+        "inductance" => Parameter::Inductance,
+        "frequency" => Parameter::Frequency,
         other => return Err(QuantusError::other(msg!("core.electro.interface.unknown_parameter"))),
     })
 }

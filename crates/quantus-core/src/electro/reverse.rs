@@ -34,6 +34,12 @@ pub enum Parameter {
     TotalResistance,
     /// Wiper position of a potentiometer, between 0 and 1.
     Position,
+    /// `c` of a capacitor.
+    Capacitance,
+    /// `l` of an inductor.
+    Inductance,
+    /// Frequency of an AC source.
+    Frequency,
 }
 
 /// The quantity that is to reach the target value.
@@ -57,7 +63,8 @@ pub struct Target {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Reverse {
-    /// The parameter found, in the base unit of its kind (Ω, m, m², V, A, W, or a plain number).
+    /// The parameter found, in the base unit of its kind (Ω, m, m², V, A, W, F, H, Hz, or a plain
+    /// number).
     pub value: PhysicalQuantity,
     /// The circuit solved with it.
     pub solution: Solution,
@@ -169,6 +176,9 @@ fn parameter_unit(parameter: Parameter) -> Option<Unit> {
         Parameter::Voltage => Some(unit("V")),
         Parameter::Current => Some(unit("A")),
         Parameter::Power => Some(unit("W")),
+        Parameter::Capacitance => Some(unit("F")),
+        Parameter::Inductance => Some(unit("H")),
+        Parameter::Frequency => Some(unit("Hz")),
         Parameter::Position => None,
     }
 }
@@ -191,6 +201,11 @@ fn with_parameter(circuit: &Circuit, id: &str, parameter: Parameter, x: &Value) 
         (ElementKind::CurrentSource { i, .. }, Parameter::Current) => Some(i),
         (ElementKind::PowerLoad { p }, Parameter::Power) => Some(p),
         (ElementKind::Potentiometer { r_total, .. }, Parameter::TotalResistance) => Some(r_total),
+        (ElementKind::Capacitor { c }, Parameter::Capacitance) => Some(c),
+        (ElementKind::Inductor { l }, Parameter::Inductance) => Some(l),
+        (ElementKind::VoltageSource { ac: Some(ac), .. } | ElementKind::CurrentSource { ac: Some(ac), .. }, Parameter::Frequency) => {
+            Some(&mut ac.frequency)
+        }
         (ElementKind::Potentiometer { position, .. }, Parameter::Position) => {
             if position.is_some() {
                 return Err(QuantusError::other(msg!("core.electro.reverse.parameter_already_given")));
