@@ -102,10 +102,10 @@ short pause, and `U = 12V` next to a source sets its U. Our own recogniser in Ty
 trained on our own stroke corpus. Plan and checklist in [hand-drawn-circuits.md](hand-drawn-circuits.md).
 
 - [ ] Stage A: values on the canvas, typed targets, ink notes (A1–A4).
-- [ ] Stage B: ink capture (B1–B5).
-- [ ] Stage C: shapes (C1–C5).
+- [ ] Stage B: touch gestures, pen input, ink notes, the capture app and the first corpus (B1–B7).
+- [ ] Stage C: shapes (C1–C7).
 - [ ] Stage D: text (D1–D7).
-- [ ] Stage E: correction and docs (E1–E4).
+- [ ] Stage E: alternatives, personal templates, eraser and scribble-delete, docs (E1–E4).
 
 ## 9. Later
 

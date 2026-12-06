@@ -4,349 +4,784 @@ The electronics and Kirchhoff editors take a pen. About half a second after the 
 strokes become parts, wires and values. `U = 12V` written next to a voltage source sets its U, and
 `U = 5V` next to a resistor makes that voltage a target for reverse solving. Recognition is our own,
 written in TypeScript with no dependency. It runs offline in the editor itself, with no engine call
-and no native API, so it works wherever the editor runs.
+and no native API, so it works wherever the editor runs: the Tauri app on Windows, Linux and
+Android, and Quantus Learning in the browser (iPad with Apple Pencil included).
 
 | Stage | What | Usable on its own |
 |---|---|---|
-| A | Foundations without a pen: values on the canvas, targets and the unknown typed in the inspector, ink notes in the file | yes, for every user |
-| B | Ink capture: pen routing, touch gestures, strokes, notes, corpus capture | ink as notes |
+| A | Foundations without a pen: values on the canvas, targets and the unknown in the inspector, ink notes in the file | yes, for every user |
+| B | Ink capture: touch gestures, pen routing, strokes, batches, notes; the capture app and the first corpus | ink as notes; pinch zoom everywhere |
 | C | Shapes: wires, parts, ground, terminals | drawing circuits |
 | D | Text: glyph classifier, label grammar, values applied to parts | the full idea |
-| E | Correction, personal templates, eraser, docs | polish |
+| E | Correction: alternatives, personal templates, eraser and scribble-delete, docs | polish |
 
-Every numbered step is one commit on `dev`. Tick its box when it lands.
+**Order:**
+- A and B can run in parallel. A comes first if only one is worked on.
+- B7 (the corpus) has to be done before C7 and D1.
+- C has to be done before D6.
+- E1 needs C5.
+
+Every box is one commit on `dev`. Tick it when the commit lands. Boxes marked **(you)** are manual
+work: recording, or a check on a device.
 
 ## Decisions
 
-- **Input routing.**
-  - `pointerType === 'pen'` draws ink.
-  - Touch pans with one finger and zooms with two. This is new, and it helps without a pen too.
-  - The mouse works as today.
-  - An ink tool in the palette (shortcut `D`) lets the mouse and a finger draw.
-  - A short pen tap without movement still selects or inspects, as a click does today.
-  - The pen's eraser end, or its barrel button, erases (E3).
-  - While the pen is near or down, touches are ignored (palm rejection).
-- **Live recognition.**
-  - About 500 ms after the last pen-up, the strokes drawn since the last read form a batch, which
-    is clustered by space and time.
-  - Each cluster is recognised, and the accepted results replace their ink in one history step.
-  - The ink stays as a faint ghost for a few seconds, so a wrong reading can be seen and fixed
-    (E1).
-- **Layers of the recogniser** (`desktop/src/ink/`, with no imports from `circuit/` or `schematic/`):
-  1. **Strokes:** points `{x, y, t, p}` in drawing coordinates, resampled and smoothed, with RDP
-     corners. The stroke fitting is ported from RInk's `core::shape::fit`, the author's own code,
-     relicensed under MIT for this.
-  2. **Primitives:**
-     - lines and polylines
-     - circles and ellipses
-     - rectangles
-     - zigzags
-     - coils (loops or arcs)
-     - dots, arrows and scribbles
-  3. **Symbols:** a part is an arrangement of primitives, defined table-driven per kind and style,
-     and scored to give an n-best list.
-  4. **Glyphs:** single characters, classified by nearest neighbour on a normalised point cloud
-     against templates. The method is chosen in D1.
-  5. **Labels:** a beam search over glyph segmentations against the label grammar, rescored by
-     context. The nearby part says which letters and units to expect.
+### Input
 
-  The editor adapter lives in `desktop/src/circuit/ink.ts`.
-- **Training data.**
-  - The data is our own MIT stroke corpus in `test/ink/`, recorded on the Surface under Windows
-    (WebView2) and under Linux (WebKitGTK).
-  - Built-in templates are generated from it into `desktop/src/ink/templates.json`.
-  - A trained net comes in only if kNN misses the targets below.
-- **Targets** (Vitest over a held-out part of the corpus):
-  - glyph top-1 ≥ 95 %
-  - label read exactly ≥ 90 %
-  - symbol ≥ 95 %
-  - handwriting read as a part < 1 %, and a part read as text < 1 %
-  - recognition of one batch < 30 ms on the Surface, on the main thread. A Web Worker is used only
-    if this is missed.
-- **Symbols.**
-  - IEC/DIN and ANSI are both recognised:
-    - resistor as a box or a zigzag
-    - inductor as a filled box or loops
-    - voltage source as a circle with a line, with +/−, or as a battery
-  - A recognised part is always drawn in the editor's style.
-  - Sizes vary by hand. A part snaps to its 80 px body, and a symbol drawn larger keeps its drawn
-    lead ends as wires.
-- **Symbols drawn on a wire.** A part drawn across an existing wire cuts the wire and sits in it.
-  People often draw the loop first and the parts on it afterwards. The editor's rule that a part
-  may not be dropped onto a wire stays for dragging.
-- **Labels and where they go.** The grammar is:
+- **Pen** (`pointerType === 'pen'`) draws ink, everywhere on the canvas, including over parts.
+  - **Tap** (up within 250 ms, moved less than 4 screen px): selects and inspects, as a click does
+    today. Double tap as today.
+  - **Hold** (still within 4 px for 400 ms):
+    - On a part or a wire, it starts the `move` drag. The part is highlighted at 400 ms so the hold
+      is felt.
+    - On a pin, it starts the `draw` drag (a wire), as the mouse does.
+    - On empty canvas, it starts a marquee.
+  - **Pen down and moving at once:** ink, even when it starts on a part, so a label can be written
+    across one.
+  - **Eraser end** (`buttons & 32`) or a barrel button the spike finds: erases (E3).
+- **Touch:**
+  - One finger on a part, pin or wire works as the mouse does.
+  - One finger on empty canvas pans. A finger hold of 400 ms on empty canvas starts a marquee.
+  - Two fingers pan and zoom (pinch) in every editor, read-only ones included. Fitted views keep
+    no gestures, as the wheel does today. This also covers Quantus Learning's open item "pinch to
+    zoom and two fingers to pan a read-only figure".
+  - A touch tap selects.
+- **Palm rejection:** touches are ignored while the pen is down or hovering, and for 1 s after it
+  lifts.
+- **The mouse works as today.**
+- **Ink tool** in the palette (shortcut `D`; `Esc` or `D` again leaves it):
+  - The mouse's left button and one finger draw ink.
+  - The pen's hold rules apply.
+  - Two fingers and the middle or right button still pan.
+  - It is the way in where a pen is reported as a mouse.
+- **Logic editor:** it gets the touch gestures only. Pen, ink tool and `D` come only with a kit's
+  `ink` adapter, which only `circuitKit` has.
 
-  ```
-  [name[_index]] = value
-  name[_index] = ?
-  value
-  name_index
-  ```
+### Live recognition
 
-  - A value is a number with a metric prefix and a unit, a complex number (`3+4j`, `5∠30°`) or a
-    percentage. A decimal comma or point is accepted.
-  - The output is the same LaTeX the inspector writes (`4{,}7k\Omega`).
-  - **Where a label goes:**
-    1. With an index, it goes to the part with that name, wherever the part is. Without such a
-       part, it goes to the nearest fitting part, which is renamed if the name is free.
-    2. Without an index, it goes to the nearest part within three grid steps whose letter or
-       dimension fits.
-    3. A plain value (`12V`) is placed by its dimension.
-  - **What a label does:**
-    - **A parameter** (U at a source, R at a resistor, C, L, f, φ …) sets its field.
-    - **A result quantity** (U, I or P at a part where it is not a parameter) becomes the target.
-    - **`X = ?`** on a parameter makes it the unknown. On a result quantity it shows that result on
-      the canvas for that part.
-    - **A name alone** (`R_3`) renames the part.
-  - The letter for a voltage may be U, V or E.
-  - The table of letters and indices per kind (`INK_FIELDS`) sits next to `FIELDS` in
-    `circuit/model.ts`.
-- **Targets.**
-  - Targets and the unknown are editor fields of the element (`target`, `unknown`), so they move,
-    copy and undo with the part.
-  - `reverseOf(elements)` builds the engine's single `ReverseRequest`.
-  - With one target and no unknown marked, the circuit's only blank reversible parameter becomes
-    the unknown. Anything else (two targets, no unknown) is a message in the status bar.
-  - The inspector does everything that ink does, so pen and keyboard can do the same things.
-  - Kirchhoff mode has no targets.
-  - Solving for C, L and f needs step B6 of `ac-circuits.md`.
-- **Values on the canvas.**
-  - Every part's given values show in its canvas label (`U = 12 V`), typed or written alike.
-  - A target is marked, and the found unknown is marked as found.
-  - A switch in the label quantities hides them.
-- **Ink notes.**
-  - The new editor kind `ink` holds `strokes: number[][]` (x, y pairs rounded to 0.1 px).
-  - It is an element, so select, move, copy, delete and undo work unchanged.
-  - The solver requests and node numbering skip it.
-  - The file stays version 1. `ink` is added to the shell's list of known kinds, so an older build
-    refuses such a file as an unknown kind, as with the AC parts.
-- **Kirchhoff mode.**
-  - It gets the same ink.
-  - A part it has no use for becomes a note, with a message.
-  - A small open circle is a terminal, and an `A` or `B` beside it names it.
-- **Personal templates.**
-  - A correction adds the glyph or symbol to templates kept in `localStorage`, capped per class
-    with the oldest dropped.
-  - Nothing leaves the device.
-- **Runs anywhere.**
-  - No Tauri API in `ink/` or `circuit/ink.ts`.
-  - Templates are imported as JSON.
-  - `CircuitEditor` gets an `ink` prop (on by default) so a host can turn it off.
+- Strokes drawn since the last read are **pending**. They are drawn in the ink colour and are not
+  yet elements or history.
+- The batch is read 500 ms (`InkParams.pause`) after the last pen-up, and at once when:
+  - the ink tool is left;
+  - the mode or the file changes;
+  - the file is saved;
+  - the mouse or keyboard edits.
+- `Ctrl+Z` while strokes are pending drops the last pending stroke and does not undo history.
+- A batch is clustered by space and time, and each cluster is recognised. All accepted results
+  enter in **one history step** (`history.change` called once with the whole new element list).
+- A cluster nothing reads with confidence becomes an **ink note**, so no ink is lost.
+- **Ghost:** the recognised ink stays faded for 3 s. A tap on a fresh result or its ghost opens its
+  alternatives (E1).
+- **Undo** of a batch removes everything it made. To keep ink as a note, choose "keep as note" in E1.
+- **Scale:** clustering distances and the tap and hold tolerances are in screen px, converted
+  through `view.zoom`. Shapes are judged in drawing coordinates and snapped to the grid
+  (`GRID = 20`), so the zoom does not change what is drawn.
+
+### Recogniser layers
+
+The layers live in `desktop/src/ink/`, with no imports from `circuit/` or `schematic/` and no Tauri.
+
+1. **Strokes** (`ink/strokes.ts`):
+   - points `{x, y, t, p}` in drawing coordinates;
+   - resampling, smoothing, the bounding box, RDP and corners.
+
+   Ported from RInk, which you wrote and relicense under MIT for this; each ported file says so in
+   its header:
+   - `crates/core/src/shape/fit.rs`: `simplify` (RDP), `convex_hull`, `min_area_rect`,
+     `fit_ellipse`;
+   - `geom/smooth.rs`: the `[¼,½,¼]` kernel;
+   - the private `corners()` and the `RecognitionParams` thresholds in `shape/mod.rs`.
+
+   Resampling is new; RInk has none.
+2. **Primitives** (`ink/primitives.ts`):
+   - line and polyline
+   - circle and ellipse
+   - rectangle
+   - zigzag
+   - coil (loops or arcs)
+   - dot, arrow and scribble
+3. **Symbols** (`ink/symbols.ts`): a part is an arrangement of primitives, defined in a table per
+   kind and style and scored into an n-best list.
+4. **Glyphs** (`ink/glyphs.ts`): single characters, nearest neighbour against templates. The method
+   is chosen in D1.
+5. **Labels** (`ink/label.ts`): a beam search over glyph segmentations against the label grammar,
+   rescored by context from the caller.
+6. **Arbiter** (`ink/recognize.ts`): wire, symbol, label, scribble or note per cluster.
+
+The editor adapter is `desktop/src/circuit/ink.ts`. Thresholds are kept in one `InkParams` object
+(modelled on RInk's `RecognitionParams`) and tuned against the corpus.
+
+### Symbols
+
+- IEC/DIN and ANSI are both read:
+  - resistor as a box or a zigzag, also at 45°;
+  - inductor as a filled box or loops;
+  - voltage source as a circle with a line, a circle with +/−, or a battery;
+  - AC source as a circle with a ~;
+  - current source as a circle with an arrow or a line across;
+  - capacitor as two plates;
+  - impedance as a box with a Z inside;
+  - potentiometer as a resistor with an arrow;
+  - power load as a box with a P (the editor's own symbol);
+  - ground;
+  - terminal as a small open circle.
+- A recognised part is always drawn in the editor's style.
+- Sizes vary by hand. The part is placed on its 80 px pin span (`HALF = 40`), centred on the drawn
+  body and snapped to the grid. A rotation of 0°, 90°, 180° or 270° is taken from the leads, and 45°
+  only for resistors (`turnedBy`).
+- Drawn lead ends that lie further out than the pins become wires.
+- **Drawn across a wire:** the part cuts the wire and sits in it (`insertedIntoWire`, new). This only
+  works on a straight segment that runs the same way as the part. Otherwise the part is placed as
+  usual. The rule that a part may not be dragged onto a wire stays.
+- **Collision:** if the body would overlap another part's body, the cluster stays a note, with the
+  message "No room for the part here".
+- **Pins** that land within 1 grid step of an existing pin or wire end snap to it and connect, the
+  way the editor's shared points do.
+
+### Wires
+
+- A line or polyline whose segments are within 20° of horizontal or vertical becomes a wire, snapped
+  to the grid. A slanted line becomes an L (`route`/`drawnPath` in `schematic/geometry.ts`).
+- **Ends** within 1 grid step of a pin or wire end snap onto it. An end within 1 grid step of a wire's
+  middle snaps to the nearest grid point on it: a T, as `joining`/`onPath` already connect.
+- **A dot** drawn on a wire crossing joins the two wires: one is split at the point, so the end lies
+  on the other.
+- A wire that touches nothing is still made, as the mouse would make it.
+- Written through `kit.newWire` and `withPath`, and tidied with `mergedWires` as on pointer-up.
+
+### Labels
+
+**Grammar:**
+
+```
+[name[_index]] = value
+name[_index] = ?
+value
+name_index
+```
+
+- **A value** is a number with a metric prefix (p n µ/u m k M G) and a unit (V A W Ω F H Hz °), a
+  complex number (`3+4j`, `5∠30°`) or a percentage. A decimal comma or point is accepted. The
+  output is the inspector's LaTeX (`4{,}7k\Omega`, `{,}` for a comma).
+- **The letter for a voltage** may be U, V or E. φ is a phase. `R_i` at a source is its internal
+  resistance.
+
+**Where a label goes:**
+1. **A name with an index** whose letter is a kind's prefix (`R_3`) addresses the part with that
+   id: the id has no `_`, so `R_3` is the part `R3`. If no part has that id, it goes to the nearest
+   fitting part, which is renamed if the name is free.
+2. **A quantity with an index** (`U_1`, `I_R2`):
+   - with a number, the nearest part whose id ends in that number;
+   - with a full name, that part.
+
+  V, I and P are both quantity letters and prefixes (`PREFIX`: V source, I source,
+  P potentiometer). If a part with the id letter + index exists, that part is meant, and the
+  value's dimension decides what is set:
+  - `V_1 = 12V` sets V1's `u`;
+  - `P_1 = 5W` at potentiometer P1 is a power target.
+3. **Without an index:** the nearest part within 3 grid steps (from the label's box to the part's
+   body) whose letter or dimension fits.
+4. **A plain value** (`12V`) is placed by its dimension.
+5. **No fitting part, or a tie:** the label stays a note, with a message.
+
+**What a label does:**
+- **A parameter** (see `INK_FIELDS`) sets its field. A new value replaces the old one in the same
+  step.
+- **A result quantity** (U, I or P where it is not a parameter) becomes the circuit's target.
+- **`X = ?` on a reversible parameter** clears the field and makes it the unknown.
+- **`X = ?` on a result quantity** shows that result for the part (`shownAlso`).
+- **A name alone** (`R_3`) renames the part, through the editor's rename, frames included.
+
+**`INK_FIELDS`** sits next to `FIELDS` in `circuit/model.ts`:
+
+| Kind | Parameters | Targets (DC, Electronics) |
+|---|---|---|
+| resistor | R→`r` | U, I, P |
+| potentiometer | R→`rTotal` | U, I, P |
+| voltageSource | U/V/E→`u`, R_i→`internalResistance` | I, P |
+| currentSource | I→`i` | U, P |
+| powerLoad | P→`p` | U, I |
+| capacitor / inductor / impedance | C→`c` / L→`l` / Z→`z` | none (AC) |
+| acVoltageSource | U→`u`, f→`f`, φ→`phase`, R_i | none until ac-circuits B6 |
+| acCurrentSource | I→`i`, f→`f`, φ→`phase` | none until ac-circuits B6 |
+| wire, ground, terminal | none (wire labels are Later) | none |
+
+### Targets and the unknown
+
+- **Editor fields** of an element, so they move, copy and undo with it:
+  - `target?: { quantity: 'voltage' | 'current' | 'power'; value: string }`;
+  - `unknown?: string`, the field key (`r`, `length`, …);
+  - `shownAlso?: Quantity[]`.
+
+  All three go into `EDITOR_FIELDS`, so `parametersOf` does not send them to the solver.
+- **`REVERSIBLE`** (in `model.ts`) maps a field key to the engine's `ReverseParameter`:
+
+  | Kind | Field → parameter |
+  |---|---|
+  | resistor | `r`→resistance |
+  | wire | `rOverride`→resistance, `length`→length, `area`→area |
+  | voltageSource | `u`→voltage |
+  | currentSource | `i`→current |
+  | powerLoad | `p`→power |
+  | potentiometer | `rTotal`→totalResistance, `position`→position |
+
+  ac-circuits B6 adds `c`, `l` and `f`.
+- **One target per circuit.** Setting one in the inspector or by ink clears any other target, in the
+  same step. A file edited by hand with two targets gets a message.
+- **`reverseOf(elements)`** returns a `ReverseRequest` (measure `voltage`, `current` or `power` at the
+  element) or a reason:
+  - **no unknown marked:** the circuit's only blank `REVERSIBLE` field becomes the unknown. Blank
+    optional fields that are not reversible (`internalResistance`, `ratedU`, `temp`, …) do not
+    count.
+  - **none or several blank:** "Mark the value to solve for".
+  - **two targets:** a message.
+  - **an AC source:** "Targets work in DC circuits", until ac-circuits B6.
+- **The found value** shows in the part's label and in the inspector, marked as found, with a
+  **Use value** button. The button writes it into the field and clears the target and the unknown,
+  in one step.
+- **Kirchhoff** has no targets: `CircuitEditor` gets `targets={false}`. There, `U = 12V` at a source
+  still sets the source, and `X = ?` shows the result.
+- **The inspector does everything ink does**, so the pen and the keyboard can do the same things.
+
+### Values on the canvas
+
+- Every part's given values show in its canvas label (`U = 12 V`), typed or written alike, in
+  `FIELDS` order and typeset with KaTeX like the results.
+- A target is marked "target", and the found unknown "found".
+- The new switch `given` (on by default) in the quantity control hides them. It is shared by
+  Electronics and Kirchhoff, as `circuitShown` in `App.tsx` already is.
+
+### Ink notes
+
+- **The new editor kind `ink`:**
+  - `x`, `y` is the centre of the strokes' box;
+  - `strokes: number[][]` holds points relative to (`x`, `y`), as x, y pairs rounded to 0.1 px;
+  - it rotates by quarter turns like a part.
+- **It is an element**, so select, move, copy, paste, delete, undo and frames work unchanged.
+- **The id** comes from the prefix `N` (`N1`, …). It is never in the palette.
+- **Skipped by:**
+  - `toRequest`, `toKirchhoffRequest`, `numberNodes`, `junctionPoint` and `junctionDots`;
+  - the golden-file test.
+- **Drawn** in a muted theme colour on the canvas and in SVG and PNG pictures. The plain-text export
+  leaves it out.
+- **In the file:** it stays version 1. `ink` joins `ELEMENT_KINDS` in `commands.rs` (now 14), so an
+  older build refuses such a file as an unknown kind, as it does with AC parts. `strokes` is checked
+  to be arrays of numbers.
+- **Not in the file:** pending strokes, ghosts and the alternatives of a reading.
+
+### Messages
+
+The editor keeps a short-lived message of its own (`flash`, 5 s). It shows in the status bar's note
+when the host gives none. Ink uses it:
+- "No room for the part here"
+- "Kirchhoff mode has no X: kept as a note"
+- "Which part? Kept as a note"
+- "Only two terminals"
+
+### Kirchhoff mode
+
+- It gets the same ink.
+- A kind outside its palette (ground, AC parts, capacitor, …) becomes a note, with a message.
+- A small open circle is a terminal, and an `A` or `B` beside it names it. `canAdd` limits terminals
+  to two; a third becomes a note.
+
+### Scribble to delete
+
+- A scribble counts when it has at least 4 back-and-forth reversals, a dense hull and no zigzag
+  regularity, and it covers an existing element: at least half a part's body, or a wire segment
+  crossed twice.
+- It deletes what it covers through `editing.remove` (wires merge afterwards).
+- On pending strokes, it cancels them.
+- On empty canvas, it is not a scribble: a zigzag there or on a wire is a resistor.
+- It is a class in the corpus. The target for a false delete is < 1 %.
+
+### Training data
+
+- **The corpus** is our own, MIT, in `test/ink/<writer>/<session>.json`. The first version is your
+  handwriting only.
+- **The capture app** (`desktop/capture.html`, `desktop/src/capture/`) is a separate small page:
+  - it shows one prompt at a time; you draw it, then press Next;
+  - it runs in any browser, Safari on the iPad included;
+  - `npm run capture` serves it on the LAN, and `npm run capture:build` makes a static folder that
+    can be put anywhere for other writers;
+  - it downloads its JSON through a Blob, with no Tauri;
+  - its prompts are data (`test/ink/scripts/*.json`), so extending the corpus means adding a script.
+- **The split** (`test/ink/split.json`) names sessions:
+  - template sessions feed `templates.json`;
+  - test sessions feed the Vitest report;
+  - once other writers join, whole writers move to the test side.
+- **Templates:** `desktop/src/ink/templates.json` is generated from the template split. Budget:
+  ≤ 200 KB gzipped.
+- **A trained net** comes in only if kNN misses the targets.
+
+### Targets (Vitest over the test split)
+
+- glyph top-1 ≥ 95 %
+- label read exactly ≥ 90 %
+- symbol ≥ 95 %
+- wire ≥ 98 %
+- handwriting read as a part < 1 %, and a part read as text < 1 %
+- scribble false delete < 1 %
+- one batch recognised in < 30 ms on the Surface (main thread). A Web Worker comes in only if this
+  is missed.
+
+### Personal templates
+
+- A correction adds the glyph or symbol to templates in `localStorage` (`quantus.ink.templates`),
+  capped at 20 per class, with the oldest dropped.
+- They are added to the built-in ones at load.
+- Nothing leaves the device.
+
+### Runs anywhere
+
+- No Tauri API in `ink/`, `circuit/ink.ts` or `capture/`. Templates are imported as JSON
+  (`resolveJsonModule` is on).
+- `CircuitEditor` gets an `ink` prop (on by default) so a host, such as Quantus Learning, can turn it
+  off. `readOnly` and `preview` editors have no ink.
+- **Safari:**
+  - add `-webkit-touch-callout: none` and `-webkit-user-select: none` to `.schematic-canvas`;
+  - the Apple Pencil has no eraser end, so scribble and the tool's erase mode are the way to delete.
 - **The handheld** has no circuit editor and is not affected.
+
+## Questions and answers
+
+**Input**
+- *The pen goes down on a part and moves straight away?* It draws ink. Hold 400 ms to move.
+- *How do I select several parts with a pen?* Hold on empty canvas, then drag a marquee.
+- *How do I delete with an Apple Pencil?* Scribble over it, or use the erase mode of the ink tool,
+  or tap the part and press delete in the inspector.
+- *My hand rests on the screen while writing.* Touches are ignored while the pen is down or
+  hovering, and for 1 s after.
+- *The pen is reported as a mouse (WebKitGTK?).* Use the ink tool (`D`). B1 records which platforms
+  need it.
+- *Does the ink tool stop me from panning with one finger?* Yes, while it is on. Use two fingers.
+
+**Recognition**
+- *I write slowly. Does the batch get read in the middle?* Each pen-down within 500 ms restarts the
+  timer. A part read half-drawn can be fixed through its alternatives or by undo.
+- *I draw a part and write its value right after, as one cluster.* The arbiter tries splits by
+  stroke order: a symbol first, then text.
+- *What if it reads nothing?* The cluster becomes a note. Nothing is thrown away.
+- *Does zoom change recognition?* No. Shapes are judged in drawing coordinates, and only the
+  tolerances follow the screen.
+- *Does it run while I write?* Only at the pause. 30 ms per batch is the budget.
+
+**Editor**
+- *Undo after a batch?* One undo removes all of it.
+- *Can I undo a single stroke?* Only while it is pending (`Ctrl+Z`).
+- *A part drawn on top of another one?* It stays a note, with a message.
+- *A part drawn where its pin touches another pin?* They connect.
+- *Do ink notes affect solving?* No. Both solvers skip them.
+- *Are notes in exported pictures?* In SVG and PNG, yes. In plain text, no.
+
+**Labels and targets**
+- *`R_1 = 10Ω`, but my part is called R1?* `R_1` means `R1`. Ids hold no underscore.
+- *`U = 5V` at a resistor?* It becomes the target. One target per circuit; the old one is cleared.
+- *Which value is solved for?* The one marked `= ?`, or else the only blank reversible field.
+- *A target in an AC circuit?* "Targets work in DC circuits" until ac-circuits B6.
+- *The found value?* It is shown as found. **Use value** writes it in and clears the target.
+- *A target in Kirchhoff mode?* No. Labels set parameters and show results there.
+- *A label far from every part?* It stays a note, with "Which part?".
+
+**Files**
+- *Can an older Quantus open a file with notes?* No. It reports the unknown kind `ink`, as it does
+  with AC parts.
+- *Is the file version bumped?* No. `target`, `unknown` and `shownAlso` are optional fields that older
+  builds already pass through unread.
+- *Are pending strokes saved?* No. The batch is read before saving.
+
+**Corpus and privacy**
+- *Whose handwriting?* Yours first. Others record through the capture app's static build and send
+  their JSON. The page says the recording goes into the MIT corpus under a pseudonym.
+- *Do personal templates leave the device?* No.
+- *How big is the first corpus?* See B7.
+
+**Platforms**
+- *iPad?* Through Quantus Learning (the browser build with the editor from the submodule). Checked
+  in E4, at lower priority.
+- *Android?* The same app and editor. A stylus is `pen` in Android WebView; B1 confirms this.
+- *Logic mode?* Touch gestures only. Gates by hand are Later.
 
 ---
 
 ## Stage A: foundations, typed first
 
 ### A1 Values on the canvas
-- [ ] `circuit/kit.tsx` `partPlace`: the label content gets the given parameters
-  (`U = 12\,\mathrm{V}`), in `FIELDS` order, typeset like the results. `plainValue` does the same
-  for the plain-text export.
-- [ ] `circuit/model.ts`: `QUANTITIES`/`SHOWN` get `given` (on by default).
-- [ ] Locales: the `result.given` text (or a better key) in every file.
-- [ ] Update the `picture.test.tsx` snapshots. Check that `placeLabels` still finds room in the
-  example circuits.
+- [ ] `circuit/model.ts`:
+  - `Shown` and `SHOWN` get `given: true`;
+  - `EditorElement` gets `shownAlso?: Quantity[]`, which joins `EDITOR_FIELDS`.
+- [ ] `circuit/CircuitEditor.tsx` (label content, l.144-177):
+  - after the name, the given parameters in `FIELDS` order as `<Value>` (KaTeX), when
+    `shown.given`;
+  - then the results, as now, plus those in `shownAlso`.
+
+  The plain form for pictures goes through `plainOf` (`schematic/plain`), because `plainValue`
+  takes a `CircuitValue`.
+- [ ] The `given` chip in the quantity control (`CircuitEditor.tsx:204-220`).
+- [ ] Locales: `app.result.given` (label and hint) in `en.json` and `de.json`.
+- [ ] Update the `picture.test.tsx` snapshots. Open every file in `test/circuits/` and check that
+  `placeLabels` still finds room. **(you)** Look at `wheatstone` and `ac-rlc-series`.
 
 ### A2 Targets and the unknown in the model
-- [ ] `EditorElement` gains `target?: { quantity: 'voltage' | 'current' | 'power'; value: string }`
-  and `unknown?: ReverseParameter`. Add both to `EDITOR_FIELDS`.
-- [ ] `reverseOf(elements)` in `model.ts`: it returns a `ReverseRequest` with a `voltage`,
-  `current` or `power` measure, or a reason (new texts).
-- [ ] Check that `commands.rs` file validation and `ElementRequest` accept the new fields. Write a
-  file test in `desktop/src-tauri/src/tests.rs`.
-- [ ] `model.test.ts`: the cases described under Decisions.
+- [ ] `EditorElement` gets `target?` and `unknown?` (see Decisions), and both join `EDITOR_FIELDS`.
+  Then `REVERSIBLE`.
+- [ ] `reverseOf(elements): { request: ReverseRequest } | { reason: TextKey }` in `model.ts`.
+  - It covers the implicit unknown, the AC block and two targets.
+  - The new texts `app.target.*` go into both locales.
+- [ ] `model.test.ts`:
+  - one target with an explicit unknown;
+  - an implicit unknown, and blanks that are not reversible ignored;
+  - none or two blanks;
+  - two targets;
+  - AC;
+  - the target and unknown copied with `clipboard`.
+- [ ] `desktop/src-tauri/src/tests.rs`: `a_circuit_file_may_carry_a_target` loads, saves and
+  compares, so the fields survive `validate_circuit`.
+- [ ] `plans/ac-circuits.md` l.174-175: correct the claim that `not_with_ac` was lifted in B5. The
+  claim is wrong; B6 lifts it.
 
 ### A3 Target UI
-- [ ] `CircuitInspector`:
-  - a target row: a quantity select and a value field
-  - a "solve for this" choice on blank reversible parameters
-- [ ] `ElectronicsView` passes `reverse` to `solveCircuit`. The response's found parameter shows
-  in the inspector and in the canvas label.
-- [ ] Locales, and the `KirchhoffView` inspector without the rows.
-- [ ] A golden file `test/circuits/target-divider.json`.
+- [ ] `CircuitInspector` (`circuit/kit.tsx:288`):
+  - a target row: a quantity select (U, I, P minus the part's own parameters) and a value field;
+  - a "solve for this" toggle on blank `REVERSIBLE` fields.
+
+  Setting a target clears the others, in one step.
+- [ ] `CircuitEditor` and `CircuitInspector` prop `targets?: boolean`. `KirchhoffView` passes
+  `false`.
+- [ ] `ElectronicsView`: `reverseOf` → `request.reverse`, and its reason → `note`.
+  `response.reverse` → `CircuitEditor` prop `found`.
+- [ ] The found value:
+  - in the inspector, with **Use value**: one step that writes the field and clears `target` and
+    `unknown`;
+  - in the canvas label, marked "found";
+  - the target marked "target".
+- [ ] Locales.
+- [ ] `test/circuits/target-divider.json`, and a row in its README. `tests.rs`:
+  `a_target_in_a_circuit_file_is_solved_for` builds the `ReverseRequest` from the file's `target`
+  and `unknown` in Rust and checks the found value.
+- [ ] Changelog: "Electronics: targets: set U, I or P at a part and solve for a blank value".
+- [ ] *(after ac-circuits B6)* `REVERSIBLE` gets `c`, `l` and `f`. `reverseOf` loses the AC
+  reason. A test.
 
 ### A4 The kind `ink`
-- [ ] `EditorKind` gets `ink`.
-  - Its symbol is the stroke paths in a muted colour.
-  - It has no pins.
-  - Its body is the bounding box.
-  - `toRequest`, `toKirchhoffRequest` and `numberNodes` skip it.
-- [ ] `commands.rs` `ELEMENT_KINDS` gets `ink`, checked so its strokes are arrays of numbers.
-- [ ] `docs/docs/guides/circuit-files.md`: `ink`, `target` and `unknown`.
-- [ ] Tests: a file with notes loads, solves and saves unchanged.
+- [ ] `circuit/model.ts`:
+  - `EditorKind` gets `ink`, and `strokes?: number[][]` joins `EDITOR_FIELDS`;
+  - entries in `PREFIX` (`N`), `KIND_LABELS`, `LOCAL_TERMINALS` (none) and `FIELDS` (none);
+  - `body()` returns the strokes' box;
+  - `toRequest`, `toKirchhoffRequest`, `numberNodes`, `junctionPoint` and `junctionDots` skip it.
+- [ ] `circuit/kit.tsx`:
+  - `symbol` draws the stroke paths (`.ink-note`, a muted theme colour);
+  - `pins` is empty;
+  - `obstacles` is the box, so labels avoid notes;
+  - `partPlace` returns null;
+  - `pasted` keeps it.
+- [ ] `circuit/picture.tsx` draws notes. `schematic/plain` leaves them out.
+- [ ] `commands.rs`: `ELEMENT_KINDS` gets `ink` (14 kinds), and `validate_circuit` checks
+  `strokes`. A new error text goes into both locales.
+- [ ] `tests.rs`:
+  - `a_circuit_file_may_hold_ink_notes`: loads, solves and saves unchanged;
+  - the golden test's `retain` also drops `ink`;
+  - a malformed `strokes` is refused.
+- [ ] `docs/docs/guides/circuit-files.md`: `ink` and `strokes`, `target`, `unknown` and
+  `shownAlso`, and the new refusal.
+- [ ] Changelog. In `plans/plans.md`, tick stage A.
 
 ---
 
 ## Stage B: ink capture
 
-### B1 Spike: pens on the Surface
-- [ ] A scratch page that logs pointer events. Run it in WebView2 (Windows) and WebKitGTK (Linux)
-  and record:
-  - `pointerType`
-  - pressure and tilt
-  - `getCoalescedEvents`
-  - the eraser (`buttons & 32`)
-  - hover
-  - touch while the pen is down
-  - the latency from event to paint
-- [ ] If WebKitGTK reports the pen as a mouse, the ink tool is the way in on Linux. Write that
-  down.
-- [ ] Write the results into `design/ink.md` §1 (new spec). Commit only the spec.
+### B1 Spike: pens on every device
+- [ ] `desktop/capture.html` and `desktop/src/capture/Spike.tsx`: a page that logs pointer events:
+  - `pointerType`, pressure, tilt and `twist`;
+  - `getCoalescedEvents` and `getPredictedEvents`;
+  - `buttons` (eraser 32, barrel 2);
+  - hover;
+  - touch while the pen is down;
+  - the latency from event to paint;
+  - the event rate.
+- [ ] `vite.config.ts` and scripts:
+  - `npm run capture` (Vite with `--host`, opens `/capture.html`);
+  - `npm run capture:build` (`vite.capture.config.ts`, output `desktop/dist-capture/`).
 
-### B2 Routing in the editor
-- [ ] `schematic/kit.ts` `PartKit` gets an optional `ink` adapter.
-- [ ] `schematic/editing.ts` gets the `Drag` variant `ink`.
-- [ ] `Editor.tsx`:
-  - routes the pen and the ink tool
-  - draws the live stroke as an overlay `<path>`, with coalesced points where the platform
-    gives them
-  - ignores touch while the pen is active
-- [ ] `schematic/view.tsx`: one-finger pan and two-finger pinch zoom.
-- [ ] The ink tool in the palette of both modes, with shortcut `D` (`schematic/shortcuts.ts`).
-- [ ] Locales.
+  The release build does not include it.
+- [ ] A dev-only key in the app (`import.meta.env.DEV`) opens `/capture.html` inside the Tauri
+  webview, so WebView2, WebKitGTK and Android WebView are measured, not only browsers.
+- [ ] **(you)** Run it on:
+  - the Surface under Windows (WebView2);
+  - the Surface under Linux (WebKitGTK);
+  - the Android tablet (in the app and in Chrome);
+  - the iPad (Safari).
+- [ ] `design/ink.md` (new spec, in the style of `electronics-module.md`), §1 Devices:
+  - a table per platform;
+  - which platforms need the ink tool;
+  - the eraser and barrel mapping.
 
-### B3 Strokes (`ink/strokes.ts`)
-- [ ] Port RInk's `core::shape::fit`:
-  - the `Stroke` type
-  - resampling, smoothing and the bounding box
-  - RDP and corners
-- [ ] `ink/synthetic.ts`: noisy generated strokes for tests, as in RInk's `synthetic.rs`.
-- [ ] Vitest tests.
+### B2 Touch gestures (`schematic/view.tsx`, `Editor.tsx`)
+- [ ] Track pointers by `pointerId` in `Editor.tsx`, as a `Map`.
+- [ ] The `Drag` variant `pinch` (`editing.ts`): it pans and zooms about the midpoint through
+  `zoomedAbout` (exported).
+- [ ] One finger on empty canvas pans, and a finger hold of 400 ms starts a marquee. A finger on a
+  part acts as the mouse does.
+- [ ] Two fingers in read-only editors. Fitted views stay as they are.
+- [ ] CSS: `-webkit-touch-callout` and `-webkit-user-select` on `.schematic-canvas`.
+- [ ] `editing.test.ts` or a pure `gestures.ts` with tests: the pinch maths.
+- [ ] Changelog: "Circuit and logic editors: pan with one finger, pinch to zoom".
 
-### B4 Batches and notes
-- [ ] `ink/batch.ts`: the idle timer (`InkParams.pause`) and clustering by distance and time.
-- [ ] `circuit/ink.ts`: every cluster becomes an `ink` element for now, so the pipeline works end
-  to end with recognition stubbed. One history step per batch.
+### B3 Pen routing, the ink tool, the live stroke
+- [ ] `schematic/kit.ts`: `PartKit.ink?: InkAdapter<E>`, which has:
+  - `read(batch, elements, context) → { elements, flash?, ghosts }`;
+  - `erase(points, elements) → ids`.
+- [ ] The `Drag` variant `ink` (`editing.ts`):
+  - points with coalesced events where the platform gives them;
+  - handled in `DragGhost` (a live `<path>`) and in `useLabelPlacements`' frozen check.
+- [ ] `Editor.tsx`: pen routing as under Decisions:
+  - tap and hold timers, 250 and 400 ms;
+  - the hold highlight;
+  - palm rejection;
+  - the eraser button routed to E3 (until then, ignored).
+- [ ] The ink tool button in the palette and `D` in `editorKeys`, only when `kit.ink` is set. `Esc`
+  leaves the tool.
+- [ ] `CircuitEditor` prop `ink` (default `true`) → `circuitKit`'s adapter. No ink when `readOnly`
+  or `preview`.
+- [ ] Locales (`app.schematic.ink`, the hint, the key hint).
 
-### B5 Corpus capture
-- [ ] `desktop/src/ink/Capture.tsx`, in dev builds only (`import.meta.env.DEV`, behind a
-  shortcut). It prompts for:
-  - glyphs: `0–9`, the letters in use, `Ω µ φ ∠ = , . _ ? % + −`
-  - each symbol in each style and rotation
-  - whole labels
-  - small circuits
-- [ ] It saves JSON (InkML-like: strokes, label, writer, device, platform).
-- [ ] `test/ink/README.md` documents the format and the split: templates from some sessions, tests
-  from others.
-- [ ] Record the first corpus under Windows and under Linux.
+### B4 Strokes (`ink/strokes.ts`)
+- [ ] The `Stroke` and `InkPoint` types, resampling to an equal spacing, smoothing, the box, the
+  path length.
+- [ ] Ported from RInk:
+  - `simplify` (RDP), `convex_hull`, `min_area_rect`, `fit_ellipse`;
+  - the corners loop;
+  - the header note: "Ported from RInk (GPL-3.0), relicensed under MIT by its author".
+- [ ] `ink/params.ts`: `InkParams` with its defaults.
+- [ ] `ink/synthetic.ts`: seeded, noisy generated lines, boxes, circles, zigzags, coils and
+  scribbles for tests. RInk's `synthetic.rs` only makes handwriting, so this is new.
+- [ ] `ink/strokes.test.ts`: RDP keeps corners, the rectangle, the ellipse, resampling (the cases
+  of RInk's tests).
+
+### B5 Batches, notes and messages
+- [ ] `ink/batch.ts`, with tests:
+  - the pending list;
+  - the idle timer (`InkParams.pause`);
+  - the flush triggers;
+  - clustering by screen distance and time.
+- [ ] `circuit/ink.ts`: every cluster becomes an `ink` note (recognition stubbed). One
+  `history.change` per batch.
+- [ ] `Editor.tsx`: the `flash` message state, shown in `StatusBar` when the host has no `status`.
+- [ ] Pending strokes are drawn. `Ctrl+Z` drops the last pending one. Mode switches and saving
+  flush.
+- [ ] Changelog: "Electronics, Kirchhoff: draw with a pen; ink is kept as notes in the file".
+
+### B6 The capture app
+- [ ] `desktop/src/capture/`:
+  - a writer pseudonym, and the device filled in from the first pointer event;
+  - the consent text: the recording goes into the MIT corpus;
+  - a script picker.
+- [ ] Prompt flow:
+  - a big drawing box with a baseline (or a grid, for symbols and circuits);
+  - the prompt shown as text, or as the editor's symbol picture for a symbol prompt;
+  - Next (button, `Enter`, or a pen tap on Next), Redo, Skip, and progress;
+  - autosave in `localStorage`, so a closed tab loses nothing.
+- [ ] Download `<writer>-<yyyy-mm-dd>-<platform>.json` as a Blob.
+- [ ] The format (JSON, InkML-like):
+
+  ```
+  { format: 'quantus-ink', version: 1, writer, session, date,
+    device: { pointerType, platform, browser },
+    samples: [{ prompt: { type, text?, kind?, style?, rotation? }, strokes: [[x, y, t, p]...][] }] }
+  ```
+
+  Points in box px to 0.1, `t` in ms from the sample's start.
+- [ ] Scripts in `test/ink/scripts/`:
+  - `glyphs.json`: `0–9`; the letters of `INK_FIELDS` and `PREFIX` (U V E I P R C L Z f j k M m µ
+    u n p G A B N); `Ω φ ∠ ° = , . _ ? % + −`; 5 repetitions each, in random order;
+  - `symbols.json`: each kind and style at 0° and 90° (resistor also at 45°), 3 each, plus ground,
+    terminal, dot and scribble;
+  - `labels.json`: 60 labels generated from the grammar with realistic values;
+  - `circuits.json`: 8 small circuits drawn from a printed picture: divider, parallel, RC, two
+    sources, Kirchhoff bridge.
+- [ ] `test/ink/README.md`: the format, the scripts, the split, the consent, how to add a writer. A
+  row in `test/README.md`.
+
+### B7 The first corpus **(you)**
+- [ ] 4 sessions of every script: 2 on the Surface under Windows, 2 under Linux. Optionally 1 on the
+  iPad.
+- [ ] `test/ink/split.json`: one Windows and one Linux session for templates, the others for tests.
+- [ ] Commit the JSON (expected size: a few MB, uncompressed).
+- [ ] In `plans/plans.md`, tick stage B.
 
 ---
 
 ## Stage C: shapes
 
 ### C1 Primitives (`ink/primitives.ts`)
-- [ ] Fitters and scores for:
-  - line, polyline, circle/ellipse, rectangle
-  - zigzag, coil
-  - dot, arrow, scribble
+- [ ] Fitters, each returning a score from 0 to 1 and the fitted geometry:
+  - line, polyline;
+  - circle and ellipse (`fit_ellipse`);
+  - rectangle (`min_area_rect`);
+  - zigzag (period and amplitude regularity);
+  - coil (loops or arcs, counted);
+  - dot, arrow (a shaft and a head);
+  - scribble (reversals and hull density).
 - [ ] All thresholds go into `InkParams`.
-- [ ] Tests on synthetic strokes and the corpus.
+- [ ] Tests on `synthetic.ts`, and on the corpus' symbol and scribble samples.
 
-### C2 Wires
-- [ ] A line or polyline close to horizontal or vertical becomes a wire snapped to the grid.
-  - Its ends join pins and wires within a radius.
-  - A slanted line becomes an L, using `geometry.ts` `route`/`drawnPath`.
-  - T-junctions use the existing joining.
-- [ ] `circuit/ink.ts` writes wires through `kit.newWire` and `withPath`.
+### C2 Wires (`circuit/ink.ts`, `schematic/wiring.ts`)
+- [ ] Line and polyline → a grid path. A slanted one → an L through `route`.
+- [ ] Ends snap to pins, wire ends and wire middles within 1 grid step.
+- [ ] `splitWireAt(wire, point)` in `wiring.ts` (new, with tests), used for a dot on a crossing.
+- [ ] Written through `kit.newWire`, `withPath` and `mergedWires`.
 
 ### C3 Symbols (`ink/symbols.ts`)
-- [ ] A table per kind and style that gives candidates
-  `{ kind, centre, rotation, style, score, leads }`:
-  - resistor: an IEC box or an ANSI zigzag, also at 45°
-  - capacitor
-  - inductor: a box or a coil
-  - impedance: a box with a Z, finished in D
-  - potentiometer
-  - DC and AC voltage and current sources
-  - power load
-  - ground
-  - terminal
+- [ ] A table per kind and style. Each entry lists the primitives it needs and where they sit
+  relative to each other. The output is n-best
+  `{ kind, style, centre, rotation, score, leads }`.
+- [ ] Entries:
+  - resistor: IEC box, ANSI zigzag, also at 45°;
+  - capacitor;
+  - inductor: filled box or coil;
+  - impedance: a box with a stroke cluster inside, which D confirms as Z;
+  - potentiometer: a resistor with an arrow;
+  - voltage sources: DC (circle with a line, +/−, or battery) and AC (circle with ~);
+  - current sources: DC and AC;
+  - power load;
+  - ground;
+  - terminal.
+- [ ] Tests on the corpus symbols.
 
-### C4 Into the editor
-- [ ] `circuit/ink.ts`:
-  - parts through `kit.newPart` and a rotation
-  - a part drawn across a wire cuts the wire (new `insertedIntoWire` in `schematic/wiring.ts`)
-  - longer drawn leads become wires
-- [ ] Ghost overlay in `schematic/` that fades.
-- [ ] Kirchhoff: an unsupported kind becomes a note, with a message.
+### C4 Into the editor (`circuit/ink.ts`)
+- [ ] Parts through `kit.newPart`:
+  - the rotation;
+  - the centre snapped;
+  - pins snapped to existing pins.
+- [ ] `insertedIntoWire(elements, part, pins)` in `schematic/wiring.ts` (new, with tests): split the
+  straight wire under the part, drop the piece between the pins.
+- [ ] Drawn leads beyond the pins become wires.
+- [ ] Collision → a note, with a flash.
+- [ ] An open circle near a wire end or pin → a terminal, kept to two (`canAdd`).
 
-### C5 Shape report
-- [ ] `ink/corpus.test.ts`: precision and recall per class. It fails below the targets.
+### C5 Ghosts
+- [ ] `schematic/`: a ghost layer that fades the recognised ink over 3 s, in drawing coordinates,
+  next to `DragGhost`.
+- [ ] The adapter returns ghosts with the ids they became, for E1.
+
+### C6 Kirchhoff and the palette
+- [ ] A recognised kind outside `kit.palette` → a note, with a flash naming the kind.
+- [ ] Locales for every flash.
+
+### C7 Shape report
+- [ ] `ink/corpus.test.ts`: it reads `test/ink/split.json`, runs the test sessions and prints the
+  precision and recall per class. It fails below the targets for symbol, wire and scribble.
+- [ ] Changelog: "Electronics, Kirchhoff: drawn parts and wires are recognised". In
+  `plans/plans.md`, tick stage C.
 
 ---
 
 ## Stage D: text
 
 ### D1 Spike: the glyph classifier
-- [ ] On the corpus, compare these methods with 5, 10 and 20 templates per class:
-  - the `$P` point-cloud distance
-  - Detexify-style features with DTW and kNN
-  - a mix of the two
-- [ ] Look at the confusions: 1/l/I, 0/O, u/µ/U, k/K, V/v, m/M, 5/S, 2/z, Ω.
-- [ ] Choose the method. Record it in `design/ink.md` §2.
+- [ ] On the corpus, with 5, 10 and 20 templates per class, compare:
+  - `$P` point-cloud distance;
+  - Detexify-style features with DTW and kNN;
+  - a mix of the two.
+- [ ] Measure top-1, top-3 and the time per glyph. Look at the confusions: 1/l/I, 0/O, u/µ/U, k/K,
+  V/v, m/M, 5/S, 2/z/Z, Ω.
+- [ ] Choose the method. Write it into `design/ink.md` §2. The spike code is not committed.
 
 ### D2 Glyphs (`ink/glyphs.ts`)
-- [ ] The classifier with an n-best list.
-- [ ] `desktop/scripts/ink-templates.mjs` (`npm run ink:templates`) generates `templates.json` from
-  the template split.
+- [ ] The chosen classifier with an n-best list. Personal templates can be added at load (used in
+  E2).
+- [ ] `desktop/scripts/ink-templates.mjs` (`npm run ink:templates`) builds `templates.json` from the
+  template split, within the size budget.
+- [ ] Tests.
 
 ### D3 Labels (`ink/label.ts`)
 - [ ] Segmentation: 1–3 strokes per glyph, in x order. A subscript is found by size and baseline.
-- [ ] A beam search with the grammar.
-- [ ] Context comes in from the caller: the expected letters and units.
-- [ ] The output is LaTeX.
+- [ ] A beam search with the grammar (width in `InkParams`).
+- [ ] Context from the caller: the expected letters and units, which raise their scores.
+- [ ] Output: LaTeX, plus the parsed form `{ name?, index?, value? | unknown }`.
+- [ ] Tests with the corpus labels.
 
 ### D4 Agreement with the engine
-- [ ] `desktop/src/ink/units.json` holds the units and prefixes of the grammar.
-- [ ] A Rust test (in `desktop/src-tauri/src/tests.rs`) parses every prefixed unit and the
-  grammar's sample labels through `quantus_core`, and checks each dimension.
+- [ ] `desktop/src/ink/units.json`: the grammar's units and prefixes, with their dimensions.
+- [ ] `tests.rs` `ink_units_parse_in_the_engine`: every prefixed unit and the sample labels go
+  through `quantus_core` with the dimension checked.
 
 ### D5 Applying labels
-- [ ] `INK_FIELDS` in `model.ts`.
-- [ ] `circuit/ink.ts` places a label as described under Decisions: field, target, unknown, shown
-  result or rename (the editor's rename with frames). A new value replaces the old one in one
-  history step.
+- [ ] `INK_FIELDS` in `model.ts`, typed against `FIELDS`.
+- [ ] Extract the rename (`Editor.tsx:534-541`) into `schematic/frames.ts` as
+  `renamed(elements, frames, from, to)`, used by the inspector and by ink.
+- [ ] `circuit/ink.ts`:
+  - placement, by rules 1–5;
+  - the action: field, target (clearing other targets), unknown, `shownAlso` or rename;
+  - all in the batch's one step.
+
+  Frames change beside the step, as they do in the inspector today.
+- [ ] `circuit/ink.test.ts`: a table of label, circuit and expected change.
 
 ### D6 Text or shape (`ink/recognize.ts`)
-- [ ] One scorer over both readings. Text near a part that starts with a letter is favoured.
-- [ ] The corpus test for the false-positive targets.
+- [ ] One scorer over the readings wire, symbol, label, scribble and note. Text near a part that
+  starts with a letter is favoured.
+- [ ] Splits by stroke order inside a cluster: a symbol followed by its label.
+- [ ] The impedance box: a Z inside it, read as a glyph.
+- [ ] Corpus test: the false-positive targets (text as a part, part as text, false delete).
 
 ### D7 Label report
-- [ ] Exact-read rate in `corpus.test.ts`.
+- [ ] `corpus.test.ts`: the exact-read rate of labels and glyph top-1, against the targets. A
+  timing check: a batch in under 30 ms, with the number of the machine it ran on printed.
+- [ ] Changelog: "Electronics, Kirchhoff: write values, targets and names next to parts". In
+  `plans/plans.md`, tick stage D.
 
 ---
 
 ## Stage E: correction and docs
 
 ### E1 Alternatives
-- [ ] A tap on a fresh result or on its ghost shows its n-best readings in KaTeX, plus "keep as
-  note" and "erase".
-- [ ] A choice replaces the reading in one history step.
+- [ ] A tap on a fresh result or its ghost, while its 3 s last, opens a popover with:
+  - the n-best readings as KaTeX or symbol pictures;
+  - "keep as note";
+  - "erase".
+- [ ] A choice replaces the reading in one step.
+- [ ] Locales.
 
 ### E2 Personal templates
-- [ ] A correction adds a template in `localStorage`.
-- [ ] Settings dialog: "Forget my handwriting", and export or import as JSON.
+- [ ] A correction adds the glyph or symbol to `localStorage` (`quantus.ink.templates`), 20 per
+  class at most.
+- [ ] Settings dialog, category `input`:
+  - "Recognise ink" (on; off keeps ink as notes);
+  - "Forget my handwriting";
+  - export and import as JSON.
+- [ ] Locales.
 
-### E3 Eraser
-- [ ] The pen's eraser end, and the ink tool's erase mode, delete the notes, parts and wires they
-  touch.
+### E3 Eraser and scribble
+- [ ] The pen's eraser end and the ink tool's erase mode delete the notes, parts and wires they
+  touch, through `tapTarget` (`schematic/taps.ts`) and `editing.remove`. One step per erase stroke.
+- [ ] Scribble to delete, as under Decisions. A flash names what was deleted, so undo is
+  discoverable.
+- [ ] Tests and the corpus' scribble class.
 
-### E4 Docs and changelog
+### E4 Docs, changelog, checks
 - [ ] `docs/docs/guides/hand-drawing.md` (new):
-  - the symbols in both styles
-  - the label rules
-  - targets
-  - corrections
-  - devices
-- [ ] `design/ink.md`: the pipeline, `InkParams`, the corpus format and the spike results.
-- [ ] `CHANGELOG.md` `## [Unreleased]`, and tick the stages in `plans/plans.md`.
+  - the symbols in both styles, with pictures;
+  - the label rules and `INK_FIELDS`;
+  - targets;
+  - corrections, eraser and scribble;
+  - devices and the ink tool.
+- [ ] `design/ink.md`: the pipeline, `InkParams`, the corpus format, the spike results.
+  `docs/docs/contributing/testing.md`: the corpus test and how to add a writer.
+- [ ] **(you)** Manual run:
+  - the Surface under Windows and under Linux;
+  - the Android tablet;
+  - the iPad through Quantus Learning's dev server, with the submodule on this commit.
+- [ ] Changelog. In `plans/plans.md`, tick stage E and section 8.
 
 ## Later
 
 - Logic gates by hand: IEC boxes with `&`, `≥1`, `=1`, and the ANSI shapes.
-- Edit gestures: scribble to delete, lasso, strike through a value.
+- Lasso selection, and striking through a value to clear it.
 - A small trained net, if kNN misses the targets.
-- Wire material and length in words (`Cu, 10 m, 1,5 mm²`).
+- Wire labels: material, length and area (`Cu, 10 m, 1,5 mm²`).
+- Potentiometer position (`x = 0,25`) and rated values by ink.
+- Node-voltage targets (`φ_2 = 5V`) and relative-drop targets.
 - Voltage and current arrows that set the direction that is measured.
 - Reading a photo of a sketch on paper.
 - Several targets at once (the engine solves one).
@@ -354,8 +789,9 @@ Every numbered step is one commit on `dev`. Tick its box when it lands.
 
 ## Verification for every step
 
-- `cd desktop && npm run typecheck && npx vitest run src/ink src/circuit src/schematic`
-- `cargo test -p quantus-texts` after locale changes. The circuit-file test in
-  `desktop/src-tauri/src/tests.rs` is run by name.
-- Ink steps: a manual run with `npm run dev` on the Surface, under Windows and under Linux.
-- Stages C and D: the corpus report in `ink/corpus.test.ts`, which must not fall below the targets.
+- `cd desktop && npm run typecheck && npx vitest run src/ink src/circuit src/schematic src/capture`
+- `cargo test -p quantus-texts` after locale changes.
+- `cargo test -p quantus-desktop` for the circuit-file tests in
+  `desktop/src-tauri/src/tests.rs`.
+- Ink steps: a manual run with `npm run dev` on the Surface.
+- Stages C and D: `ink/corpus.test.ts` must not fall below the targets.
