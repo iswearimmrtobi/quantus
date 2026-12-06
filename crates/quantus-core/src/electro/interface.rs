@@ -88,7 +88,8 @@ pub struct ElementRequest {
 pub struct ReverseRequest {
     /// The element whose parameter is missing.
     pub element: String,
-    /// `resistance`, `length`, `area`, `voltage`, `current`, `power`, `totalResistance` or `position`.
+    /// `resistance`, `length`, `area`, `voltage`, `current`, `power`, `totalResistance`,
+    /// `position`, `capacitance`, `inductance` or `frequency` (of an AC source).
     pub parameter: String,
     pub measure: MeasureRequest,
     /// The target in the unit of the measure, or a plain number or percentage for a relative drop.

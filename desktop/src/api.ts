@@ -261,7 +261,10 @@ export type ReverseParameter =
   | 'current'
   | 'power'
   | 'totalResistance'
-  | 'position';
+  | 'position'
+  | 'capacitance'
+  | 'inductance'
+  | 'frequency';
 
 export interface ReverseRequest {
   element: string;
