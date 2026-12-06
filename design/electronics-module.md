@@ -1,6 +1,6 @@
 # Quantus – Electronics Mode (Specification)
 
-A fourth mode for Quantus ("Elektronik" in the UI): a graphical circuit calculator for passive linear circuits (no diodes): resistor networks, voltage drop, cable calculations, and AC circuits with capacitors, inductors and impedances (§6.6).
+A fourth mode for Quantus ("Elektronik" in the UI): a graphical circuit calculator for passive linear circuits (no diodes): resistor networks, voltage drop, cable calculations, and AC circuits with capacitors, inductors and impedances (§6.6) and their frequency response (§6.7).
 
 Target example: *100 m copper cable with 2.0 mm² and a 10 Ω load resistor – what is the voltage drop across the cable (material x)?*
 
@@ -154,6 +154,7 @@ All arithmetic uses `Value`, so the linear parts are exact. Results are formatte
 - Exactly one unknown plus one target value, e.g. "voltage drop ≤ 3 %" → required cross-section or maximum length.
 - Implemented via bisection or secant method over the forward solver, on `Decimal` values. Robust, no special-case logic.
 - Error cases: target not reachable, more than one unknown.
+- **AC.** The unknown may also be a capacitance, an inductance or the frequency of an AC source. In a circuit with a frequency above 0 Hz a voltage or current target is met by its magnitude (RMS), a real one too, since its sign is only a phase; with several harmonics by the total √Σ|X_k|². A relative drop adds the phasors of its parts first and divides by |U| of the source (√Σ|ΣU_k|² over several harmonics). A missing frequency of another AC source counts as a second unknown.
 
 ### 6.5 Complex MNA (AC, spike result)
 
@@ -200,8 +201,24 @@ RLC (10 Ω, 100 mH, 100 µF) and at resonance, and RC ladders of 4 and 9 section
 - **Impedance.** For a passive part in a circuit of one harmonic, U/I as a complex value.
 - **Refusals.** A power load next to a source above 0 Hz is an error, because superposition needs a
   linear network. An AC source without a frequency leaves every result `Unknown`, naming the source.
-  Reverse solving refuses a circuit with a frequency above 0 Hz.
 - **A pure DC circuit** gives exactly the response it gave before AC existed.
+
+### 6.7 Frequency response
+
+The transfer function H(f) = output / input of one AC source over a range of frequencies, for the Bode plot (`electro/sweep.rs`, `plans/ac-circuits.md` stage B).
+
+- **Float MNA.** The curve is computed in `f64`: the stamps of §6.1 are written once (`Model::assemble`) for `Value` and for a small complex type `C64`, and the system is solved by Gaussian elimination with partial pivoting by magnitude (`electro/float.rs`). `Value` converts to `f64` through 17 decimal digits. A singular matrix gives `None`.
+- **Input and output.** The input source drives alone at 1 ∠ 0°; every other source is switched off as in §6.6, so the values, phases and frequencies of the sources are not needed. Every other parameter is: a missing one is an error naming the elements. The output is a node voltage, or the voltage or current of an element, so H is in V/V or A/V.
+- **Grid.** `per_decade` points per decade (1 to 200) on a logarithmic grid from `from` to `to` (0 < from < to). Each point gives |H| in dB (20·log10, |H| = 0 is −400 dB) and the phase in degrees, unwrapped so it has no jumps of 360°. A singular point is retried at f·(1 + 10⁻⁹), then fails with the diagnosis of §6.1.
+- **Resonances.** A local maximum of |H| inside the range, refined by golden-section search on the float solve (f_0 to about 10⁻⁸ relative for a flat peak), or the phase crossing 0° between two cutoffs.
+- **Cutoffs.** Where |H| crosses max|H| − 10·log10 2 dB, the maximum taken over the range, so a low-pass needs a range starting well below its corner. Bracketed on the grid (with the refined resonances added to it) and refined by bisection to 10⁻⁹ relative.
+- **Q and B.** For exactly one resonance with a cutoff on each side: B = f_hi − f_lo and Q = f_0/B.
+- **Exact marks.** Every mark is solved again with the solver of §6.6 at its frequency, so its |H| and φ have the calculator's precision; the curve itself is only drawn.
+- **Refusals.** A power load (not linear), an input that is not an AC source, a measure that is not a voltage or current.
+
+**Phasor diagram.** Needs no engine work: it draws the `value` and `phaseValue` of the response (§7) of a circuit with one harmonic.
+
+**Standard values** (`electro/eseries.rs`). The E12, E24 and E96 tables as exact integers. The nearest standard value of a given R, C or L is found across decades by ratio: between neighbours a and b the boundary is √(a·b), a value on it goes up. The deviation is standard / value − 1. Computed values get none.
 
 ---
 
@@ -212,6 +229,8 @@ Same conventions as `api.rs`: camelCase field names, absent values as `null`, er
 - **Input (`CircuitRequest`):** list of nodes and elements with IDs, parameters and connections; optionally a reverse-solve request (unknown, target quantity, target value). Parameters are given as the text the user typed (value plus unit, e.g. `"2mm^2"`) and parsed by the existing quantity parser, so the editor accepts exactly what the calculator accepts. `precision` is optional, as in `CalculationRequest`.
 - **Output (`CircuitResponse`):** per element and node ID the computed values as `Known` or `Unknown(reason)`. A known value carries what a calculation response carries (`result` as LaTeX, plain `value`, `unit`). Plus notes (warnings) and errors.
 - **AC fields.** An element may carry `c`, `l` and `z` (capacitor, inductor, impedance), `f` and `phase` (AC sources), and a wire `lPerM` and `cPerM`. A known value of an AC circuit carries `phase` (LaTeX, in degrees) and `phaseValue` (degrees, unformatted) when it is a phasor. An element result adds `reactive` (var), `apparent` (VA), `impedance` and, with several frequencies, `harmonics` (`frequency`, `voltage`, `current`, `power`, `reactive` per frequency); a node result adds `harmonics` (`frequency`, `voltage`), and the response `frequencies`. All of them are left out of a DC response.
+- **Standard values.** A given resistance, capacitance or inductance carries `standard: { e12, e24, e96 }`, each `{ value, deviation }` (deviation in %).
+- **Frequency response.** `sweep_circuit` takes `SweepRequest { circuit, input, output, from, to, perDecade }`, the range as text (`10Hz`, `1MHz`), and returns `SweepResponse { frequency, magnitude, phase, marks, quality, bandwidth }`: the curve as plain numbers (Hz, dB, degrees) and the marks (`cutoff` or `resonance`, with `frequency`, `magnitude` and `phase`) as known values.
 - The frontend maps results to the corresponding element via its ID. The TypeScript types go to `desktop/src/api.ts`, next to `Calculation`.
 
 ---
@@ -270,6 +289,7 @@ Each step is one commit on `master`, built and tested before the next.
 4. `Mode::Electronics`, JSON interface (`api.rs`) and Tauri command.
 5. Schematic editor (React/SVG) with live display, then load and save as JSON.
 6. AC (done, `plans/ac-circuits.md` stage A): complex admittances, capacitor, inductor and impedance, AC sources solved by superposition, the π-model of the wire with `R + jωL` in series and C/2 at both ends in shunt, output as magnitude and phase.
+7. Frequency response (done, `plans/ac-circuits.md` stage B): the float MNA and the sweep with its marks (§6.7), the Bode plot and the phasor diagram, AC reverse solving with C, L and f (§6.4), and the standard values of the E series.
 
 ---
 

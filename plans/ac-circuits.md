@@ -569,7 +569,9 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - Landed with the golden marks of RC, RL and RLC as examples. Reverse solving is a short note
     pointing to `docs/docs/contributing/api.md`, since the app has no reverse input; that page got
     the new parameters, `sweep_circuit` with its types, and `standard` of a response.
-- [ ] Spec: a new section "Frequency response" in `design/electronics-module.md`.
+- [x] Spec: a new section "Frequency response" in `design/electronics-module.md`.
+  - Landed as §6.7, with the phasor diagram and the standard values in it; §6.4 gained AC reverse
+    solving (and §6.6 lost its refusal), §7 `sweep_circuit` and `standard`, §10 step 7.
 - [ ] `CHANGELOG.md`; tick stage B in `plans/plans.md`.
 
 ---
