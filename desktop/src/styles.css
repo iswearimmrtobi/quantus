@@ -4773,3 +4773,35 @@ svg:has(.kirchhoff-loop.active.loop-c3) .part.highlighted :is(.symbol, .wire) { 
 .inspector-bode .field {
   flex: 1;
 }
+
+/* The Bode panel under the Electronics canvas. */
+.bode-panel {
+  flex: none;
+  max-height: 60%;
+  overflow: auto;
+  padding: 8px 12px 12px;
+  border-top: 1px solid var(--hairline);
+}
+
+.bode-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+  margin-bottom: 8px;
+}
+
+.bode-heading {
+  flex: 1;
+  font-weight: 600;
+  align-self: center;
+}
+
+.bode-head .field input {
+  width: 90px;
+}
+
+.bode-failure {
+  color: var(--danger);
+  font-size: 13px;
+}

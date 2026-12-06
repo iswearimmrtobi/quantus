@@ -482,13 +482,17 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   plot" button and a select for the output (voltage or current of this part).
   - Landed as `onBode(element, output)` on `CircuitEditor`, for a resistor, capacitor, inductor,
     impedance or wire (not a potentiometer, which has three terminals); Kirchhoff passes none.
-- [ ] `ElectronicsView.tsx`:
+- [x] `ElectronicsView.tsx`:
   - The state `bode: { output, input } | null`.
   - A panel under the editor with the BodePlot, from/to fields (defaults 1 Hz and 1 MHz), an
     input select if there is more than one AC source, and close.
   - It re-sweeps on a circuit change, debounced.
-- [ ] Locales: `bode.title`, `bode.output`, `bode.input`, `bode.from`, `bode.to`, `bode.cutoff`,
+  - Landed with 50 points per decade and 200 ms; the panel closes when its part or the last AC
+    source is gone, and a removed input gives way to the first AC source left. A sweep's error
+    shows in the panel. The panel is not saved with the circuit.
+- [x] Locales: `bode.title`, `bode.output`, `bode.input`, `bode.from`, `bode.to`, `bode.cutoff`,
   `bode.resonance`, `bode.quality`, `bode.bandwidth`, `bode.magnitude`, `bode.phase`.
+  - Landed with each step that first uses them, since `quantus-texts` refuses an unused text.
 - [x] Vitest for the log ticks in `plot/axes.ts`.
 
 ### B5 Phasor diagram

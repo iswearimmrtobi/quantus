@@ -16,6 +16,11 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   Kirchhoff mode are refused with a message. A new power load is now named `PL1` instead of `L1`,
   which is the inductor's; old files keep their names. See the new guide *AC circuits* and the
   example files `test/circuits/ac-*.json`.
+- Electronics: a Bode plot. The inspector of a resistor, capacitor, inductor, impedance or wire in
+  a circuit with an AC source opens the frequency response of its voltage or current: |H| in dB
+  and φ in degrees over a logarithmic frequency axis, from 1 Hz to 1 MHz or a range typed. Cutoff
+  and resonant frequencies are marked with their values, and the quality factor and bandwidth of a
+  resonance are given; hovering reads f, |H| and φ off the curve.
 - 21 more built-in themes: Colour-blind dark and light (graph colours from the Okabe–Ito palette),
   Graphite, Night, Blueprint, Chalkboard, Ocean, Forest, Synthwave, Rosé, Phosphor, Amber and LCD,
   and after known editor palettes Solarized dark and light, Nord, Gruvbox dark and light, Dracula,
