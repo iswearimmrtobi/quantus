@@ -86,6 +86,8 @@ interface Props {
   partName?(element: EditorElement): string | null;
   /** Opens the Bode plot of a passive part; offered in its inspector when the circuit has an AC source. */
   onBode?(element: string, output: BodeOutput): void;
+  /** The circuit has one AC frequency, so a part's inspector draws its U and I as phasors. */
+  phasors?: boolean;
 }
 
 /** The parts a Bode plot can look at: two terminals and no source. */
@@ -125,6 +127,7 @@ export function CircuitEditor({
   onTapFrame,
   partName,
   onBode,
+  phasors,
 }: Props) {
   const { t } = useT();
   const rms = t('result.rms');
@@ -222,6 +225,7 @@ export function CircuitEditor({
           onRename={actions.rename}
           onRemove={actions.remove}
           onClose={actions.close}
+          phasors={phasors}
           onBode={onBode && hasAc && PASSIVE.has(element.kind) ? (output) => onBode(element.id, output) : undefined}
         />
       )}

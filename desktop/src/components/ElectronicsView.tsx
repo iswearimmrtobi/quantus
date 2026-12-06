@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, ApiError, type CircuitResponse, type Settings, type SweepResponse } from '../api';
 import { numberNodes, toRequest, type EditorElement, type Shown } from '../circuit/model';
+import { oneHarmonic } from '../circuit/phasors';
 import { useT } from '../i18n';
 import { CircuitEditor } from '../circuit/CircuitEditor';
 import type { BodeOutput } from '../circuit/kit';
@@ -165,6 +166,7 @@ export function ElectronicsView({ elements, onChange, settings, shown, onShownCh
       onFramesChange={onFramesChange}
       onBode={(element, output) => setBode({ element, output, input: bode?.input ?? acSources[0] })}
       below={bodePanel}
+      phasors={oneHarmonic(response)}
     />
   );
 }

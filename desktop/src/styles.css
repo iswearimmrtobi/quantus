@@ -4865,3 +4865,7 @@ svg:has(.kirchhoff-loop.active.loop-c3) .part.highlighted :is(.symbol, .wire) { 
 .phasor-swatch.kind-current {
   border-top-color: var(--geometry-1);
 }
+
+.inspector-phasors {
+  margin: 10px 0 6px;
+}

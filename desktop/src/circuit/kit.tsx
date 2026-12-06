@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { CircuitResponse, CircuitValue } from '../api';
 import { Katex } from '../components/Katex';
+import { PhasorDiagram } from '../components/PhasorDiagram';
 import { useT } from '../i18n';
 import { longestPiece, opposite, sidesAround, wireBetween, type Rect, type Side } from '../schematic/geometry';
 import { InspectorHead, NameField, SelectField, TextField } from '../schematic/inspector';
@@ -27,6 +28,7 @@ import {
   type Field,
   type Point,
 } from './model';
+import { partPhasors } from './phasors';
 
 /**
  * The parts of Electronics and Kirchhoff for the shared editor: sources, resistors, a
@@ -292,6 +294,7 @@ export function CircuitInspector({
   onRemove,
   onClose,
   onBode,
+  phasors,
 }: {
   element: EditorElement;
   fields: Field[];
@@ -303,11 +306,14 @@ export function CircuitInspector({
   onClose(): void;
   /** Opens the Bode plot of this part's voltage or current; without it there is no button. */
   onBode?(output: BodeOutput): void;
+  /** The circuit has one AC frequency: its U and I are phasors, drawn under the results. */
+  phasors?: boolean;
 }) {
   const { t, language } = useT();
   const [bodeOutput, setBodeOutput] = useState<BodeOutput>('voltage');
   const parameters = element as unknown as Record<string, string | undefined>;
   const several = (result?.harmonics?.length ?? 0) > 0;
+  const own = phasors && result ? partPhasors(result) : [];
   return (
     <div className="inspector">
       <InspectorHead id={element.id} kind={t(KIND_LABELS[element.kind])} onRemove={onRemove} onClose={onClose} />
@@ -378,6 +384,12 @@ export function CircuitInspector({
               {harmonic.reactive && <ResultRow label={t('result.reactive')} value={harmonic.reactive} />}
             </div>
           ))}
+          {own.length > 0 && (
+            <div className="inspector-phasors">
+              <div className="result-heading">{t('phasor.title')}</div>
+              <PhasorDiagram phasors={own} height={180} />
+            </div>
+          )}
           {result.notes.map((note) => (
             <div className="inspector-note" key={note}>
               {note}
