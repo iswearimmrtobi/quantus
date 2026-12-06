@@ -1271,7 +1271,7 @@ fn convergence_tolerance(precision: usize) -> Result<Value> {
 
 /// `|value|`, the modulus of a complex one. Moduli stay square roots, so they are compared with
 /// [`at_most`], never with `==`.
-fn magnitude(value: &Value) -> Result<Value> {
+pub(super) fn magnitude(value: &Value) -> Result<Value> {
     if value.contains_imaginary() {
         return value.modulus().ok_or_else(|| QuantusError::other(format!("not a + b·i: {value}")))?;
     }

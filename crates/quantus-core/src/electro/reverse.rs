@@ -13,7 +13,7 @@ use super::text::msg;
 use crate::units::{find, Unit};
 
 use super::circuit::{Circuit, ElementKind};
-use super::solve::{has_ac, missing_parameters, solve_at, Output, Solution};
+use super::solve::{has_ac, magnitude, missing_parameters, solve_at, Output, Solution};
 
 /// The parameter that is looked for, with the kind of element it belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -240,7 +240,8 @@ fn target_value(measure: &Measure, value: &PhysicalQuantity) -> Result<Value> {
     Ok(value.to(&unit(symbol))?.value)
 }
 
-/// The measure in the solution as a number in V, A, W or without a unit.
+/// The measure in the solution as a number in V, A, W or without a unit. In an AC circuit it is
+/// the magnitude of the phasor: the target of a voltage or current is its RMS value.
 fn read(circuit: &Circuit, measure: &Measure, solution: &Solution) -> Result<Value> {
     let element = |id: &str| {
         solution
@@ -257,6 +258,9 @@ fn read(circuit: &Circuit, measure: &Measure, solution: &Solution) -> Result<Val
             Output::Absent => unreachable!("voltage, current and power are never absent"),
         }
     };
+    // A phasor counts by its size; so does a real one at AC, whose sign is only its phase.
+    let ac = solution.frequencies.iter().any(|f| !f.value.is_zero());
+    let size = |value: Value| -> Result<Value> { if ac { magnitude(&value) } else { Ok(value) } };
     match measure {
         Measure::NodeVoltage(id) => {
             let node = solution
@@ -264,10 +268,10 @@ fn read(circuit: &Circuit, measure: &Measure, solution: &Solution) -> Result<Val
                 .iter()
                 .find(|n| n.id == *id)
                 .ok_or_else(|| QuantusError::other(msg!("core.electro.reverse.node_does_not_exist")))?;
-            Ok(number(&node.voltage)?.0)
+            size(number(&node.voltage)?.0)
         }
-        Measure::Voltage(id) => Ok(number(&element(id)?.voltage)?.0),
-        Measure::Current(id) => Ok(number(&element(id)?.current)?.0),
+        Measure::Voltage(id) => size(number(&element(id)?.voltage)?.0),
+        Measure::Current(id) => size(number(&element(id)?.current)?.0),
         Measure::Power(id) => Ok(number(&element(id)?.power)?.0),
         Measure::RelativeDrop { elements, source } => {
             let mut sum = Value::zero();
@@ -277,12 +281,14 @@ fn read(circuit: &Circuit, measure: &Measure, solution: &Solution) -> Result<Val
                 sum = sum.add(&value);
                 ratio |= relative;
             }
+            // The phasors add up before their size is taken.
+            let sum = size(sum)?;
             if ratio {
                 return Ok(sum);
             }
             let supply = circuit.elements.iter().find(|e| e.id == *source);
             match supply.map(|e| &e.kind) {
-                Some(ElementKind::VoltageSource { u: Some(u), .. }) => sum.div(&u.to(&unit("V"))?.value),
+                Some(ElementKind::VoltageSource { u: Some(u), .. }) => sum.div(&size(u.to(&unit("V"))?.value)?),
                 Some(ElementKind::VoltageSource { .. }) => Err(QuantusError::other(msg!("core.electro.reverse.unknown_supply_voltage_missing"))),
                 _ => Err(QuantusError::other(msg!("core.electro.reverse.not_voltage_source"))),
             }
