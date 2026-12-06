@@ -26,6 +26,10 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   of every part (or of the chosen ones, when several are chosen) in one diagram. Voltages and
   currents each have their own colour, arrowhead and scale; *Head to tail* puts the voltages of the
   parts one after the other, so that around a mesh they end on the source voltage.
+- Core: reverse solving works in AC circuits and can look for a capacitance, an inductance or the
+  frequency of an AC source (`capacitance`, `inductance`, `frequency`). A voltage or current target
+  is met by its RMS magnitude, the total over all frequencies when there are several; a relative
+  drop adds the phasors of its parts first.
 - 21 more built-in themes: Colour-blind dark and light (graph colours from the Okabe–Ito palette),
   Graphite, Night, Blueprint, Chalkboard, Ocean, Forest, Synthwave, Rosé, Phosphor, Amber and LCD,
   and after known editor palettes Solarized dark and light, Nord, Gruvbox dark and light, Dracula,
