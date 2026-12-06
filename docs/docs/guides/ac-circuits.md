@@ -105,6 +105,95 @@ $0{,}8\,\mu\mathrm{H/m}$ and $100\,\mathrm{pF/m}$, and a 26,45 Ω load. The load
 $218{,}626\,\mathrm V \angle -0{,}103559^\circ$ and $1{,}80708\,\mathrm{kW}$; each wire loses
 $47{,}0047\,\mathrm W$.
 
+## Bode plot
+
+The inspector of a resistor, capacitor, inductor, impedance or wire in a circuit with an AC source
+has a button **Bode plot** and a select **Output**: the voltage or the current of that part. The
+plot opens in a panel under the circuit and shows the frequency response
+
+$$H(f) = \frac{\text{output}}{U_\text{input}}$$
+
+in two panels over a logarithmic frequency axis: the **Magnitude** $\lvert H\rvert$ in dB,
+$20 \log_{10} \lvert H\rvert$, and the **Phase** φ in degrees. $H$ is in V/V for a voltage and in
+A/V for a current, so a current's magnitude is in dB of 1 A/V.
+
+- **From** and **To** set the range, 1 Hz to 1 MHz at first; they take a frequency with its unit
+  (`10Hz`, `1MHz`) or a plain number in Hz.
+- **Input** chooses the source when the circuit has more than one AC source. It drives the circuit
+  alone at 1 V ∠ 0°; every other source is switched off as in [Several frequencies](#several-frequencies).
+  The values, frequencies and phases of the sources therefore do not matter, but every other value
+  must be given.
+- Hovering reads $f$, $\lvert H\rvert$ and φ off the curve.
+- The plot follows every change to the circuit and closes when its part or the last AC source is
+  removed. It is not saved with the circuit.
+
+### Marks
+
+Vertical lines mark special frequencies, each labelled with $f$, $\lvert H\rvert$ and φ:
+
+| Mark | Where |
+|---|---|
+| **Cutoff frequency** | $\lvert H\rvert$ crosses its maximum over the range minus 3,0103 dB ($10 \log_{10} 2$, half the power) |
+| **Resonant frequency** $f_0$ | a peak of $\lvert H\rvert$ inside the range, or the phase crossing 0° between two cutoffs |
+
+With one resonance and a cutoff on each side of it, the footer adds the **Bandwidth**
+$B = f_\text{hi} - f_\text{lo}$ and the **Quality factor** $Q = f_0 / B$.
+
+The cutoff level is taken from the maximum *within the range*. For a low-pass the range should
+therefore start well below its corner, where $\lvert H\rvert$ has reached its pass-band value.
+
+Examples, at a precision of 5:
+
+| Circuit | Output | Marks |
+|---|---|---|
+| RC low-pass, 1 kΩ and 100 nF | $U_C$ | cutoff 1,5915 kHz, −3,0103 dB, −45° |
+| RL high-pass, 1 kΩ and 10 mH | $U_L$ | cutoff 15,915 kHz, +45° |
+| Series RLC, 10 mH, 100 nF, 100 Ω | $I$ | cutoffs 4,2997 kHz and 5,8912 kHz, resonance 5,0329 kHz at −40 dB, $Q = 3{,}1623$, $B = 1{,}5915\,\mathrm{kHz}$ |
+
+The curve is computed in floating point at 50 points per decade. Each mark is found on that curve
+and then solved again exactly, as a circuit is, so its values have the calculator's precision.
+
+The plot is refused for a circuit with a power load, an input that is not an AC source, or a missing
+value, with a message in the panel.
+
+## Phasor diagram
+
+In a circuit with exactly one AC frequency, the inspector of a part draws its voltage and current
+on the complex plane, under its results.
+
+The button **Phasor diagram** in the parts column opens a diagram of the voltages of every part,
+or of the chosen parts when two or more are chosen. Voltages and currents each have their own
+colour, arrowhead (filled for $U$, open for $I$) and scale; the legend gives a division of each,
+such as *Voltage: 2 V per division*.
+
+**Head to tail** puts the voltages of the parts one after the other in drawing order, while the
+sources stay at the origin. Around a mesh the chain then ends on the tip of the source's voltage,
+so a rule such as $U_R + U_L + U_C = U$ can be seen. Values that are unknown, relative or 0 are
+left out.
+
+The diagram uses the results of the circuit, so it shows what the inspector shows. With several
+frequencies there is no single phasor per part, and the button is not offered.
+
+## Standard values
+
+The inspector of a resistor, capacitor or inductor with a given value shows the nearest
+**Standard value** of an E series, and how far it is off:
+
+> Standard value [E24 ▾] 4,7 kΩ (−2,1 %)
+
+for 4,8 kΩ. The select in the row chooses E12, E24 or E96; it applies to every part and is not
+saved. Nearness is by ratio, as the series are spaced: between two neighbours $a$ and $b$ the
+boundary is $\sqrt{a b}$, so 9,9 Ω gives 10 Ω and 0,97 µF gives 1 µF in E12. The deviation is
+standard value / value − 1.
+
+## Reverse solving
+
+Reverse solving, through the [interface](../contributing/api.md#reverse-solving), works with AC
+sources too, and can also look for a **capacitance**, an **inductance** or the **frequency** of an
+AC source. A voltage or current target is met by its RMS magnitude, since the phase is relative;
+with several frequencies by the total. A relative drop adds the phasors of its parts first and
+divides by $\lvert U\rvert$ of the source. The app has no input for reverse solving yet.
+
 ## What is refused
 
 | Circuit | Message |
@@ -114,8 +203,8 @@ $47{,}0047\,\mathrm W$.
 | An impedance with a negative real part | *The real part of the impedance of Z1 must not be negative.* |
 | An AC part in the [Kirchhoff](kirchhoff/index.md) mode | *… can't be used in the Kirchhoff mode: it solves DC circuits, without capacitors, inductors, impedances or AC sources.* |
 
-Reverse solving does not work with AC sources yet. The Kirchhoff mode's parts list has no AC
-parts; a file with them opens there with the message above.
+The Kirchhoff mode's parts list has no AC parts; a file with them opens there with the message
+above.
 
 ## Precision
 

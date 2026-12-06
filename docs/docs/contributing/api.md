@@ -281,6 +281,7 @@ The electronics mode that uses these commands is not in the app yet; the command
 | Command | Arguments | Returns |
 |---|---|---|
 | `solve_circuit` | `{ request: CircuitRequest }` | `CircuitResponse` |
+| `sweep_circuit` | `{ request: SweepRequest }` | `SweepResponse`, the frequency response |
 | `load_circuit` | `{ path }` | the circuit file as JSON |
 | `save_circuit` | `{ path, circuit }` | nothing |
 
@@ -305,6 +306,30 @@ Each value is
 { status: 'known' | 'relative' | 'unknown', result?, value?, unit?, source?, text? }
 ```
 
+A given resistance, capacitance or inductance also gets `standard: { e12, e24, e96 }`, each
+`{ value, deviation }`: the nearest value of that E series and standard / given − 1 in `%`.
+
+### Frequency response
+
+```ts
+SweepRequest {
+  circuit: CircuitRequest
+  input: string                    // an AC source; it drives alone at 1 V ∠ 0°
+  output: { kind: 'nodeVoltage' | 'voltage' | 'current', node?, element? }
+  from: string, to: string         // as typed: "10Hz", "1MHz", or a plain number in Hz
+  perDecade: number                // 1 to 200
+}
+SweepResponse {
+  frequency: number[], magnitude: number[], phase: number[]   // Hz, dB, degrees (unwrapped)
+  marks: { kind: 'cutoff' | 'resonance', frequency, magnitude, phase }[]
+  quality: Value | null, bandwidth: Value | null
+}
+```
+
+The curve is f64 on a logarithmic grid; each mark is solved again exactly at the circuit's
+`precision`. A cutoff is where |H| crosses its maximum over the range minus 3,0103 dB; `quality`
+and `bandwidth` are given for one resonance with a cutoff on each side.
+
 ### Reverse solving
 
 `reverse` asks for the one missing parameter that makes a measure reach a value:
@@ -318,9 +343,12 @@ Each value is
 ```
 
 `parameter`: `resistance`, `length`, `area`, `voltage`, `current`, `power`,
-`totalResistance`, `position`. `measure.kind`: `nodeVoltage` (with `node`), `voltage`, `current`,
-`power` (with `element`), `relativeDrop` (with `elements` and `source`). The answer comes back in
-`reverse.value`, and the other values are those with it.
+`totalResistance`, `position`, `capacitance`, `inductance`, `frequency` (of an AC source).
+`measure.kind`: `nodeVoltage` (with `node`), `voltage`, `current`, `power` (with `element`),
+`relativeDrop` (with `elements` and `source`). The answer comes back in `reverse.value`, and the
+other values are those with it. In a circuit with a frequency above 0 Hz a voltage or current
+target is met by its RMS magnitude (the total over all frequencies when there are several), and a
+relative drop adds the phasors of its parts first.
 
 ## Settings and info
 

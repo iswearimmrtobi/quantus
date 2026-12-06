@@ -564,8 +564,11 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
     series lives in `CircuitEditor` (E24 at first) and is not saved. A positive deviation has a +.
 
 ### B8 Docs and changelog for B
-- [ ] `docs/docs/guides/ac-circuits.md`: Bode plot, marks, phasor diagram, reverse solving with
+- [x] `docs/docs/guides/ac-circuits.md`: Bode plot, marks, phasor diagram, reverse solving with
   C, L and f, E series.
+  - Landed with the golden marks of RC, RL and RLC as examples. Reverse solving is a short note
+    pointing to `docs/docs/contributing/api.md`, since the app has no reverse input; that page got
+    the new parameters, `sweep_circuit` with its types, and `standard` of a response.
 - [ ] Spec: a new section "Frequency response" in `design/electronics-module.md`.
 - [ ] `CHANGELOG.md`; tick stage B in `plans/plans.md`.
 
