@@ -496,16 +496,28 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
 - [x] Vitest for the log ticks in `plot/axes.ts`.
 
 ### B5 Phasor diagram
-- [ ] `desktop/src/components/PhasorDiagram.tsx` (new, with no circuit imports):
+- [x] `desktop/src/components/PhasorDiagram.tsx` (new, with no circuit imports):
   - Props `{ phasors: { label, magnitude, degrees, kind: 'voltage' | 'current' }[] }`.
   - An SVG complex plane. Voltages and currents each have their own scale, and their own colour
     and arrowhead, with labels at the tips.
   - A legend gives the scale of each.
-- [ ] Inspector of a part in a circuit with exactly one AC harmonic: a small diagram of its U
+  - Landed with the geometry in `plot/phasor.ts` (`place`, `reach`, `division`, with tests): four
+    1-2-5 divisions per kind from the origin to the edge, filled heads for U and open ones for I,
+    labels in KaTeX. Props `chained` and `height` besides; a phasor can be `fixed`.
+- [x] Inspector of a part in a circuit with exactly one AC harmonic: a small diagram of its U
   and I. In `ElectronicsView`, a "Phasor diagram" toggle that shows the U of every part (or of
   the selected ones) in one diagram, so mesh rules can be seen (U_R + U_L + U_C = U).
-- [ ] It uses `phaseValue` and `value` from the response (A6), so it needs no new engine work.
-- [ ] Locales: `phasor.title`, `phasor.voltageScale`, `phasor.currentScale`.
+  - Landed with the toggle in the palette column (only with one AC frequency) and the panel above
+    the Bode panel. The selection counts from two parts on, since one chosen part has its own
+    diagram in its inspector; `SchematicEditor` gained `onSelectionChange` for it. *Head to tail*
+    chains the parts' voltages in drawing order while the sources stay at the origin, so a mesh
+    ends on its source's tip.
+- [x] It uses `phaseValue` and `value` from the response (A6), so it needs no new engine work.
+  - Landed as `circuit/phasors.ts` (with tests): `value` in its prefixed unit goes to V or A
+    through `unprefixed` in `plot/axes.ts`, which the Bode plot's `hertz` now uses too. Unknown
+    and relative values and those of 0 (no phase) are left out.
+- [x] Locales: `phasor.title`, `phasor.voltageScale`, `phasor.currentScale`.
+  - Also `phasor.chain`, `phasor.chainHint` and `phasor.hint`.
 
 ### B6 AC reverse solving (`electro/reverse.rs`)
 - [ ] `Parameter` gains `Capacitance`, `Inductance` and `Frequency` (the frequency of an AC
