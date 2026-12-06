@@ -551,8 +551,11 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - Landed as `nearest(value, Series) -> Result<Option<(Value, Value)>>`: `None` for a value that
     is not a positive real. Nearness is by ratio (between a and b the boundary is √(a·b), and a
     value on it goes up); the deviation is standard / value − 1.
-- [ ] `ElementResponse.standard: Option<{ e12, e24, e96: ValueResponse, deviation }>` for a given
+- [x] `ElementResponse.standard: Option<{ e12, e24, e96: ValueResponse, deviation }>` for a given
   R, C or L (not for computed values).
+  - Landed as `StandardResponse { e12, e24, e96 }`, each a `StandardValueResponse { value,
+    deviation }`, since every series has its own deviation: a percentage to two significant
+    digits. The value has a metric prefix in F and H too. The Kirchhoff mode gives none.
 - [ ] Inspector: a row "E24: 4.7 kΩ (−2.1 %)", with a select for the series kept in the editor
   state.
 - [ ] Locales: `result.standard`, `result.series`.

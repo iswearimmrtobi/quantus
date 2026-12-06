@@ -13,6 +13,7 @@ use crate::settings::{AngleUnit, Settings};
 use crate::units::{find, Atom, Kind, Prefix, Unit};
 
 use super::circuit::{Ac, Circuit, Element, ElementKind};
+use super::eseries::{nearest, Series};
 use super::materials::Material;
 use super::reverse::{solve_for, Measure, Parameter, Reverse, Target};
 use super::solve::{has_ac, solve_at, ElementResult, Output, Solution};
@@ -162,6 +163,28 @@ pub struct ElementResponse {
     /// the RMS totals and the sums of the powers.
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub harmonics: Vec<HarmonicResponse>,
+    /// The standard values nearest to the given R of a resistor, C of a capacitor or L of an
+    /// inductor; `None` for every other part, and for a value that is missing or not positive.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub standard: Option<StandardResponse>,
+}
+
+/// The nearest standard value in each E series.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct StandardResponse {
+    pub e12: StandardValueResponse,
+    pub e24: StandardValueResponse,
+    pub e96: StandardValueResponse,
+}
+
+/// A standard value, and how far it is from the given one: standard / given − 1, as a percentage
+/// to two significant digits (unit `%`).
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct StandardValueResponse {
+    pub value: ValueResponse,
+    pub deviation: ValueResponse,
 }
 
 /// An element at one frequency of a circuit with several. `reactive` is `None` at 0 Hz.
@@ -676,6 +699,7 @@ fn respond(
                         })
                     })
                     .collect::<Result<Vec<_>>>()?,
+                standard: standard_of(calculator, circuit, &e.id)?,
             })
         })
         .collect::<Result<Vec<_>>>()?;
@@ -703,6 +727,30 @@ fn resistance_of(calculator: &LatexCalculator, circuit: &Circuit, result: &Eleme
         Ok(r) => known(calculator, &real_part(&r)?).map(Some),
         Err(unknown) => Ok(Some(unknown)),
     }
+}
+
+/// The standard values nearest to the given R, C or L of the element `id`.
+fn standard_of(calculator: &LatexCalculator, circuit: &Circuit, id: &str) -> Result<Option<StandardResponse>> {
+    let Some(element) = circuit.elements.iter().find(|e| e.id == id) else { return Ok(None) };
+    let (given, kind) = match &element.kind {
+        ElementKind::Resistor { r: Some(r) } => (r, Kind::Ohm),
+        ElementKind::Capacitor { c: Some(c) } => (c, Kind::Farad),
+        ElementKind::Inductor { l: Some(l) } => (l, Kind::Henry),
+        _ => return Ok(None),
+    };
+    let unit = Unit::from(Atom::plain(kind));
+    let value = given.to(&unit)?.value;
+    let precision = calculator.precision();
+    let percent = LatexCalculator::new(2).with_settings(calculator.settings().clone());
+    let mut values = Vec::new();
+    for series in Series::ALL {
+        let Some((standard, deviation)) = nearest(&value, series)? else { return Ok(None) };
+        let standard = with_prefix_in(PhysicalQuantity::new(standard, unit.clone()), precision, &[kind])?;
+        let deviation = suffixed(&percent, &deviation.mul(&Value::int(100)), "\\,\\%", "%")?;
+        values.push(StandardValueResponse { value: known(calculator, &standard)?, deviation });
+    }
+    let [e12, e24, e96] = values.try_into().expect("three series");
+    Ok(Some(StandardResponse { e12, e24, e96 }))
 }
 
 /// The real part of a complex quantity, in its unit.
@@ -1066,6 +1114,45 @@ mod tests {
         assert_eq!(node.harmonics[1].voltage.phase.as_deref(), Some("0^{\\circ}"));
         // The DC part has no phase.
         assert_eq!(r1.harmonics[0].voltage.phase, None);
+    }
+
+    #[test]
+    fn a_given_r_c_or_l_has_its_nearest_standard_values() {
+        let response = respond_to(
+            r#"{"precision": 4, "nodes": [0, 1, 2, 3], "elements": [
+                {"id": "V1", "kind": "acVoltageSource", "a": 1, "b": 0, "u": "10V", "f": "50Hz"},
+                {"id": "R1", "kind": "resistor", "a": 1, "b": 2, "r": "4.8k\\Omega"},
+                {"id": "C1", "kind": "capacitor", "a": 2, "b": 3, "c": "0.1\\mu F"},
+                {"id": "L1", "kind": "inductor", "a": 3, "b": 0, "l": "1.05mH"}]}"#,
+        );
+        let shown = |v: &StandardValueResponse| (v.value.result.clone().unwrap(), v.deviation.result.clone().unwrap());
+        let r1 = element_response(&response, "R1").standard.as_ref().unwrap();
+        assert_eq!(shown(&r1.e12), ("4{,}7\\,\\mathrm{k\\Omega }".into(), "-2{,}1\\,\\%".into()));
+        assert_eq!(shown(&r1.e24), shown(&r1.e12));
+        assert_eq!(shown(&r1.e96), ("4{,}75\\,\\mathrm{k\\Omega }".into(), "-1\\,\\%".into()));
+        assert_eq!(r1.e96.deviation.unit.as_deref(), Some("%"));
+        let c1 = element_response(&response, "C1").standard.as_ref().unwrap();
+        assert_eq!(shown(&c1.e12), ("100\\,\\mathrm{nF}".into(), "0\\,\\%".into()));
+        let l1 = element_response(&response, "L1").standard.as_ref().unwrap();
+        assert_eq!(shown(&l1.e24).0, "1{,}1\\,\\mathrm{mH}");
+        assert_eq!(shown(&l1.e96).0, "1{,}05\\,\\mathrm{mH}");
+        assert!(element_response(&response, "V1").standard.is_none());
+    }
+
+    #[test]
+    fn a_computed_value_has_no_standard_value() {
+        let response = respond_to(
+            r#"{"nodes": [0, 1, 2], "elements": [
+                {"id": "V1", "kind": "voltageSource", "a": 1, "b": 0, "u": "10V"},
+                {"id": "R1", "kind": "resistor", "a": 1, "b": 2, "r": "1k\\Omega"},
+                {"id": "R2", "kind": "resistor", "a": 2, "b": 0},
+                {"id": "P1", "kind": "potentiometer", "a": 2, "b": 0, "wiper": 0, "rTotal": "4.8k\\Omega", "position": "0.5"}],
+                "reverse": {"element": "R2", "parameter": "resistance", "measure": {"kind": "current", "element": "R1"}, "value": "5mA"}}"#,
+        );
+        assert!(response.reverse.is_some());
+        assert!(element_response(&response, "R1").standard.is_some());
+        assert!(element_response(&response, "R2").standard.is_none());
+        assert!(element_response(&response, "P1").standard.is_none());
     }
 
     #[test]

@@ -688,6 +688,7 @@ impl<'a> Solved<'a> {
                     apparent: None,
                     impedance: None,
                     harmonics: Vec::new(),
+                    standard: None,
                 })
             })
             .collect()

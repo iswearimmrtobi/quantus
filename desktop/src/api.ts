@@ -315,6 +315,19 @@ export interface CircuitHarmonic {
   reactive?: CircuitValue;
 }
 
+/** A standard value, and its deviation standard / given − 1 as a percentage (unit `%`). */
+export interface StandardValue {
+  value: CircuitValue;
+  deviation: CircuitValue;
+}
+
+/** The nearest standard value in each E series. */
+export interface CircuitStandard {
+  e12: StandardValue;
+  e24: StandardValue;
+  e96: StandardValue;
+}
+
 export interface CircuitResponse {
   nodes: {
     id: number;
@@ -337,6 +350,8 @@ export interface CircuitResponse {
     impedance?: CircuitValue;
     /** The values at each frequency, when there are several; the values above are then the totals. */
     harmonics?: CircuitHarmonic[];
+    /** The standard values nearest to a given R, C or L; left out for every other part. */
+    standard?: CircuitStandard;
   }[];
   /** The parameter found; the values above are those with it. */
   reverse: { element: string; parameter: ReverseParameter; value: CircuitValue } | null;

@@ -352,6 +352,8 @@ fn negated(value: &ValueResponse) -> ValueResponse {
 fn along_arrows(response: &KirchhoffResponse, element: &ElementResponse, flagged: &[String]) -> ElementResponse {
     let branch = response.branches.iter().find(|b| b.members.iter().any(|m| m.id == element.id && !m.internal)).unwrap();
     let mut turned = element.clone();
+    // The Kirchhoff mode gives no standard values.
+    turned.standard = None;
     match &element.id[..1] {
         "V" => turned.current = negated(&element.current),
         "I" => turned.voltage = negated(&element.voltage),
