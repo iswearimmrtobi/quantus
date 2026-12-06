@@ -474,7 +474,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - Mark lines for cutoffs and resonance, labelled with their values in KaTeX.
   - A cursor line on hover, with a readout of f, |H| and φ.
   - Theme colours as in `FunctionPlot`.
-- [ ] `api.ts`: `sweepCircuit(request)` and the types.
+- [x] `api.ts`: `sweepCircuit(request)` and the types.
 - [ ] `CircuitInspector`: for a passive part or wire in a circuit with an AC source, a "Bode
   plot" button and a select for the output (voltage or current of this part).
 - [ ] `ElectronicsView.tsx`:

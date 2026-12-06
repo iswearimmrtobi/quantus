@@ -341,6 +341,45 @@ export interface CircuitResponse {
   frequencies?: CircuitValue[];
 }
 
+/** What a sweep or a reverse solve looks at: a node's potential, or an element's U, I or P. */
+export type Measure = ReverseRequest['measure'];
+
+/** The frequency response H = output / input of a circuit, the input an AC source of 1 ∠ 0°. */
+export interface SweepRequest {
+  circuit: CircuitRequest;
+  /** The ID of an AC source; the other sources are switched off. */
+  input: string;
+  /** A node voltage, or the voltage or current of an element. */
+  output: Measure;
+  /** The range as typed, with its unit: `10Hz`, `1MHz`. */
+  from: string;
+  to: string;
+  /** Points per decade, 1 to 200. */
+  perDecade: number;
+}
+
+/** A cutoff (|H| 3 dB under its maximum) or a resonance, solved exactly at the calculator's precision. */
+export interface SweepMark {
+  kind: 'cutoff' | 'resonance';
+  frequency: CircuitValue;
+  /** |H| in dB. */
+  magnitude: CircuitValue;
+  /** φ in degrees. */
+  phase: CircuitValue;
+}
+
+/** The curve for plotting: `frequency` in Hz, `magnitude` = 20·log10|H| in dB, `phase` in degrees, unwrapped. */
+export interface SweepResponse {
+  frequency: number[];
+  magnitude: number[];
+  phase: number[];
+  /** In ascending order of frequency. */
+  marks: SweepMark[];
+  /** Q = f_0/B and B = f_hi − f_lo of the one resonance with a cutoff on each side. */
+  quality: CircuitValue | null;
+  bandwidth: CircuitValue | null;
+}
+
 /** A grid point, in grid steps. */
 export interface GridPoint {
   x: number;
@@ -1213,6 +1252,9 @@ export const api = {
   saveModeInputs: (inputs: ModeInputs) => call<void>('set_mode_inputs', { sessionId, inputs }),
 
   solveCircuit: (request: CircuitRequest) => call<CircuitResponse>('solve_circuit', { request }),
+
+  /** The frequency response of a circuit: the Bode curve and its marks. */
+  sweepCircuit: (request: SweepRequest) => call<SweepResponse>('sweep_circuit', { request }),
 
   /** A resistor network by the junction and loop rules, with all the working. */
   solveKirchhoff: (request: KirchhoffRequest) => call<Kirchhoff>('solve_kirchhoff', { request }),
