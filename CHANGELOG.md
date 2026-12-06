@@ -21,6 +21,11 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   and φ in degrees over a logarithmic frequency axis, from 1 Hz to 1 MHz or a range typed. Cutoff
   and resonant frequencies are marked with their values, and the quality factor and bandwidth of a
   resonance are given; hovering reads f, |H| and φ off the curve.
+- Electronics: phasor diagrams. In a circuit with one AC frequency, the inspector of a part draws
+  its voltage and current on the complex plane, and the button *Phasor diagram* opens the voltages
+  of every part (or of the chosen ones, when several are chosen) in one diagram. Voltages and
+  currents each have their own colour, arrowhead and scale; *Head to tail* puts the voltages of the
+  parts one after the other, so that around a mesh they end on the source voltage.
 - 21 more built-in themes: Colour-blind dark and light (graph colours from the Okabe–Ito palette),
   Graphite, Night, Blueprint, Chalkboard, Ocean, Forest, Synthwave, Rosé, Phosphor, Amber and LCD,
   and after known editor palettes Solarized dark and light, Nord, Gruvbox dark and light, Dracula,
