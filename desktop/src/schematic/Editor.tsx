@@ -97,6 +97,8 @@ export interface SchematicEditorProps<E extends Placeable, K extends string, S> 
    * and counts when the pointer is let go over it.
    */
   taps?: Taps<E>;
+  /** The ids of the chosen parts, whenever they change. */
+  onSelectionChange?(selection: string[]): void;
 }
 
 /** What a read-only drawing does with a tap, per kind of thing tapped. */
@@ -158,6 +160,12 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
   });
   const { selection, inspected, drag, remove } = editing;
   dragging.current = drag !== null;
+
+  // Told only when the ids change, not each time the same selection is set anew.
+  const selectionKey = selection.join('\n');
+  const onSelectionChange = useRef(props.onSelectionChange);
+  onSelectionChange.current = props.onSelectionChange;
+  useEffect(() => onSelectionChange.current?.(selectionKey ? selectionKey.split('\n') : []), [selectionKey]);
   const endDrag = () => {
     history.seal();
     dragging.current = false;

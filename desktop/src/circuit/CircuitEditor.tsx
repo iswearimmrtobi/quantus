@@ -88,6 +88,8 @@ interface Props {
   onBode?(element: string, output: BodeOutput): void;
   /** The circuit has one AC frequency, so a part's inspector draws its U and I as phasors. */
   phasors?: boolean;
+  /** The ids of the chosen parts, whenever they change. */
+  onSelectionChange?(selection: string[]): void;
 }
 
 /** The parts a Bode plot can look at: two terminals and no source. */
@@ -128,6 +130,7 @@ export function CircuitEditor({
   partName,
   onBode,
   phasors,
+  onSelectionChange,
 }: Props) {
   const { t } = useT();
   const rms = t('result.rms');
@@ -196,6 +199,7 @@ export function CircuitEditor({
       frames={frames}
       onFramesChange={onFramesChange}
       frameLabels={frameLabels}
+      onSelectionChange={onSelectionChange}
       taps={{ part: onTapPart, wire: onTapWire, face: onTapFace, node: onTapNode, frame: onTapFrame }}
       stageExtras={
         !hide?.shown && (
