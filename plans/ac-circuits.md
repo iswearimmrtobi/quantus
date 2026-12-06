@@ -520,16 +520,28 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - Also `phasor.chain`, `phasor.chainHint` and `phasor.hint`.
 
 ### B6 AC reverse solving (`electro/reverse.rs`)
-- [ ] `Parameter` gains `Capacitance`, `Inductance` and `Frequency` (the frequency of an AC
+- [x] `Parameter` gains `Capacitance`, `Inductance` and `Frequency` (the frequency of an AC
   source). `with_parameter` and `parameter_of` get the new cases.
-- [ ] Targets compare the magnitude: in `deviation`, use `modulus()` of a complex output.
-- [ ] Lift `not_with_ac`. A circuit with several harmonics uses the totals.
-- [ ] Interface: the new parameter names in `ReverseRequest` and in `api.ts` `ReverseParameter`.
+  - Landed with F, H and Hz as their units; `frequency` of a DC source does not fit it.
+- [x] Targets compare the magnitude: in `deviation`, use `modulus()` of a complex output.
+  - Landed in `read`, with `solve::magnitude`: in a circuit with a frequency above 0 Hz every
+    voltage and current target counts by its size, a real one too (its sign is only a phase). A
+    relative drop adds its parts' phasors first, and divides by |U| of the source. DC keeps the sign.
+- [x] Lift `not_with_ac`. A circuit with several harmonics uses the totals.
+  - Landed with the text removed. A relative drop over several harmonics is √Σ|ΣU_k|², summed
+    per harmonic. A missing frequency of another AC source counts as an unknown in
+    `missing_parameters` ("more than one unknown").
+- [x] Interface: the new parameter names in `ReverseRequest` and in `api.ts` `ReverseParameter`.
   The reverse UI (wherever `reverse` is built in the frontend) offers C, L and f for the new
   parts.
-- [ ] Tests:
+  - Landed as `capacitance`, `inductance` and `frequency`. The frontend has no reverse UI yet, so
+    only the type changed.
+- [x] Tests:
   - C for |U_C| = 5 V at 50 Hz in an RC divider, fed back.
   - f for |I| = 1 A in an RL series circuit.
+  - Also a DC and an AC source in series (a voltage and a relative drop against their total), f
+    of a DC source refused, and a golden case `reverse: the frequency for 1 A in an RL circuit`
+    through the interface.
 
 ### B7 Standard values (E series)
 - [ ] `crates/quantus-core/src/electro/eseries.rs` (new): the E12, E24 and E96 tables as exact
