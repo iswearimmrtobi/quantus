@@ -4869,3 +4869,12 @@ svg:has(.kirchhoff-loop.active.loop-c3) .part.highlighted :is(.symbol, .wire) { 
 .inspector-phasors {
   margin: 10px 0 6px;
 }
+
+.phasor-toggle {
+  display: block;
+  margin-top: 10px;
+}
+
+.phasor-panel .phasor-diagram {
+  max-width: 640px;
+}

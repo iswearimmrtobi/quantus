@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, ApiError, type CircuitResponse, type Settings, type SweepResponse } from '../api';
 import { numberNodes, toRequest, type EditorElement, type Shown } from '../circuit/model';
-import { oneHarmonic } from '../circuit/phasors';
+import { circuitPhasors, oneHarmonic } from '../circuit/phasors';
 import { useT } from '../i18n';
 import { CircuitEditor } from '../circuit/CircuitEditor';
 import type { BodeOutput } from '../circuit/kit';
 import { SelectField, TextField } from '../schematic/inspector';
 import { BodePlot } from './BodePlot';
+import { PhasorDiagram } from './PhasorDiagram';
 import { Katex } from './Katex';
 import type { Frame } from '../schematic/frames';
 
@@ -149,6 +150,35 @@ export function ElectronicsView({ elements, onChange, settings, shown, onShownCh
     </section>
   );
 
+  // The phasor diagram of the whole circuit: the U of every part, or of the chosen ones when there
+  // are several (one chosen part has its own diagram in its inspector). Only with one AC frequency.
+  const [phasorsOpen, setPhasorsOpen] = useState(false);
+  const [chained, setChained] = useState(false);
+  const [selection, setSelection] = useState<string[]>([]);
+  const phasorsShown = oneHarmonic(response);
+  const phasors = useMemo(
+    () => (phasorsShown && response ? circuitPhasors(elements, response.elements, selection.length > 1 ? selection : []) : []),
+    [phasorsShown, response, elements, selection],
+  );
+
+  const phasorPanel = phasorsOpen && phasorsShown && (
+    <section className="bode-panel phasor-panel" aria-label={t('phasor.title')}>
+      <div className="bode-head">
+        <span className="bode-heading" title={t('phasor.hint')}>
+          {t('phasor.title')}
+        </span>
+        <label className="field field-check" title={t('phasor.chainHint')}>
+          <input type="checkbox" checked={chained} onChange={(event) => setChained(event.target.checked)} />
+          <span>{t('phasor.chain')}</span>
+        </label>
+        <button className="inspector-close" title={t('circuit.close')} aria-label={t('circuit.close')} onClick={() => setPhasorsOpen(false)}>
+          ✕
+        </button>
+      </div>
+      <PhasorDiagram phasors={phasors} chained={chained} />
+    </section>
+  );
+
   const ungrounded = elements.length > 0 && !nodes.grounded && nodes.byPoint.size > 0;
   return (
     <CircuitEditor
@@ -160,12 +190,32 @@ export function ElectronicsView({ elements, onChange, settings, shown, onShownCh
       note={ungrounded ? t('circuit.noGround') : null}
       shown={shown}
       onShownChange={onShownChange}
-      toolbar={toolbar}
+      toolbar={
+        <>
+          {toolbar}
+          {phasorsShown && (
+            <button
+              className={phasorsOpen ? 'form-chip phasor-toggle active' : 'form-chip phasor-toggle'}
+              aria-pressed={phasorsOpen}
+              title={t('phasor.hint')}
+              onClick={() => setPhasorsOpen(!phasorsOpen)}
+            >
+              {t('phasor.title')}
+            </button>
+          )}
+        </>
+      }
       fitKey={fitKey}
       frames={frames}
       onFramesChange={onFramesChange}
       onBode={(element, output) => setBode({ element, output, input: bode?.input ?? acSources[0] })}
-      below={bodePanel}
+      below={
+        <>
+          {phasorPanel}
+          {bodePanel}
+        </>
+      }
+      onSelectionChange={setSelection}
       phasors={oneHarmonic(response)}
     />
   );
