@@ -573,6 +573,8 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - Landed as §6.7, with the phasor diagram and the standard values in it; §6.4 gained AC reverse
     solving (and §6.6 lost its refusal), §7 `sweep_circuit` and `standard`, §10 step 7.
 - [ ] `CHANGELOG.md`; tick stage B in `plans/plans.md`.
+  - The changelog has an entry per step (B3 to B7) and one for these docs. Stage B stays unticked
+    until the Bode plot, the phasor diagram and the standard values are checked by hand in the app.
 
 ---
 
