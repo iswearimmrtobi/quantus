@@ -30,6 +30,10 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   frequency of an AC source (`capacitance`, `inductance`, `frequency`). A voltage or current target
   is met by its RMS magnitude, the total over all frequencies when there are several; a relative
   drop adds the phasors of its parts first.
+- Electronics: standard values. The inspector of a resistor, capacitor or inductor with a given
+  value shows the nearest value of the E12, E24 or E96 series and how far it is off, e.g.
+  4,7 kΩ (−2,1 %) for 4,8 kΩ in E24; the series is chosen in the row. Nearness is by ratio, as the
+  series are spaced.
 - 21 more built-in themes: Colour-blind dark and light (graph colours from the Okabe–Ito palette),
   Graphite, Night, Blueprint, Chalkboard, Ocean, Forest, Synthwave, Rosé, Phosphor, Amber and LCD,
   and after known editor palettes Solarized dark and light, Nord, Gruvbox dark and light, Dracula,
