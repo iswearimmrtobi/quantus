@@ -484,7 +484,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - It re-sweeps on a circuit change, debounced.
 - [ ] Locales: `bode.title`, `bode.output`, `bode.input`, `bode.from`, `bode.to`, `bode.cutoff`,
   `bode.resonance`, `bode.quality`, `bode.bandwidth`, `bode.magnitude`, `bode.phase`.
-- [ ] Vitest for the log ticks in `plot/axes.ts`.
+- [x] Vitest for the log ticks in `plot/axes.ts`.
 
 ### B5 Phasor diagram
 - [ ] `desktop/src/components/PhasorDiagram.tsx` (new, with no circuit imports):
