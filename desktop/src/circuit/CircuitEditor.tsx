@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import type { CircuitValue } from '../api';
 import { Katex } from '../components/Katex';
 import { useT } from '../i18n';
@@ -8,7 +8,7 @@ import type { CanvasLabel } from '../schematic/labels';
 import type { Frame } from '../schematic/frames';
 import { plainOf } from '../schematic/plain';
 import type { Face } from '../schematic/taps';
-import { CircuitInspector, circuitKit, type BodeOutput, LabelText, nodePlace, partPlace, plainValue, Value, type ElementResult, type Place } from './kit';
+import { CircuitInspector, circuitKit, type BodeOutput, type Series, LabelText, nodePlace, partPlace, plainValue, Value, type ElementResult, type Place } from './kit';
 import { body, FIELDS, QUANTITIES, type EditorElement, type EditorKind, type Field, type Point, type Shown } from './model';
 
 /** A label a mode adds to the canvas; it is laid out with the part labels and kept clear of them. */
@@ -136,6 +136,8 @@ export function CircuitEditor({
   const rms = t('result.rms');
   const kit = useMemo(() => circuitKit(palette), [palette]);
   const results = useMemo(() => new Map(resultList?.map((e) => [e.id, e])), [resultList]);
+  // Kept while the editor is open, for every part's inspector.
+  const [series, setSeries] = useState<Series>('e24');
 
   /**
    * Part labels first, in drawing order, then the mode's own, then the node voltages, which give
@@ -230,6 +232,8 @@ export function CircuitEditor({
           onRemove={actions.remove}
           onClose={actions.close}
           phasors={phasors}
+          series={series}
+          onSeriesChange={setSeries}
           onBode={onBode && hasAc && PASSIVE.has(element.kind) ? (output) => onBode(element.id, output) : undefined}
         />
       )}

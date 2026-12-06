@@ -556,9 +556,12 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - Landed as `StandardResponse { e12, e24, e96 }`, each a `StandardValueResponse { value,
     deviation }`, since every series has its own deviation: a percentage to two significant
     digits. The value has a metric prefix in F and H too. The Kirchhoff mode gives none.
-- [ ] Inspector: a row "E24: 4.7 kΩ (−2.1 %)", with a select for the series kept in the editor
+- [x] Inspector: a row "E24: 4.7 kΩ (−2.1 %)", with a select for the series kept in the editor
   state.
-- [ ] Locales: `result.standard`, `result.series`.
+- [x] Locales: `result.standard`, `result.series`.
+  - Landed with the inspector step, since `quantus-texts` refuses an unused text. The row is
+    "Standard value [E24 ▾] 4.7 kΩ (−2.1 %)" under the resistance, the select in its label; the
+    series lives in `CircuitEditor` (E24 at first) and is not saved. A positive deviation has a +.
 
 ### B8 Docs and changelog for B
 - [ ] `docs/docs/guides/ac-circuits.md`: Bode plot, marks, phasor diagram, reverse solving with

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { CircuitResponse, CircuitValue } from '../api';
+import type { CircuitResponse, CircuitStandard, CircuitValue } from '../api';
 import { Katex } from '../components/Katex';
 import { PhasorDiagram } from '../components/PhasorDiagram';
 import { useT } from '../i18n';
@@ -282,6 +282,11 @@ export function Value({ label, value, rms }: { label: string; value: CircuitValu
   );
 }
 
+/** An E series of standard values. */
+export type Series = keyof CircuitStandard;
+
+const SERIES: Series[] = ['e12', 'e24', 'e96'];
+
 /** What a Bode plot of a part shows: its voltage or its current over the frequency. */
 export type BodeOutput = 'voltage' | 'current';
 
@@ -295,6 +300,8 @@ export function CircuitInspector({
   onClose,
   onBode,
   phasors,
+  series,
+  onSeriesChange,
 }: {
   element: EditorElement;
   fields: Field[];
@@ -308,6 +315,9 @@ export function CircuitInspector({
   onBode?(output: BodeOutput): void;
   /** The circuit has one AC frequency: its U and I are phasors, drawn under the results. */
   phasors?: boolean;
+  /** The E series whose nearest standard value is shown for a given R, C or L. */
+  series: Series;
+  onSeriesChange(series: Series): void;
 }) {
   const { t, language } = useT();
   const [bodeOutput, setBodeOutput] = useState<BodeOutput>('voltage');
@@ -367,6 +377,7 @@ export function CircuitInspector({
           {result.apparent && <ResultRow label={t('result.apparent')} value={result.apparent} />}
           {result.impedance && <ResultRow label={t('result.impedance')} value={result.impedance} />}
           {result.resistance && <ResultRow label={t('result.resistance')} value={result.resistance} />}
+          {result.standard && <StandardRow standard={result.standard} series={series} onSeriesChange={onSeriesChange} />}
           {result.harmonics?.map((harmonic, k) => (
             <div className="result-harmonic" key={k}>
               <div className="result-heading">
@@ -403,6 +414,28 @@ export function CircuitInspector({
 
 /** Whether a harmonic's frequency is 0 Hz, the DC part. */
 const isDc = (frequency: CircuitValue) => frequency.value !== null && Number(frequency.value) === 0;
+
+/** The nearest standard value of the chosen series and its deviation: "E24 4,7 kΩ (−2,1 %)". */
+function StandardRow({ standard, series, onSeriesChange }: { standard: CircuitStandard; series: Series; onSeriesChange(series: Series): void }) {
+  const { t } = useT();
+  const { value, deviation } = standard[series];
+  const sign = deviation.value !== null && Number(deviation.value) > 0 ? '+' : '';
+  return (
+    <div className="result-line result-standard">
+      <span className="result-line-label">
+        {t('result.standard')}{' '}
+        <select aria-label={t('result.series')} title={t('result.series')} value={series} onChange={(event) => onSeriesChange(event.target.value as Series)}>
+          {SERIES.map((s) => (
+            <option key={s} value={s}>
+              {s.toUpperCase()}
+            </option>
+          ))}
+        </select>
+      </span>
+      <Katex latex={`${value.result}\\;(${sign}${deviation.result})`} />
+    </div>
+  );
+}
 
 function ResultRow({ label, value }: { label: string; value: CircuitValue }) {
   const { t } = useT();

@@ -2300,6 +2300,16 @@ svg:has(.kirchhoff-loop.active.loop-c3) .part.highlighted :is(.symbol, .wire) { 
 .result-line-label {
   color: var(--text-muted);
 }
+/* The series select sits in the label of the standard value's row. */
+.result-standard select {
+  padding: 0 2px;
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  background: var(--background);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius);
+}
 .result-heading {
   margin-bottom: 6px;
   color: var(--text-faint);

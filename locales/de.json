@@ -557,6 +557,8 @@
     "app.result.reactive": "Blindleistung",
     "app.result.resistance": "Widerstand",
     "app.result.rms": "eff",
+    "app.result.series": "E-Reihe",
+    "app.result.standard": "Normwert",
     "app.result.total": "Gesamt",
     "app.result.unknown": "Unbekannt",
     "app.result.voltage": "Spannung",

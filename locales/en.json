@@ -557,6 +557,8 @@
     "app.result.reactive": "Reactive power",
     "app.result.resistance": "Resistance",
     "app.result.rms": "rms",
+    "app.result.series": "E series",
+    "app.result.standard": "Standard value",
     "app.result.total": "Total",
     "app.result.unknown": "Unknown",
     "app.result.voltage": "Voltage",
