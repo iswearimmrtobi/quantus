@@ -1,6 +1,7 @@
 //! Electronics mode: passive DC circuits. UI-independent, no state of its own.
 
 pub mod circuit;
+pub mod eseries;
 pub mod float;
 pub mod interface;
 pub mod materials;

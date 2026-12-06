@@ -544,10 +544,13 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
     through the interface.
 
 ### B7 Standard values (E series)
-- [ ] `crates/quantus-core/src/electro/eseries.rs` (new): the E12, E24 and E96 tables as exact
+- [x] `crates/quantus-core/src/electro/eseries.rs` (new): the E12, E24 and E96 tables as exact
   integers. `nearest(value: &Value, series) -> (Value, Value)` gives the nearest standard value
   across decades and the deviation as a fraction. Tests at decade boundaries: 9.9 → 10 and
   0.97 → 1.0 in E12.
+  - Landed as `nearest(value, Series) -> Result<Option<(Value, Value)>>`: `None` for a value that
+    is not a positive real. Nearness is by ratio (between a and b the boundary is √(a·b), and a
+    value on it goes up); the deviation is standard / value − 1.
 - [ ] `ElementResponse.standard: Option<{ e12, e24, e96: ValueResponse, deviation }>` for a given
   R, C or L (not for computed values).
 - [ ] Inspector: a row "E24: 4.7 kΩ (−2.1 %)", with a select for the series kept in the editor
