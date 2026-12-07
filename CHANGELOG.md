@@ -306,6 +306,8 @@ and the versions follow [Semantic Versioning](https://semver.org/).
 - Settings for the Logic mode: the notation ($A \land \lnot B$ or $A \cdot \overline{B}$), the
   gate symbols (IEC or ANSI), and 0s shown or left empty in the table and KV diagram.
 - `\infin` and `∞` mean infinity, like `\infty`.
+- A conversion can be written with an ordinary arrow: `->` (which the input turns into $\to$),
+  `\to`, `\rightarrow`, `\longrightarrow` or `→` convert like `▶`: `72\frac{km}{h} -> \frac{m}{s}`.
 - Limits can have complex values in Imaginary mode: `\lim_{x\to\infty}\sqrt[x]{i}` is 1.
 - In Imaginary mode an even root of a negative number is the principal root:
   `\sqrt[4]{-16}` is `√2 + √2 i`.
