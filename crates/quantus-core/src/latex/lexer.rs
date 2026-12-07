@@ -130,6 +130,10 @@ impl Lexer<'_> {
             // `▶`, the conversion arrow.
             tokens.push(Token { kind: TokenType::Command, text: "\\blacktriangleright".to_string(), position: self.index, end: 0 });
             self.index += 1;
+        } else if c == '\u{2192}' {
+            // `→` reads like `\to`.
+            tokens.push(Token { kind: TokenType::Command, text: "\\to".to_string(), position: self.index, end: 0 });
+            self.index += 1;
         } else if c == '\u{221e}' {
             // `∞` reads like `\infty`.
             tokens.push(Token { kind: TokenType::Command, text: "\\infty".to_string(), position: self.index, end: 0 });
@@ -292,6 +296,11 @@ impl Lexer<'_> {
         let start = self.index;
         let c = self.chars[self.index];
         self.index += 1;
+        if c == '-' && self.at(0) == Some('>') {
+            // `->`, the conversion arrow (or the arrow of a limit) as typed.
+            self.index += 1;
+            return Ok(Token { kind: TokenType::Command, text: "\\to".into(), position: start, end: 0 });
+        }
         let kind = match c {
             '+' => TokenType::Plus,
             // Pasted text often has the typographic minus and the other multiplication dots.

@@ -80,9 +80,9 @@ fn a_unit_where_a_number_belongs_marks_the_argument() {
 #[test]
 fn the_documented_example_holds() {
     let mut store = SessionStore::new();
-    let request = CalculationRequest { latex: "72\\frac{km}{h} \\to \\frac{m}{s}".into(), ..Default::default() };
+    let request = CalculationRequest { latex: "72\\frac{km}{h} \\gets \\frac{m}{s}".into(), ..Default::default() };
     let error = api::evaluate(&mut store, &request).unwrap_err();
     let span = error.span.expect("a span");
-    assert_eq!((error.position, span.start, span.end), (Some(15), 15, 18));
-    assert_eq!(error.reason, "Unsupported command '\\to'.");
+    assert_eq!((error.position, span.start, span.end), (Some(15), 15, 20));
+    assert_eq!(error.reason, "Unsupported command '\\gets'.");
 }

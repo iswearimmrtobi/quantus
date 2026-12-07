@@ -54,6 +54,9 @@ pub(crate) const RELATION: &str = "relation";
 /// The call a conversion `value \blacktriangleright unit` becomes.
 pub(crate) const CONVERSION: &str = "convert";
 
+/// The commands that write a conversion: `▶` and the arrows that are easier to type.
+const CONVERSION_ARROWS: [&str; 5] = ["\\blacktriangleright", "\\triangleright", "\\to", "\\rightarrow", "\\longrightarrow"];
+
 /// Each is `(spelling, name)`: `ggT` and `gcd` are both the call `gcd`.
 pub(crate) const NAMED_CALLS: [(&str, &str); 13] = [
     ("Identity", "Identity"),
@@ -316,9 +319,10 @@ impl Parser<'_> {
         self.in_unit_context(|p| p.parse_expression())
     }
 
-    /// The conversion arrow `\blacktriangleright` (`▶`), or `\triangleright`.
+    /// The conversion arrow `\blacktriangleright` (`▶`), `\triangleright`, or the easier to type
+    /// `\to`, `\rightarrow`, `\longrightarrow` (`->`, `→`).
     fn at_conversion(&self) -> bool {
-        self.current().kind == TokenType::Command && matches!(self.current().text.as_str(), "\\blacktriangleright" | "\\triangleright")
+        self.current().kind == TokenType::Command && CONVERSION_ARROWS.contains(&self.current().text.as_str())
     }
 
     // ---- structure -------------------------------------------------------------------
@@ -1117,7 +1121,7 @@ impl Parser<'_> {
         self.expect(TokenType::Underscore, &msg!("core.latex.parser.expect.limit_underscore"))?;
         self.expect(TokenType::LBrace, &msg!("core.latex.parser.expect.symbol", symbol = "{"))?;
         let variable = self.parse_bound_name("\\lim")?;
-        if !(self.current().kind == TokenType::Command && matches!(self.current().text.as_str(), "\\to" | "\\rightarrow")) {
+        if !(self.current().kind == TokenType::Command && matches!(self.current().text.as_str(), "\\to" | "\\rightarrow" | "\\longrightarrow")) {
             return Err(self.error(&msg!("core.latex.parser.expected_to"), self.current().position));
         }
         self.advance();
@@ -1900,8 +1904,9 @@ impl Parser<'_> {
                 !MULTIPLICATION_COMMANDS.contains(&token.text.as_str())
                     && !matches!(
                         token.text.as_str(),
-                        "\\div" | "\\end" | "\\bmod" | "\\rfloor" | "\\rceil" | "\\blacktriangleright" | "\\triangleright"
+                        "\\div" | "\\end" | "\\bmod" | "\\rfloor" | "\\rceil"
                     )
+                    && !CONVERSION_ARROWS.contains(&token.text.as_str())
             }
             _ => false,
         }
