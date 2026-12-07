@@ -407,20 +407,23 @@ when the host gives none. Ink uses it:
 ## Stage A: foundations, typed first
 
 ### A1 Values on the canvas
-- [ ] `circuit/model.ts`:
+- [x] `circuit/model.ts`:
   - `Shown` and `SHOWN` get `given: true`;
   - `EditorElement` gets `shownAlso?: Quantity[]`, which joins `EDITOR_FIELDS`.
-- [ ] `circuit/CircuitEditor.tsx` (label content, l.144-177):
+  - Landed with `symbol` on every `Field` (`R`, `R_i`, `U_N`, `ϑ`, `L'`, …) and `givenValues`.
+- [x] `circuit/CircuitEditor.tsx` (label content, l.144-177):
   - after the name, the given parameters in `FIELDS` order as `<Value>` (KaTeX), when
     `shown.given`;
   - then the results, as now, plus those in `shownAlso`.
 
   The plain form for pictures goes through `plainOf` (`schematic/plain`), because `plainValue`
   takes a `CircuitValue`.
-- [ ] The `given` chip in the quantity control (`CircuitEditor.tsx:204-220`).
-- [ ] Locales: `app.result.given` (label and hint) in `en.json` and `de.json`.
-- [ ] Update the `picture.test.tsx` snapshots. Open every file in `test/circuits/` and check that
-  `placeLabels` still finds room. **(you)** Look at `wheatstone` and `ac-rlc-series`.
+  - Landed as `GivenValue` and `plainGiven` in `circuit/kit.tsx`, muted beside the results.
+- [x] The `given` chip in the quantity control (`CircuitEditor.tsx:204-220`).
+- [x] Locales: `app.circuit.given` and its hint in `en.json` and `de.json` (beside `circuit.show`,
+  not under `result.`).
+- [ ] Update the `picture.test.tsx` snapshots (none changed: pictures label names only). Open every
+  file in `test/circuits/` and check that `placeLabels` still finds room. **(you)** Look at `wheatstone` and `ac-rlc-series`.
 
 ### A2 Targets and the unknown in the model
 - [ ] `EditorElement` gets `target?` and `unknown?` (see Decisions), and both join `EDITOR_FIELDS`.
