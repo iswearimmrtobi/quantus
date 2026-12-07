@@ -18,10 +18,10 @@ Every command that can fail returns
 
 ```json
 {
-  "error": "Unsupported command '\\to'. (at position 16: '\\to \\frac{m}…')",
+  "error": "Unsupported command '\\gets'. (at position 16: '\\gets \\frac{…')",
   "position": 15,
-  "span": { "start": 15, "end": 18 },
-  "reason": "Unsupported command '\\to'."
+  "span": { "start": 15, "end": 20 },
+  "reason": "Unsupported command '\\gets'."
 }
 ```
 

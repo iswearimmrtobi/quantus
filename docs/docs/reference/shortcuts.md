@@ -53,7 +53,7 @@ usual keys of your system (<kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>C<
 | <kbd>^</kbd> / <kbd>_</kbd> | a superscript / a subscript |
 | <kbd>→</kbd> | leaves the index, exponent or bracket you are in |
 | <kbd>\\</kbd> | opens the LaTeX source |
-| `▶` or `\blacktriangleright` in the LaTeX source | converts to the unit after it, see [Converting units](../guides/physics/convert.md) |
+| `->`, or `▶` / `\blacktriangleright` in the LaTeX source | converts to the unit after it, see [Converting units](../guides/physics/convert.md) |
 
 ## In the LaTeX source
 
