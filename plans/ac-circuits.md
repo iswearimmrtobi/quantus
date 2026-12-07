@@ -172,7 +172,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   `core.electro.solve.frequency_missing`). Every output except ground is Unknown with that reason,
   because no harmonic can be split off.
 - [x] Reverse solving (`reverse.rs`) on a circuit with a frequency > 0: the error
-  `core.electro.reverse.not_with_ac` (lifted in B5).
+  `core.electro.reverse.not_with_ac` (lifted in B6).
 - [x] Remove the `ac_not_yet` refusal from A2.
 - [x] Unit tests in `solve.rs` (named as sentences):
   - `a_capacitor_is_open_at_dc`, `an_inductor_is_a_short_at_dc`
