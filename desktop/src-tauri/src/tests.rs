@@ -625,6 +625,22 @@ fn a_circuit_file_may_hold_ac_parts() {
 }
 
 #[test]
+fn a_circuit_file_may_carry_a_target() {
+    let mut circuit = saved_circuit();
+    circuit["elements"][0]["target"] = json!({ "quantity": "current", "value": "2A" });
+    circuit["elements"][0]["unknown"] = json!("u");
+    circuit["elements"][0]["shownAlso"] = json!(["power"]);
+    let w = window();
+    let dir = std::env::temp_dir().join(format!("quantus-target-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("target.json").to_string_lossy().into_owned();
+
+    invoke(&w, "save_circuit", json!({ "path": path, "circuit": circuit })).unwrap();
+    assert_eq!(invoke(&w, "load_circuit", json!({ "path": path })).unwrap(), circuit);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn a_circuit_file_may_carry_a_flipped_current() {
     let mut circuit = saved_circuit();
     circuit["elements"][0]["reversed"] = json!(true);
