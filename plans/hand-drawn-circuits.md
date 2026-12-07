@@ -201,9 +201,9 @@ name_index
 | voltageSource | U/V/E→`u`, R_i→`internalResistance` | I, P |
 | currentSource | I→`i` | U, P |
 | powerLoad | P→`p` | U, I |
-| capacitor / inductor / impedance | C→`c` / L→`l` / Z→`z` | none (AC) |
-| acVoltageSource | U→`u`, f→`f`, φ→`phase`, R_i | none until ac-circuits B6 |
-| acCurrentSource | I→`i`, f→`f`, φ→`phase` | none until ac-circuits B6 |
+| capacitor / inductor / impedance | C→`c` / L→`l` / Z→`z` | U, I, P (magnitude) |
+| acVoltageSource | U→`u`, f→`f`, φ→`phase`, R_i | I, P (magnitude) |
+| acCurrentSource | I→`i`, f→`f`, φ→`phase` | U, P (magnitude) |
 | wire, ground, terminal | none (wire labels are Later) | none |
 
 ### Targets and the unknown
@@ -224,18 +224,23 @@ name_index
   | currentSource | `i`→current |
   | powerLoad | `p`→power |
   | potentiometer | `rTotal`→totalResistance, `position`→position |
+  | capacitor / inductor | `c`→capacitance / `l`→inductance |
+  | acVoltageSource / acCurrentSource | `u`→voltage / `i`→current, `f`→frequency |
 
-  ac-circuits B6 adds `c`, `l` and `f`.
+  At AC a target is met by the magnitude (ac-circuits B6, landed).
+- **A copy** (paste, duplicate) has neither the target nor the unknown, since a circuit has one of
+  each.
 - **One target per circuit.** Setting one in the inspector or by ink clears any other target, in the
   same step. A file edited by hand with two targets gets a message.
 - **`reverseOf(elements)`** returns a `ReverseRequest` (measure `voltage`, `current` or `power` at the
   element) or a reason:
   - **no unknown marked:** the circuit's only blank `REVERSIBLE` field becomes the unknown. Blank
     optional fields that are not reversible (`internalResistance`, `ratedU`, `temp`, …) do not
-    count.
-  - **none or several blank:** "Mark the value to solve for".
-  - **two targets:** a message.
-  - **an AC source:** "Targets work in DC circuits", until ac-circuits B6.
+    count, nor do wires (an ideal one has all blank) or a resistor given by its rating.
+  - **a marked unknown:** its typed value is ignored, by `parametersOf` and by the given values on
+    the canvas, so marking needs no clearing.
+  - **reasons** (`app.target.*`): `noBlank`, `severalBlank`, `several` (targets), `unknowns`
+    (several marked), `notReversible`.
 - **The found value** shows in the part's label and in the inspector, marked as found, with a
   **Use value** button. The button writes it into the field and clears the target and the unknown,
   in one step.
@@ -378,7 +383,7 @@ when the host gives none. Ink uses it:
 - *`R_1 = 10Ω`, but my part is called R1?* `R_1` means `R1`. Ids hold no underscore.
 - *`U = 5V` at a resistor?* It becomes the target. One target per circuit; the old one is cleared.
 - *Which value is solved for?* The one marked `= ?`, or else the only blank reversible field.
-- *A target in an AC circuit?* "Targets work in DC circuits" until ac-circuits B6.
+- *A target in an AC circuit?* It works: the magnitude of U, I or P is met; C, L and f can be found.
 - *The found value?* It is shown as found. **Use value** writes it in and clears the target.
 - *A target in Kirchhoff mode?* No. Labels set parameters and show results there.
 - *A label far from every part?* It stays a note, with "Which part?".
@@ -426,21 +431,23 @@ when the host gives none. Ink uses it:
   file in `test/circuits/` and check that `placeLabels` still finds room. **(you)** Look at `wheatstone` and `ac-rlc-series`.
 
 ### A2 Targets and the unknown in the model
-- [ ] `EditorElement` gets `target?` and `unknown?` (see Decisions), and both join `EDITOR_FIELDS`.
+- [x] `EditorElement` gets `target?` and `unknown?` (see Decisions), and both join `EDITOR_FIELDS`.
   Then `REVERSIBLE`.
-- [ ] `reverseOf(elements): { request: ReverseRequest } | { reason: TextKey }` in `model.ts`.
-  - It covers the implicit unknown, the AC block and two targets.
+- [x] `reverseOf(elements): { request: ReverseRequest } | { reason: TextKey }` in `model.ts`.
+  - It covers the implicit unknown and two targets. No AC block: ac-circuits B6 has landed, so
+    `REVERSIBLE` has `c`, `l` and `f` from the start. It returns null without a target.
   - The new texts `app.target.*` go into both locales.
-- [ ] `model.test.ts`:
+- [x] `model.test.ts`:
   - one target with an explicit unknown;
   - an implicit unknown, and blanks that are not reversible ignored;
   - none or two blanks;
   - two targets;
   - AC;
-  - the target and unknown copied with `clipboard`.
-- [ ] `desktop/src-tauri/src/tests.rs`: `a_circuit_file_may_carry_a_target` loads, saves and
+  - ~~the target and unknown copied with `clipboard`~~: a copy drops both instead (`circuitKit`
+    `pasted`, tested in `kit.test.tsx`).
+- [x] `desktop/src-tauri/src/tests.rs`: `a_circuit_file_may_carry_a_target` loads, saves and
   compares, so the fields survive `validate_circuit`.
-- [ ] `plans/ac-circuits.md` l.174-175: correct the claim that `not_with_ac` was lifted in B5. The
+- [x] `plans/ac-circuits.md` l.174-175: correct the claim that `not_with_ac` was lifted in B5. The
   claim is wrong; B6 lifts it.
 
 ### A3 Target UI
@@ -463,8 +470,9 @@ when the host gives none. Ink uses it:
   `a_target_in_a_circuit_file_is_solved_for` builds the `ReverseRequest` from the file's `target`
   and `unknown` in Rust and checks the found value.
 - [ ] Changelog: "Electronics: targets: set U, I or P at a part and solve for a blank value".
-- [ ] *(after ac-circuits B6)* `REVERSIBLE` gets `c`, `l` and `f`. `reverseOf` loses the AC
+- [x] *(after ac-circuits B6)* `REVERSIBLE` gets `c`, `l` and `f`. `reverseOf` loses the AC
   reason. A test.
+  - Done in A2, as B6 had landed.
 
 ### A4 The kind `ink`
 - [ ] `circuit/model.ts`:
