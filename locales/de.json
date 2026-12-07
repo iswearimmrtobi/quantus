@@ -117,6 +117,8 @@
     "app.circuit.deletes": "löscht",
     "app.circuit.drag": "Auf die Zeichenfläche ziehen oder klicken",
     "app.circuit.empty": "Bauteile aus der Palette auf die Fläche ziehen, dann Klemmen mit Leitungen verbinden.",
+    "app.circuit.given": "Gegeben",
+    "app.circuit.given.hint": "Die in die Teile eingegebenen Werte zeigen",
     "app.circuit.hint": "Von einer Klemme oder einem Punkt auf einer Leitung ziehen zeichnet eine Leitung. Auf freier Fläche ziehen wählt mehrere Bauteile.",
     "app.circuit.ideal": "— ideal —",
     "app.circuit.noGround": "Keine Masse gesetzt: Bezugspotential ist der Minuspol der ersten Spannungsquelle.",

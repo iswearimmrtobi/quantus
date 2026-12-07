@@ -57,6 +57,8 @@ export interface EditorElement extends Omit<CircuitElement, 'kind' | 'a' | 'b'> 
   bends?: Point[];
   /** Kirchhoff mode: the branch this part leads runs the other way. */
   reversed?: boolean;
+  /** Results this part shows on the canvas even where the switch over the canvas hides them. */
+  shownAlso?: Quantity[];
 }
 
 export type Terminal = 'a' | 'b' | 'wiper' | 'ground' | 'terminal';
@@ -143,7 +145,7 @@ export interface Nodes {
 /** A wire without a resistance: no `rOverride` and not all of material, length and area. */
 export function isIdealWire(element: EditorElement): boolean {
   const given = (key: keyof EditorElement) => {
-    const value = element[key];
+    const value: unknown = (element as unknown as Record<string, unknown>)[key];
     return typeof value === 'string' ? value.trim() !== '' : value != null;
   };
   return element.kind === 'wire' && !given('rOverride') && !(given('material') && given('length') && given('area'));
@@ -238,7 +240,7 @@ export function numberNodes(elements: EditorElement[]): Nodes {
 }
 
 /** The editor-only fields never go to the solver. */
-const EDITOR_FIELDS = ['kind', 'x', 'y', 'rotation', 'x2', 'y2', 'bends', 'reversed'] as const;
+const EDITOR_FIELDS = ['kind', 'x', 'y', 'rotation', 'x2', 'y2', 'bends', 'reversed', 'shownAlso'] as const;
 
 /** The ID and the parameters the user typed; blank ones are left out, as missing. */
 function parametersOf(element: EditorElement): Record<string, unknown> {
@@ -353,58 +355,68 @@ export const QUANTITIES = [
 
 export type Quantity = (typeof QUANTITIES)[number]['key'];
 
-/** Which results the canvas shows; voltage and current until changed. */
-export type Shown = Record<Quantity, boolean>;
-export const SHOWN: Shown = { voltage: true, current: true, power: false, resistance: false, reactive: false, apparent: false, impedance: false };
+/** Which results the canvas shows, and whether it shows the given values; voltage, current and the given values until changed. */
+export type Shown = Record<Quantity | 'given', boolean>;
+export const SHOWN: Shown = { voltage: true, current: true, power: false, resistance: false, reactive: false, apparent: false, impedance: false, given: true };
+
+/** The values typed into a part's fields, in their order: what its canvas label shows as given. */
+export function givenValues(element: EditorElement, fields: Field[]): { symbol: string; latex: string }[] {
+  return fields.flatMap(({ key, symbol }) => {
+    const value: unknown = (element as unknown as Record<string, unknown>)[key];
+    return typeof value === 'string' && value.trim() !== '' ? [{ symbol, latex: value.trim() }] : [];
+  });
+}
 
 /** The text fields the inspector offers per kind; `{,}` in a placeholder is the decimal mark. */
 export interface Field {
   key: keyof CircuitElement;
+  /** Its letter on the canvas, a subscript after `_`: `R_i = 0,5 Ω`. */
+  symbol: string;
   label: TextKey;
   placeholder: string;
 }
 
 export const FIELDS: Record<EditorKind, Field[]> = {
   resistor: [
-    { key: 'r', label: 'field.r', placeholder: '10\\Omega' },
-    { key: 'ratedU', label: 'field.ratedU', placeholder: '230V' },
-    { key: 'ratedP', label: 'field.ratedP', placeholder: '2000W' },
+    { key: 'r', symbol: 'R', label: 'field.r', placeholder: '10\\Omega' },
+    { key: 'ratedU', symbol: 'U_N', label: 'field.ratedU', placeholder: '230V' },
+    { key: 'ratedP', symbol: 'P_N', label: 'field.ratedP', placeholder: '2000W' },
   ],
   wire: [
-    { key: 'length', label: 'field.length', placeholder: '100m' },
-    { key: 'area', label: 'field.area', placeholder: '2mm^2' },
-    { key: 'temp', label: 'field.temp', placeholder: '20°C' },
-    { key: 'rOverride', label: 'field.rOverride', placeholder: '0{,}1\\Omega' },
-    { key: 'lPerM', label: 'field.lPerM', placeholder: '0{,}8\\mu H/m' },
-    { key: 'cPerM', label: 'field.cPerM', placeholder: '10pF/m' },
+    { key: 'length', symbol: 'l', label: 'field.length', placeholder: '100m' },
+    { key: 'area', symbol: 'A', label: 'field.area', placeholder: '2mm^2' },
+    { key: 'temp', symbol: 'ϑ', label: 'field.temp', placeholder: '20°C' },
+    { key: 'rOverride', symbol: 'R', label: 'field.rOverride', placeholder: '0{,}1\\Omega' },
+    { key: 'lPerM', symbol: "L'", label: 'field.lPerM', placeholder: '0{,}8\\mu H/m' },
+    { key: 'cPerM', symbol: "C'", label: 'field.cPerM', placeholder: '10pF/m' },
   ],
   voltageSource: [
-    { key: 'u', label: 'field.u', placeholder: '230V' },
-    { key: 'internalResistance', label: 'field.internalResistance', placeholder: '0{,}5\\Omega' },
+    { key: 'u', symbol: 'U', label: 'field.u', placeholder: '230V' },
+    { key: 'internalResistance', symbol: 'R_i', label: 'field.internalResistance', placeholder: '0{,}5\\Omega' },
   ],
   currentSource: [
-    { key: 'i', label: 'field.i', placeholder: '2A' },
-    { key: 'internalConductance', label: 'field.internalConductance', placeholder: '1mS' },
+    { key: 'i', symbol: 'I', label: 'field.i', placeholder: '2A' },
+    { key: 'internalConductance', symbol: 'G_i', label: 'field.internalConductance', placeholder: '1mS' },
   ],
   potentiometer: [
-    { key: 'rTotal', label: 'field.rTotal', placeholder: '10k\\Omega' },
-    { key: 'position', label: 'field.position', placeholder: '0{,}25' },
+    { key: 'rTotal', symbol: 'R', label: 'field.rTotal', placeholder: '10k\\Omega' },
+    { key: 'position', symbol: 'x', label: 'field.position', placeholder: '0{,}25' },
   ],
-  powerLoad: [{ key: 'p', label: 'field.p', placeholder: '500W' }],
-  capacitor: [{ key: 'c', label: 'field.c', placeholder: '10\\mu F' }],
-  inductor: [{ key: 'l', label: 'field.l', placeholder: '10mH' }],
-  impedance: [{ key: 'z', label: 'field.z', placeholder: '3+4j\\,\\Omega' }],
+  powerLoad: [{ key: 'p', symbol: 'P', label: 'field.p', placeholder: '500W' }],
+  capacitor: [{ key: 'c', symbol: 'C', label: 'field.c', placeholder: '10\\mu F' }],
+  inductor: [{ key: 'l', symbol: 'L', label: 'field.l', placeholder: '10mH' }],
+  impedance: [{ key: 'z', symbol: 'Z', label: 'field.z', placeholder: '3+4j\\,\\Omega' }],
   acVoltageSource: [
-    { key: 'u', label: 'field.u', placeholder: '230V' },
-    { key: 'f', label: 'field.f', placeholder: '50Hz' },
-    { key: 'phase', label: 'field.phase', placeholder: '0°' },
-    { key: 'internalResistance', label: 'field.internalResistance', placeholder: '0{,}5\\Omega' },
+    { key: 'u', symbol: 'U', label: 'field.u', placeholder: '230V' },
+    { key: 'f', symbol: 'f', label: 'field.f', placeholder: '50Hz' },
+    { key: 'phase', symbol: 'φ', label: 'field.phase', placeholder: '0°' },
+    { key: 'internalResistance', symbol: 'R_i', label: 'field.internalResistance', placeholder: '0{,}5\\Omega' },
   ],
   acCurrentSource: [
-    { key: 'i', label: 'field.i', placeholder: '1A' },
-    { key: 'f', label: 'field.f', placeholder: '50Hz' },
-    { key: 'phase', label: 'field.phase', placeholder: '0°' },
-    { key: 'internalConductance', label: 'field.internalConductance', placeholder: '1mS' },
+    { key: 'i', symbol: 'I', label: 'field.i', placeholder: '1A' },
+    { key: 'f', symbol: 'f', label: 'field.f', placeholder: '50Hz' },
+    { key: 'phase', symbol: 'φ', label: 'field.phase', placeholder: '0°' },
+    { key: 'internalConductance', symbol: 'G_i', label: 'field.internalConductance', placeholder: '1mS' },
   ],
   ground: [],
   terminal: [],

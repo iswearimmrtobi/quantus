@@ -2014,6 +2014,9 @@ select option {
   font-size: 11px;
   color: var(--text);
 }
+.canvas-value.given {
+  color: var(--text-muted);
+}
 .node-label .canvas-value {
   font-size: 10px;
   color: var(--text-muted);

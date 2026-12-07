@@ -258,6 +258,23 @@ export const nodePlace = (point: Point): Place => ({
 });
 
 
+/** A value typed into a part, on the canvas: its symbol (a subscript after `_`) and its LaTeX as typed. */
+export function GivenValue({ symbol, latex }: { symbol: string; latex: string }) {
+  const [base, sub] = symbol.split('_');
+  return (
+    <div className="canvas-value given">
+      <span className="value-label">
+        {base}
+        {sub && <sub>{sub}</sub>} =
+      </span>{' '}
+      <Katex latex={latex} />
+    </div>
+  );
+}
+
+/** A typed value as plain text, for a picture: `R_i = 0,5 Ω`. */
+export const plainGiven = (symbol: string, latex: string) => `${symbol} = ${plainOf(latex)}`;
+
 /** A known value's LaTeX, a phasor's as magnitude ∠ phase. */
 const phasorLatex = (value: CircuitValue) => (value.phase ? `${value.result}\\angle ${value.phase}` : value.result!);
 

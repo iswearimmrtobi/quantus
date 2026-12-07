@@ -8,8 +8,8 @@ import type { CanvasLabel } from '../schematic/labels';
 import type { Frame } from '../schematic/frames';
 import { plainOf } from '../schematic/plain';
 import type { Face } from '../schematic/taps';
-import { CircuitInspector, circuitKit, type BodeOutput, type Series, LabelText, nodePlace, partPlace, plainValue, Value, type ElementResult, type Place } from './kit';
-import { body, FIELDS, QUANTITIES, type EditorElement, type EditorKind, type Field, type Point, type Shown } from './model';
+import { CircuitInspector, circuitKit, GivenValue, type BodeOutput, type Series, LabelText, nodePlace, partPlace, plainGiven, plainValue, Value, type ElementResult, type Place } from './kit';
+import { body, FIELDS, givenValues, QUANTITIES, type EditorElement, type EditorKind, type Field, type Point, type Shown } from './model';
 
 /** A label a mode adds to the canvas; it is laid out with the part labels and kept clear of them. */
 export interface ExtraLabel extends Place {
@@ -153,19 +153,27 @@ export function CircuitEditor({
       const several = (result?.harmonics?.length ?? 0) > 0;
       const values = result
         ? QUANTITIES.flatMap(({ key, symbol }) =>
-            shown[key] && result[key] ? [{ symbol, value: result[key]!, rms: several && (key === 'voltage' || key === 'current') ? rms : undefined }] : [],
+            (shown[key] || element.shownAlso?.includes(key)) && result[key]
+              ? [{ symbol, value: result[key]!, rms: several && (key === 'voltage' || key === 'current') ? rms : undefined }]
+              : [],
           )
         : [];
+      // What was typed comes first, then what was computed from it.
+      const given = shown.given ? givenValues(element, fields[element.kind]) : [];
       const name = partName?.(element) ?? null;
       const content = (
         <>
           <span className="part-id">{name ? <Katex latex={name} /> : element.id}</span>
+          {given.map(({ symbol, latex }) => (
+            <GivenValue key={`given-${symbol}`} symbol={symbol} latex={latex} />
+          ))}
           {values.map(({ symbol, value, rms }) => (
             <Value key={symbol} label={symbol} value={value} rms={rms} />
           ))}
         </>
       );
-      const svg = <LabelText id={name ? plainOf(name) : element.id} lines={values.map(({ symbol, value, rms }) => plainValue(symbol, value, rms))} />;
+      const lines = [...given.map(({ symbol, latex }) => plainGiven(symbol, latex)), ...values.map(({ symbol, value, rms }) => plainValue(symbol, value, rms))];
+      const svg = <LabelText id={name ? plainOf(name) : element.id} lines={lines} />;
       list.push({ ...place, id: element.id, className: 'part-label', content, svg, leaderFrom: body(element) });
     }
     if (preview) return list;
@@ -176,7 +184,7 @@ export function CircuitEditor({
       list.push({ ...nodePlace(point), id: `node-${pointKey(point)}`, className: 'node-label', content: <Value label="φ" value={voltage} rms={sub} />, svg });
     }
     return list;
-  }, [elements, preview, results, shown, extraLabels, voltages, partName, rms]);
+  }, [elements, preview, results, shown, fields, extraLabels, voltages, partName, rms]);
 
   const highlighted = useMemo(() => new Set(highlight), [highlight]);
   const hasAc = elements.some((e) => e.kind === 'acVoltageSource' || e.kind === 'acCurrentSource');
@@ -217,6 +225,14 @@ export function CircuitEditor({
                 {quantity.symbol}
               </button>
             ))}
+            <button
+              className={shown.given ? 'segment active' : 'segment'}
+              aria-pressed={shown.given}
+              title={t('circuit.given.hint')}
+              onClick={() => onShownChange({ ...shown, given: !shown.given })}
+            >
+              {t('circuit.given')}
+            </button>
           </div>
         )
       }

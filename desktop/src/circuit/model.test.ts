@@ -3,8 +3,11 @@ import {
   body,
   connectedPoints,
   freshId,
+  FIELDS,
   framesFromFile,
   fromFile,
+  givenValues,
+  IDEAL_FIELDS,
   junctionDots,
   junctionPoint,
   newElement,
@@ -187,6 +190,29 @@ describe('dots and boxes', () => {
     const parts = [at('capacitor', 'C', 0, 0), at('inductor', 'L', 200, 0), at('impedance', 'Z', 0, 200), at('acVoltageSource', 'V', 200, 200), at('acCurrentSource', 'I', 400, 200)];
     for (const part of parts) expect(terminals(part)).toEqual({ a: { x: part.x - 40, y: part.y }, b: { x: part.x + 40, y: part.y } });
     expect(obstacles(parts)).toMatchSnapshot();
+  });
+});
+
+describe('given values', () => {
+  it('lists the typed fields in their order, blank ones left out', () => {
+    const source: EditorElement = { id: 'V1', kind: 'voltageSource', x: 0, y: 0, rotation: 0, internalResistance: '0{,}5\\Omega', u: '12V' };
+    expect(givenValues(source, FIELDS.voltageSource)).toEqual([
+      { symbol: 'U', latex: '12V' },
+      { symbol: 'R_i', latex: '0{,}5\\Omega' },
+    ]);
+    expect(givenValues({ ...source, u: '  ', internalResistance: undefined }, FIELDS.voltageSource)).toEqual([]);
+  });
+
+  it('shows only what the mode offers: an ideal wire none', () => {
+    const wire: EditorElement = { id: 'W1', kind: 'wire', x: 0, y: 0, x2: 40, y2: 0, rotation: 0, length: '10m' };
+    expect(givenValues(wire, FIELDS.wire)).toEqual([{ symbol: 'l', latex: '10m' }]);
+    expect(givenValues(wire, IDEAL_FIELDS.wire)).toEqual([]);
+  });
+
+  it('keeps the canvas-only fields away from the solver', () => {
+    const resistor: EditorElement = { id: 'R1', kind: 'resistor', x: 0, y: 0, rotation: 0, r: '1k\\Omega', shownAlso: ['power'] };
+    const request = toRequest([resistor], numberNodes([resistor]));
+    expect(request.elements[0]).not.toHaveProperty('shownAlso');
   });
 });
 
