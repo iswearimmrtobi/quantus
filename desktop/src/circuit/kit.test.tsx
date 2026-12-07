@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CircuitValue } from '../api';
-import { plainValue } from './kit';
+import { circuitKit, plainValue } from './kit';
 
 const value = (result: string | null, more: Partial<CircuitValue> = {}): CircuitValue => ({
   status: result === null ? 'unknown' : 'known',
@@ -27,5 +27,13 @@ describe('plain values', () => {
 
   it('writes an unknown value as a question mark, without a phase', () => {
     expect(plainValue('I', value(null, { phase: '0^{\\circ}' }))).toBe('I = ?');
+  });
+});
+
+describe('pasting', () => {
+  it('copies a part without its target and unknown: a circuit has one of each', () => {
+    const part = { id: 'R1', kind: 'resistor', x: 0, y: 0, rotation: 0, r: '1k\\Omega', target: { quantity: 'voltage', value: '5V' }, unknown: 'r' } as const;
+    const copy = circuitKit(['resistor']).pasted({ ...part }, [{ ...part }]);
+    expect(copy).toEqual({ id: 'R2', kind: 'resistor', x: 0, y: 0, rotation: 0, r: '1k\\Omega' });
   });
 });

@@ -1,5 +1,5 @@
 import type { TextKey } from '../i18n';
-import type { CircuitElement, CircuitRequest, ElementKind, KirchhoffElement, KirchhoffRequest, } from '../api';
+import type { CircuitElement, CircuitRequest, ElementKind, KirchhoffElement, KirchhoffRequest, ReverseParameter, ReverseRequest } from '../api';
 import {
   boundsOf,
   connectedPointsOf,
@@ -59,6 +59,16 @@ export interface EditorElement extends Omit<CircuitElement, 'kind' | 'a' | 'b'> 
   reversed?: boolean;
   /** Results this part shows on the canvas even where the switch over the canvas hides them. */
   shownAlso?: Quantity[];
+  /** Electronics: the value this part's U, I or P is to reach; one part of a circuit has one. */
+  target?: Target;
+  /** Electronics: the field reverse solving finds (a key of `REVERSIBLE`); its typed value is ignored. */
+  unknown?: string;
+}
+
+/** A target of reverse solving: a result of the part it sits on, and its value (LaTeX, with a unit). */
+export interface Target {
+  quantity: 'voltage' | 'current' | 'power';
+  value: string;
 }
 
 export type Terminal = 'a' | 'b' | 'wiper' | 'ground' | 'terminal';
@@ -240,13 +250,13 @@ export function numberNodes(elements: EditorElement[]): Nodes {
 }
 
 /** The editor-only fields never go to the solver. */
-const EDITOR_FIELDS = ['kind', 'x', 'y', 'rotation', 'x2', 'y2', 'bends', 'reversed', 'shownAlso'] as const;
+const EDITOR_FIELDS = ['kind', 'x', 'y', 'rotation', 'x2', 'y2', 'bends', 'reversed', 'shownAlso', 'target', 'unknown'] as const;
 
-/** The ID and the parameters the user typed; blank ones are left out, as missing. */
+/** The ID and the parameters the user typed; blank ones are left out, as missing, and so is the unknown. */
 function parametersOf(element: EditorElement): Record<string, unknown> {
   const parameters: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(element)) {
-    if ((EDITOR_FIELDS as readonly string[]).includes(key)) continue;
+    if ((EDITOR_FIELDS as readonly string[]).includes(key) || key === element.unknown) continue;
     if (typeof value === 'string' && value.trim() === '') continue;
     parameters[key] = value;
   }
@@ -363,7 +373,7 @@ export const SHOWN: Shown = { voltage: true, current: true, power: false, resist
 export function givenValues(element: EditorElement, fields: Field[]): { symbol: string; latex: string }[] {
   return fields.flatMap(({ key, symbol }) => {
     const value: unknown = (element as unknown as Record<string, unknown>)[key];
-    return typeof value === 'string' && value.trim() !== '' ? [{ symbol, latex: value.trim() }] : [];
+    return key !== element.unknown && typeof value === 'string' && value.trim() !== '' ? [{ symbol, latex: value.trim() }] : [];
   });
 }
 
@@ -531,4 +541,65 @@ export function fromFile(file: unknown): EditorElement[] {
     ...rest,
     rotation: typeof rotation === 'number' ? rotation : 0,
   }));
+}
+
+/** The fields reverse solving can find, per kind, with the engine's name of each. */
+export const REVERSIBLE: Partial<Record<EditorKind, Partial<Record<keyof CircuitElement, ReverseParameter>>>> = {
+  resistor: { r: 'resistance' },
+  wire: { rOverride: 'resistance', length: 'length', area: 'area' },
+  voltageSource: { u: 'voltage' },
+  currentSource: { i: 'current' },
+  powerLoad: { p: 'power' },
+  potentiometer: { rTotal: 'totalResistance', position: 'position' },
+  capacitor: { c: 'capacitance' },
+  inductor: { l: 'inductance' },
+  acVoltageSource: { u: 'voltage', f: 'frequency' },
+  acCurrentSource: { i: 'current', f: 'frequency' },
+};
+
+/** The engine's name of a field reverse solving can find in this part, or null. */
+export function reverseParameter(element: EditorElement, key: string): ReverseParameter | null {
+  return (REVERSIBLE[element.kind] as Record<string, ReverseParameter> | undefined)?.[key] ?? null;
+}
+
+const blank = (element: EditorElement, key: string) => {
+  const value: unknown = (element as unknown as Record<string, unknown>)[key];
+  return typeof value !== 'string' || value.trim() === '';
+};
+
+/**
+ * The fields of a part that are blank and could be solved for, when none is marked. A wire is
+ * left out (an ideal one has all of them blank), and so is a resistor given by its rating.
+ */
+function blankReversible(element: EditorElement): string[] {
+  if (element.kind === 'wire') return [];
+  if (element.kind === 'resistor' && !(blank(element, 'ratedU') && blank(element, 'ratedP'))) return [];
+  return Object.keys(REVERSIBLE[element.kind] ?? {}).filter((key) => blank(element, key));
+}
+
+/**
+ * The reverse request of a circuit: its one target, met by its one unknown. The unknown is the
+ * field marked as such, or else the circuit's only blank field that could be solved for. Null
+ * without a target; otherwise the request, or why there is none.
+ */
+export function reverseOf(elements: EditorElement[]): { request: ReverseRequest } | { reason: TextKey } | null {
+  const targets = elements.filter((e) => e.target && e.target.value.trim() !== '');
+  if (targets.length === 0) return null;
+  if (targets.length > 1) return { reason: 'target.several' };
+  const marked = elements.filter((e) => e.unknown !== undefined);
+  let unknown: { element: EditorElement; key: string };
+  if (marked.length > 1) return { reason: 'target.unknowns' };
+  if (marked.length === 1) {
+    unknown = { element: marked[0], key: marked[0].unknown! };
+  } else {
+    const blanks = elements.flatMap((element) => blankReversible(element).map((key) => ({ element, key })));
+    if (blanks.length === 0) return { reason: 'target.noBlank' };
+    if (blanks.length > 1) return { reason: 'target.severalBlank' };
+    unknown = blanks[0];
+  }
+  const parameter = reverseParameter(unknown.element, unknown.key);
+  if (!parameter) return { reason: 'target.notReversible' };
+  const [part] = targets;
+  const { quantity, value } = part.target!;
+  return { request: { element: unknown.element.id, parameter, measure: { kind: quantity, element: part.id }, value: value.trim() } };
 }

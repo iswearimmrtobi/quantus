@@ -13,6 +13,7 @@ import {
   newElement,
   numberNodes,
   obstacles,
+  reverseOf,
   terminals,
   toFile,
   toRequest,
@@ -213,6 +214,62 @@ describe('given values', () => {
     const resistor: EditorElement = { id: 'R1', kind: 'resistor', x: 0, y: 0, rotation: 0, r: '1k\\Omega', shownAlso: ['power'] };
     const request = toRequest([resistor], numberNodes([resistor]));
     expect(request.elements[0]).not.toHaveProperty('shownAlso');
+  });
+});
+
+describe('reverse requests', () => {
+  // A divider: 12 V over R1 and R2; R2 blank.
+  const divider = (r2: Partial<EditorElement> = {}, r1: Partial<EditorElement> = {}): EditorElement[] => [
+    at('voltageSource', 'V1', 0, 40, 1, { u: '12V' }),
+    at('resistor', 'R1', 80, 0, 0, { r: '1k\\Omega', ...r1 }),
+    at('resistor', 'R2', 160, 40, 1, r2),
+  ];
+
+  it('has none without a target, or with a blank one', () => {
+    expect(reverseOf(divider())).toBeNull();
+    expect(reverseOf(divider({ target: { quantity: 'voltage', value: ' ' } }))).toBeNull();
+  });
+
+  it('solves for the only blank field when none is marked', () => {
+    expect(reverseOf(divider({ target: { quantity: 'voltage', value: ' 5V ' } }))).toEqual({
+      request: { element: 'R2', parameter: 'resistance', measure: { kind: 'voltage', element: 'R2' }, value: '5V' },
+    });
+  });
+
+  it('ignores blank fields that cannot be solved for, ideal wires and rated resistors', () => {
+    const elements = [
+      ...divider({}, { target: { quantity: 'current', value: '2mA' } }),
+      wire('W1', 0, 0, 80, 0),
+      at('resistor', 'R3', 240, 40, 1, { ratedU: '230V', ratedP: '100W' }),
+    ];
+    expect(reverseOf(elements)).toEqual({
+      request: { element: 'R2', parameter: 'resistance', measure: { kind: 'current', element: 'R1' }, value: '2mA' },
+    });
+  });
+
+  it('solves for the marked field, its typed value ignored', () => {
+    const elements = divider({ r: '2k\\Omega' }, { unknown: 'r', target: { quantity: 'power', value: '10mW' } });
+    expect(reverseOf(elements)).toEqual({
+      request: { element: 'R1', parameter: 'resistance', measure: { kind: 'power', element: 'R1' }, value: '10mW' },
+    });
+    expect(toRequest(elements, numberNodes(elements)).elements.find((e) => e.id === 'R1')).not.toHaveProperty('r');
+  });
+
+  it('finds C, L and f in an AC circuit', () => {
+    const elements = [
+      at('acVoltageSource', 'V1', 0, 40, 1, { u: '10V', unknown: 'f' }),
+      at('capacitor', 'C1', 80, 0, 0, { c: '1\\mu F', target: { quantity: 'voltage', value: '5V' } }),
+    ];
+    expect(reverseOf(elements)).toMatchObject({ request: { element: 'V1', parameter: 'frequency' } });
+  });
+
+  it('says why when it cannot build one', () => {
+    const target = { quantity: 'voltage', value: '5V' } as const;
+    expect(reverseOf(divider({ target }, { target }))).toEqual({ reason: 'target.several' });
+    expect(reverseOf(divider({ target, r: '1k\\Omega' }))).toEqual({ reason: 'target.noBlank' });
+    expect(reverseOf(divider({ target }, { r: '' }))).toEqual({ reason: 'target.severalBlank' });
+    expect(reverseOf(divider({ target, unknown: 'r' }, { unknown: 'r' }))).toEqual({ reason: 'target.unknowns' });
+    expect(reverseOf(divider({ target, unknown: 'ratedU' }))).toEqual({ reason: 'target.notReversible' });
   });
 });
 

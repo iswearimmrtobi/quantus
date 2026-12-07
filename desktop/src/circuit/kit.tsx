@@ -93,7 +93,9 @@ export function circuitKit(palette: EditorKind[]): PartKit<EditorElement, Editor
     pasted: (element, into) => {
       if (!palette.includes(element.kind)) return null;
       if (element.kind === 'terminal' && into.filter((e) => e.kind === 'terminal').length >= 2) return null;
-      return { ...element, id: freshId(into, element.kind) };
+      // A circuit has one target and one unknown, so a copy has neither.
+      const { target: _target, unknown: _unknown, ...copy } = element;
+      return { ...copy, id: freshId(into, element.kind) };
     },
     pins: ends,
     // A ground and a terminal are moved by their one point; no wire starts there.
