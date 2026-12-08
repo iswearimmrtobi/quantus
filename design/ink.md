@@ -138,7 +138,7 @@ also ends the editor's "pen hovering" for palm rejection, since the page sees no
 |---|---|---|
 | Eraser end | `pointerTool` is `eraser` (§1.3) | deletes the parts, wires and notes it touches (§3) |
 | Barrel button | `pointerType === 'pen'` and `buttons & 2` | nothing yet; kept free for a later use |
-| Apple Pencil | has neither | scribble over a thing (E3) |
+| Apple Pencil | has neither | scribble over a thing (§4.3) |
 
 ---
 
@@ -256,6 +256,24 @@ element, not in the history. `InkBatch` holds the pending strokes of one editor.
 - **Until stage C** `circuitInk` keeps each cluster as an ink note.
 - **The editor's message** (`flash`, 5 s): a reading may return a text key; it shows in the status
   bar's note when the host's status has none.
+
+### 4.3 Scribble to delete (`src/ink/scratch.ts`, `src/schematic/scribble.ts`)
+
+A finished stroke is checked before it goes into the batch. When it is a scribble and covers
+something, it deletes that and is not kept; a scribble over nothing is ink.
+
+- **A scribble** (`isScratch`, ported from RInk's `scratch.rs`): along the principal axis of its
+  path, the pen turns back at least 4 times, each after travelling 40 % of the extent, and sharply
+  (the path 15 % of the extent before and after a turn at least 140° apart); the extent is at least
+  16 screen px. A resistor's zigzag goes back and forth across its axis, not along it, and circles,
+  coils and letters such as W, M and Z turn back too few times or too softly.
+- **What it covers** (`scribbled`, `scribbledStrokes`), within its convex hull: a part or a note
+  with at least half its body (grown by 2 px, so a note that is a line has an area); a wire with
+  one of its segments crossed at least twice by the stroke; a pending stroke with more than half
+  of its points.
+- **Then:** the parts, wires and notes go through `editing.remove`, one step of the history, and
+  the status bar says *Scribbled out; Ctrl+Z brings it back*; the pending strokes it covers are
+  dropped from the batch.
 
 ---
 

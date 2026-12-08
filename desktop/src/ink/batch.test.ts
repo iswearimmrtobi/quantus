@@ -60,6 +60,19 @@ describe('the batch', () => {
     expect(flushed).toHaveLength(1);
   });
 
+  it('drops the strokes a scribble cancels, and with none left reads nothing', () => {
+    const { batch, flushed } = make();
+    const [a, b, c] = [stroke(0, [0, 0]), stroke(100, [9, 9]), stroke(200, [5, 5])];
+    expect(batch.drop([a])).toBe(false);
+    batch.add(a);
+    batch.add(b);
+    expect(batch.drop([a, c])).toBe(true);
+    expect(batch.pending).toEqual([b]);
+    batch.drop([b]);
+    vi.advanceTimersByTime(1000);
+    expect(flushed).toEqual([]);
+  });
+
   it('forgets the pending strokes when cleared, and ignores empty strokes', () => {
     const { batch, flushed } = make();
     batch.add([]);

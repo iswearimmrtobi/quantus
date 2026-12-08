@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import { useT, type TextKey } from '../i18n';
 import { InkBatch } from '../ink/batch';
 import { isPen, pointerTool } from '../ink/device';
+import { isScratch } from '../ink/scratch';
 import type { Stroke } from '../ink/strokes';
 import { useSchematicEditing } from './editing';
 import { copyParts, pasteParts } from './clipboard';
@@ -14,6 +15,7 @@ import type { PartKit } from './kit';
 import { labelStyle, useLabelPlacements, useLabelSizes, type CanvasLabel } from './labels';
 import { DragGhost, JunctionDots, LeaderLines, PlacedPart, polylinePoints, WirePart } from './parts';
 import { schematicPicture } from './picture';
+import { scribbled, scribbledStrokes } from './scribble';
 import { setCanvasShortcuts } from './shortcuts';
 import { StatusBar } from './StatusBar';
 import { crossingFrames, frameAround, frameLayouts, hiddenByFrames, renamedInFrames, type Frame } from './frames';
@@ -210,7 +212,8 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
     onTap,
     tapOnly: kit.tapOnly,
     tidy: (next) => (kit.mergeable ? mergedWires(next, kit.pins, kit.joining, kit.mergeable) : { elements: next, into: new Map() }),
-    onInk: (stroke) => batch.add(stroke),
+    // A scribble over what is there deletes it; any other stroke waits in the batch.
+    onInk: (stroke) => scratchOut(stroke) || batch.add(stroke),
   });
   const { selection, inspected, drag, remove } = editing;
   dragging.current = drag !== null;
@@ -237,6 +240,23 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
   }, [preview, elements, hidden]);
   const frameLayout = useMemo(() => frameLayouts(frames, preview ?? elements, kit), [frames, preview, elements, kit]);
   const ends = useMemo(() => drawn.flatMap(kit.pins), [drawn, kit]);
+  /**
+   * Deletes what the scribble `stroke` covers, the parts, wires and notes as one step of the
+   * history, and cancels the pending strokes under it. False when it is no scribble or covers
+   * nothing: then it is ink.
+   */
+  const scratchOut = (stroke: Stroke): boolean => {
+    if (!isScratch(stroke, view.zoom)) return false;
+    const ids = scribbled(kit.body, drawn, stroke);
+    const strokes = scribbledStrokes(batch.pending, stroke);
+    if (!ids.length && !strokes.length) return false;
+    batch.drop(strokes);
+    if (ids.length) {
+      remove(ids);
+      setFlash('schematic.scribbled');
+    }
+    return true;
+  };
   const joining = useMemo(() => kit.joining(drawn), [drawn, kit]);
   const connected = useMemo(() => connectedPointsOf(ends, joining), [ends, joining]);
   const dots = useMemo(() => junctionDotsOf(kit.dotEnds?.(drawn) ?? ends, joining), [drawn, ends, joining, kit]);

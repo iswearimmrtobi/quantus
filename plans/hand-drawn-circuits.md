@@ -823,9 +823,14 @@ when the host gives none. Ink uses it:
 ### E3 Eraser and scribble
 - [x] The pen's eraser end deletes the notes, parts and wires they
   touch, through `tapTarget` (`schematic/taps.ts`) and `editing.remove`. One step per erase stroke.
-- [ ] Scribble to delete, as under Decisions. A flash names what was deleted, so undo is
+- [x] Scribble to delete, as under Decisions. A flash names what was deleted, so undo is
   discoverable.
+  - Landed early (after B5), at the user's wish, as RInk's scratch-out (`ink/scratch.ts`) and the
+    covering in `schematic/scribble.ts`; the flash says "Scribbled out; Ctrl+Z brings it back".
+    Until stage C's arbiter there is no "zigzag on a wire is a resistor" question: a zigzag is no
+    scratch by its axis. Spec in `design/ink.md` §4.3.
 - [ ] Tests and the corpus' scribble class.
+  - Tests on the synthetic shapes landed; the corpus class waits for recordings.
 
 ### E4 Docs, changelog, checks
 - [ ] `docs/docs/guides/hand-drawing.md` (new):

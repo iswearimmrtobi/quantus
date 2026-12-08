@@ -49,6 +49,17 @@ export class InkBatch {
     return true;
   }
 
+  /** Drops the pending strokes of `strokes` (a scribble over them); false when none was pending. */
+  drop(strokes: readonly Stroke[]): boolean {
+    const kept = this.strokes.filter((stroke) => !strokes.includes(stroke));
+    if (kept.length === this.strokes.length) return false;
+    this.strokes = kept;
+    if (this.strokes.length) this.restart();
+    else this.stop();
+    this.events.change?.(this.strokes);
+    return true;
+  }
+
   /** Reads the pending strokes now, if there are any. */
   flush() {
     this.stop();
