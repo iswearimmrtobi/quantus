@@ -209,6 +209,7 @@ imports the editors or Tauri.
 | `convexHull`, `minAreaRect` | the hull (monotone chain) and the smallest turned rectangle around it |
 | `fitEllipse` | the direct least-squares ellipse (Fitzgibbon; Halíř and Flusser's stable form) |
 | `corners(points, params)` | the corners of a closed stroke: RDP vertices taken as a loop, weak turns dropped, short edges merged, spikes where the pen doubled back removed |
+| `isBounce(last, next, params)`, `debounced(strokes, params)` | a pen bounce: `next` starts within `bounceTime` and `bounceGap` of `last`'s end and lasts less than `bounceDuration`; `debounced` joins each onto the stroke before it |
 
 The geometry is ported from RInk (`shape/fit.rs`, `shape/mod.rs`, `geom/smooth.rs`), which its
 author relicensed under MIT for this; the file's header says so. Resampling is new.
@@ -224,6 +225,12 @@ Every threshold lives in `InkParams` (`src/ink/params.ts`), modelled on RInk's
 | `simplifyEpsilon` | 0.04 | RDP ε for corners, × the box's diagonal |
 | `cornerMerge` | 0.1 | edges shorter than this × the diagonal (or 1.5 × the start–end gap) merge |
 | `cornerMinTurn` | 30° | weaker turns are no corners |
+| `bounceTime`, `bounceGap`, `bounceDuration` | 30 ms, 8 px, 20 ms | a pen bounce (see below) |
+
+**Pen bounce.** On the Surface under Linux, about one stroke in ten is followed by a ghost: the pen
+touches down again as it lifts, about 11 ms after the end and within 5 px of it, for 8 to 15 ms
+and 2 or 3 samples. A dot drawn on purpose lasts 48 ms or more. Such a ghost belongs to the stroke
+before it.
 
 Tests generate strokes with `src/ink/synthetic.ts`: seeded lines, boxes, ellipses and circles,
 zigzags, coils and scribbles with a slow wobble and jitter, closed shapes ending with the pen held

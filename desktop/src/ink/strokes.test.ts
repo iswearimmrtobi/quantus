@@ -5,8 +5,10 @@ import {
   convexHull,
   corners,
   cubicRoots,
+  debounced,
   distance,
   fitEllipse,
+  isBounce,
   minAreaRect,
   outlineDistance,
   pathLength,
@@ -194,5 +196,34 @@ describe('corners and synthetic strokes', () => {
     expect(box({ x: 0, y: 0 }, 40, 20, 0, { seed: 4 })).not.toEqual(a);
     // Time goes forward.
     expect(a.every((p, i) => i === 0 || p.t > a[i - 1].t)).toBe(true);
+  });
+
+  describe('pen bounce', () => {
+    // Points `[x, y, t]`, as the corpus records them (Surface, Linux).
+    const at = (...xyt: [number, number, number][]): Stroke => xyt.map(([x, y, t]) => ({ x, y, t, p: 0.5 }));
+    const wire = at([300, 160, 3600], [350, 160, 3700], [391.5, 161.2, 3757]);
+
+    it('joins a stroke that touches down again right at the end', () => {
+      const bounce = at([392.4, 165.2, 3768], [392.6, 165.6, 3783]);
+      expect(isBounce(wire, bounce)).toBe(true);
+      const out = debounced([wire, bounce]);
+      expect(out).toHaveLength(1);
+      expect(out[0]).toHaveLength(5);
+    });
+
+    it('keeps the dot of an i or j, which lasts longer', () => {
+      const stem = at([100, 100, 0], [100, 140, 115]);
+      const dot = at([101, 92, 120], [101.5, 92, 145], [101.6, 92.2, 169]);
+      expect(debounced([stem, dot])).toHaveLength(2);
+    });
+
+    it('keeps a short stroke that starts later or further away', () => {
+      expect(isBounce(wire, at([392, 162, 3800], [392.5, 162, 3810]))).toBe(false);
+      expect(isBounce(wire, at([402, 161, 3768], [402.5, 161, 3778]))).toBe(false);
+    });
+
+    it('asks at pen-down with the first point alone', () => {
+      expect(isBounce(wire, at([392, 163, 3770]))).toBe(true);
+    });
   });
 });

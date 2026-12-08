@@ -52,6 +52,30 @@ export function pathLength(points: readonly XY[]): number {
   return length;
 }
 
+/**
+ * Whether `next` is a pen bounce at the end of `last` (see `InkParams.bounceTime`): it starts right
+ * after `last` ends, next to its end, and is over almost at once. `next` may still be growing; pass
+ * its first point alone to ask at pen-down whether it may be one.
+ */
+export function isBounce(last: Stroke, next: Stroke, params: InkParams = INK_PARAMS): boolean {
+  const end = last[last.length - 1];
+  const start = next[0];
+  if (!end || !start) return false;
+  const gap = start.t - end.t;
+  return gap >= 0 && gap <= params.bounceTime && distance(end, start) <= params.bounceGap && next[next.length - 1].t - start.t < params.bounceDuration;
+}
+
+/** `strokes` with every pen bounce joined onto the stroke before it; dots drawn on purpose stay. */
+export function debounced(strokes: readonly Stroke[], params: InkParams = INK_PARAMS): Stroke[] {
+  const out: Stroke[] = [];
+  for (const stroke of strokes) {
+    const last = out[out.length - 1];
+    if (last && isBounce(last, stroke, params)) out[out.length - 1] = [...last, ...stroke];
+    else out.push(stroke);
+  }
+  return out;
+}
+
 /** The smallest axis-aligned box around `points`; an empty box at the origin for none. */
 export function boxOf(points: readonly XY[]): Box {
   if (!points.length) return { x: 0, y: 0, w: 0, h: 0 };

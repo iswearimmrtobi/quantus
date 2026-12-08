@@ -23,6 +23,17 @@ export interface InkParams {
   clusterGap: number;
   /** Clusters: strokes drawn more than this apart (ms, the end of one to the start of the next) do not. */
   clusterTime: number;
+  /**
+   * Pen bounce: a stroke that starts within `bounceTime` ms and `bounceGap` px of the last one's end,
+   * and lasts less than `bounceDuration` ms, is the pen touching down again as it lifts: it belongs
+   * to that stroke. Measured on the Surface under Linux: such strokes start about 11 ms after the end,
+   * within 5 px, and last 8 to 15 ms; a dot drawn on purpose lasts 48 ms or more.
+   */
+  bounceTime: number;
+  /** Pen bounce: see `bounceTime`; px (screen px in the editor, box px in the corpus). */
+  bounceGap: number;
+  /** Pen bounce: see `bounceTime`; ms. */
+  bounceDuration: number;
 }
 
 /** The defaults: RInk's thresholds where it has them; tune them with the corpus. */
@@ -35,4 +46,7 @@ export const INK_PARAMS: InkParams = {
   pause: 500,
   clusterGap: 40,
   clusterTime: 3000,
+  bounceTime: 30,
+  bounceGap: 8,
+  bounceDuration: 20,
 };
