@@ -1,6 +1,7 @@
-import { useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { drawnPath, inRectangle, pinAcrossAt, movedBy, pointKey, rotatedQuarter, wireEnds, withPath, type Path, type Placeable, type Point } from './geometry';
 import { attachments, followed, pulledEnd, touchesNewWire, wireContacts, type Attachment, type Merged } from './wiring';
+import { HOLD, pinched, withinSlop } from './gestures';
 import type { useCanvasView, View } from './view';
 
 export type Drag<E> =
@@ -20,7 +21,14 @@ export type Drag<E> =
    */
   | { type: 'draw'; from: Point; to: Point; across: boolean | null; path: Path; tapped?: E }
   | { type: 'marquee'; from: Point; to: Point }
-  | { type: 'pan'; from: Point; origin: View };
+  /**
+   * `from`: where the pointer went down, client px. `touch`: a finger on empty canvas, with the
+   * drawing point it went down on and whether it has left the tap's tolerance; held still, it turns
+   * into a selection rectangle.
+   */
+  | { type: 'pan'; from: Point; origin: View; touch?: { at: Point; moved: boolean } }
+  /** Two fingers: `ids` their pointers, `from` where they went down (canvas px), `origin` the view then. */
+  | { type: 'pinch'; ids: [number, number]; from: [Point, Point]; origin: View };
 
 interface Editing<E extends Placeable> {
   elements: E[];
@@ -57,6 +65,15 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
   const inspected = inspectedId !== null && selection.length === 1 && selection[0] === inspectedId ? inspectedId : null;
   /** The last tap on a part, to tell a double click. */
   const lastTap = useRef<{ id: string; time: number } | null>(null);
+  /** The timer of a finger held on empty canvas, and the drag as it is now, for when it fires. */
+  const holdTimer = useRef<number | null>(null);
+  const latestDrag = useRef(drag);
+  latestDrag.current = drag;
+  const stopHold = () => {
+    if (holdTimer.current !== null) window.clearTimeout(holdTimer.current);
+    holdTimer.current = null;
+  };
+  useEffect(() => stopHold, []);
   const { view, setView, toDrawing, toGrid } = canvasView;
 
   /** Selects a part alone and opens its inspector. */
@@ -138,13 +155,30 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
     setDrag({ type: 'draw', from, to: from, across: null, path: [from, from], tapped });
   };
 
-  /** Left on empty canvas draws a selection rectangle; the middle or right button moves the canvas. */
+  /**
+   * Left on empty canvas draws a selection rectangle; the middle or right button moves the canvas.
+   * A finger moves the canvas, and held still it draws a selection rectangle.
+   */
   const startCanvas = (event: ReactPointerEvent) => {
     capture(event);
     canvas.current?.focus();
     if (event.button === 1 || event.button === 2) {
       event.preventDefault();
       setDrag({ type: 'pan', from: { x: event.clientX, y: event.clientY }, origin: view });
+      return;
+    }
+    if (event.pointerType === 'touch') {
+      const at = toDrawing(event);
+      setDrag({ type: 'pan', from: { x: event.clientX, y: event.clientY }, origin: view, touch: { at, moved: false } });
+      stopHold();
+      holdTimer.current = window.setTimeout(() => {
+        holdTimer.current = null;
+        const now = latestDrag.current;
+        if (now?.type !== 'pan' || !now.touch || now.touch.moved) return;
+        setSelection([]);
+        setInspected(null);
+        setDrag({ type: 'marquee', from: now.touch.at, to: now.touch.at });
+      }, HOLD);
       return;
     }
     const from = toDrawing(event);
@@ -154,8 +188,14 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
   };
 
   const onMove = (event: ReactPointerEvent) => {
-    if (!drag) return;
+    if (!drag || drag.type === 'pinch') return;
     if (drag.type === 'pan') {
+      // A finger moves the canvas only once it has left the tap's tolerance; then it is no hold.
+      if (drag.touch && !drag.touch.moved) {
+        if (withinSlop(drag.from, { x: event.clientX, y: event.clientY })) return;
+        stopHold();
+        setDrag({ ...drag, touch: { ...drag.touch, moved: true } });
+      }
       setView({ ...drag.origin, x: drag.origin.x + event.clientX - drag.from.x, y: drag.origin.y + event.clientY - drag.from.y });
       return;
     }
@@ -195,6 +235,7 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
   };
 
   const onUp = () => {
+    stopHold();
     if (drag?.type === 'draw' && pointKey(drag.from) !== pointKey(drag.to)) {
       const wire = withPath(newWire(elements, drag.from, drag.to), drag.path);
       onChange(tidied([...elements, wire], [wire.id]));
@@ -205,6 +246,10 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
       inspect(drag.tapped.id);
     } else if (drag?.type === 'marquee') {
       setSelection(inRectangle(elements, drag.from, drag.to, pins));
+    } else if (drag?.type === 'pan' && drag.touch && !drag.touch.moved) {
+      // A finger tapped on empty canvas, as a click there: nothing is chosen.
+      setSelection([]);
+      setInspected(null);
     } else if (drag?.type === 'end' && !drag.moved) {
       inspect(drag.id);
     } else if (drag?.type === 'move' && !drag.moved && drag.origins.size === 1) {
@@ -230,6 +275,26 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
     if (double) inspect(element.id);
   };
 
+  /** Whether a second finger may take over: nothing has been changed by the drag yet. */
+  const canPinch = () => !drag || drag.type === 'pan' || drag.type === 'marquee' || drag.type === 'draw' || ((drag.type === 'move' || drag.type === 'end') && !drag.moved);
+
+  /** Two fingers went down, at `points` (canvas px): they pan and zoom from now on. */
+  const startPinch = (ids: [number, number], points: [Point, Point]) => {
+    stopHold();
+    setDrag({ type: 'pinch', ids, from: points, origin: view });
+  };
+
+  /** The two fingers of the pinch are at `points` (canvas px) now. */
+  const pinchTo = (points: [Point, Point]) => {
+    if (drag?.type === 'pinch') setView(pinched(drag.origin, drag.from, points));
+  };
+
+  /** Ends the drag without doing what letting go would. */
+  const cancel = () => {
+    stopHold();
+    setDrag(null);
+  };
+
   return {
     selection,
     setSelection,
@@ -250,5 +315,9 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
     startCanvas,
     onMove,
     onUp,
+    canPinch,
+    startPinch,
+    pinchTo,
+    cancel,
   };
 }

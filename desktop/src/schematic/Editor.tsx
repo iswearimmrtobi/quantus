@@ -215,6 +215,58 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
   };
   const tapping = readOnly && tapKinds.size > 0;
 
+  /**
+   * The pointers down on the canvas (client px, by `pointerId`), and the one the drag follows: the
+   * first one down. A second finger pinches; any other pointer down meanwhile is ignored.
+   */
+  const pointers = useRef(new Map<number, { x: number; y: number; type: string }>());
+  const dragPointer = useRef<number | null>(null);
+  const onCanvas = (ids: [number, number]): [Point, Point] => {
+    const box = canvas.current!.getBoundingClientRect();
+    const at = (id: number) => {
+      const p = pointers.current.get(id)!;
+      return { x: p.x - box.left, y: p.y - box.top };
+    };
+    return [at(ids[0]), at(ids[1])];
+  };
+  /** Runs before the parts see the press: a second finger starts a pinch instead. */
+  const onPointerDownCapture = (event: ReactPointerEvent) => {
+    // A primary pointer forgets the others of its type, so one whose release was lost cannot block
+    // the canvas.
+    if (event.isPrimary) for (const [id, p] of pointers.current) if (p.type === event.pointerType) pointers.current.delete(id);
+    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY, type: event.pointerType });
+    canvas.current?.setPointerCapture(event.pointerId);
+    if (pointers.current.size === 1) {
+      dragPointer.current = event.pointerId;
+      return;
+    }
+    event.stopPropagation();
+    const touches = [...pointers.current].filter(([, p]) => p.type === 'touch').map(([id]) => id);
+    // Fitted views keep no gestures.
+    if (event.pointerType !== 'touch' || touches.length !== 2 || pointers.current.size !== 2 || fitted || !editing.canPinch()) return;
+    setPressed(null);
+    const ids: [number, number] = [touches[0], touches[1]];
+    editing.startPinch(ids, onCanvas(ids));
+  };
+  /** Whether the event is of a pointer the canvas ignores: one that went down after the first. */
+  const ignored = (event: ReactPointerEvent) => {
+    if (pointers.current.has(event.pointerId)) pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY, type: event.pointerType });
+    if (drag?.type === 'pinch') return true;
+    return dragPointer.current !== null && pointers.current.size > 0 && event.pointerId !== dragPointer.current;
+  };
+  /** A pointer let go or lost: the pinch ends with either finger. */
+  const released = (event: ReactPointerEvent) => {
+    const pinch = drag?.type === 'pinch' && drag.ids.includes(event.pointerId);
+    const own = event.pointerId === dragPointer.current;
+    pointers.current.delete(event.pointerId);
+    if (!pointers.current.size) dragPointer.current = null;
+    if (pinch) {
+      editing.cancel();
+      endDrag();
+    }
+    return own && !pinch;
+  };
+
   const { sizes, measure } = useLabelSizes();
   // Labels keep clear of the frames' labels and terminals, not of their outlines.
   const frameMarks = useMemo(
@@ -404,20 +456,27 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
             onKeyDown={onKeyDown}
             onFocus={onFocus}
             onBlur={onBlur}
+            onPointerDownCapture={onPointerDownCapture}
             onPointerMove={(event) => {
+              if (ignored(event)) {
+                if (drag?.type === 'pinch' && drag.ids.includes(event.pointerId)) editing.pinchTo(onCanvas(drag.ids));
+                return;
+              }
               // Off what was pressed, the tap would not count: the highlight goes.
               if (pressed && !sameTarget(pressed, targetAt(event))) setPressed(null);
               editing.onMove(event);
             }}
             onPointerUp={(event) => {
+              if (!released(event)) return;
               if (pressed && sameTarget(pressed, targetAt(event))) tapped(pressed);
               setPressed(null);
               editing.onUp();
               endDrag();
             }}
-            onPointerCancel={() => {
+            onPointerCancel={(event) => {
+              if (!released(event)) return;
               setPressed(null);
-              editing.setDrag(null);
+              editing.cancel();
               endDrag();
             }}
             onPointerDown={(event) => {
