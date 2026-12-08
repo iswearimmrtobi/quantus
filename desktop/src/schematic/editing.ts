@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { drawnPath, inRectangle, pinAcrossAt, movedBy, pointKey, rotatedQuarter, wireEnds, withPath, type Path, type Placeable, type Point } from './geometry';
 import { attachments, followed, pulledEnd, touchesNewWire, wireContacts, type Attachment, type Merged } from './wiring';
-import { HOLD, pinched, withinSlop } from './gestures';
+import type { InkPoint, Stroke } from '../ink/strokes';
+import { HOLD, pinched, TAP_TIME, withinSlop } from './gestures';
 import type { useCanvasView, View } from './view';
 
 export type Drag<E> =
@@ -27,6 +28,12 @@ export type Drag<E> =
    * into a selection rectangle.
    */
   | { type: 'pan'; from: Point; origin: View; touch?: { at: Point; moved: boolean } }
+  /**
+   * A pen stroke being drawn (or the mouse or a finger with the ink tool), in drawing coordinates.
+   * `from`: where it went down, client px; `time`: when (`performance.now()`); `moved`: whether it
+   * left the tap's tolerance, and so is ink, not a tap or a hold.
+   */
+  | { type: 'ink'; points: InkPoint[]; from: Point; time: number; moved: boolean }
   /** Two fingers: `ids` their pointers, `from` where they went down (canvas px), `origin` the view then. */
   | { type: 'pinch'; ids: [number, number]; from: [Point, Point]; origin: View };
 
@@ -47,7 +54,12 @@ interface Editing<E extends Placeable> {
   tapOnly?(element: E): boolean;
   /** The drawing tidied after a change: wires that meet end to end merged, say. */
   tidy?(elements: E[]): Merged<E>;
+  /** A pen stroke drawn to its end. */
+  onInk?(stroke: Stroke): void;
 }
+
+/** An ink sample of a pointer event, at `at` in drawing coordinates. */
+const inkPoint = (at: Point, event: PointerEvent): InkPoint => ({ x: at.x, y: at.y, t: event.timeStamp, p: event.pressure > 0 ? event.pressure : 0.5 });
 
 /** The longest pause between the two taps of a double click, ms. */
 const DOUBLE_TAP = 400;
@@ -57,7 +69,7 @@ const DOUBLE_TAP = 400;
  * (an L, or between two pins a wire that turns halfway), the selection rectangle and moving the
  * canvas. The wires on a moved or turned part's pins follow it.
  */
-export function useSchematicEditing<E extends Placeable>({ elements, onChange, canvas, view: canvasView, pins, newWire, turned, onTap, tapOnly, tidy }: Editing<E>) {
+export function useSchematicEditing<E extends Placeable>({ elements, onChange, canvas, view: canvasView, pins, newWire, turned, onTap, tapOnly, tidy, onInk }: Editing<E>) {
   const [selection, setSelection] = useState<string[]>([]);
   const [drag, setDrag] = useState<Drag<E> | null>(null);
   /** The part whose inspector is open; it stays open only while that part alone is selected. */
@@ -74,6 +86,20 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
     holdTimer.current = null;
   };
   useEffect(() => stopHold, []);
+  /**
+   * A pen press not decided yet: the starters (`startMove`, …) only note here what a hold on its
+   * place would start and what a tap there does, and `held` the part a hold would move.
+   */
+  const penPress = useRef<{ hold?: () => void; tap?: () => void; held?: string } | null>(null);
+  /** The part held by the pen, highlighted from the moment the hold is felt until it is let go. */
+  const [held, setHeld] = useState<string | null>(null);
+  /** Under a pen press, notes `hold` and `tap` instead of starting; returns whether it did. */
+  const deferred = (event: ReactPointerEvent, hold: () => void, tap: () => void, heldId?: string) => {
+    if (!penPress.current) return false;
+    event.stopPropagation();
+    penPress.current = { hold, tap, held: heldId };
+    return true;
+  };
   const { view, setView, toDrawing, toGrid } = canvasView;
 
   /** Selects a part alone and opens its inspector. */
@@ -120,8 +146,16 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
   const capture = (event: ReactPointerEvent) => canvas.current?.setPointerCapture(event.pointerId);
 
   // Only the left button works on parts; the others fall through to the canvas and move it.
-  const startMove = (event: ReactPointerEvent, element: E) => {
+  const startMove = (event: ReactPointerEvent, element: E): void => {
     if (event.button !== 0) return;
+    const tapPart = () => {
+      // As a click: a part of the selection keeps it, any other becomes the selection.
+      const group = selection.includes(element.id) ? selection : [element.id];
+      setSelection(group);
+      if (element.id !== inspectedId) setInspected(null);
+      if (group.length === 1) tap(element);
+    };
+    if (deferred(event, () => startMove(event, element), tapPart, element.id)) return;
     event.stopPropagation();
     capture(event);
     // Grabbing a part of the selection moves all of it; any other part becomes the selection.
@@ -138,8 +172,9 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
     });
   };
 
-  const startEnd = (event: ReactPointerEvent, element: E, end: 'a' | 'b') => {
+  const startEnd = (event: ReactPointerEvent, element: E, end: 'a' | 'b'): void => {
     if (event.button !== 0) return;
+    if (deferred(event, () => startEnd(event, element, end), () => inspect(element.id), element.id)) return;
     event.stopPropagation();
     capture(event);
     setSelection([element.id]);
@@ -148,8 +183,9 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
   };
 
   /** Draws a wire from `from`; pressed on a wire (`tapped`), a tap without moving chooses that wire. */
-  const startDraw = (event: ReactPointerEvent, from: Point, tapped?: E) => {
+  const startDraw = (event: ReactPointerEvent, from: Point, tapped?: E): void => {
     if (event.button !== 0) return;
+    if (deferred(event, () => startDraw(event, from, tapped), () => tapped && inspect(tapped.id))) return;
     event.stopPropagation();
     capture(event);
     setDrag({ type: 'draw', from, to: from, across: null, path: [from, from], tapped });
@@ -162,6 +198,12 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
   const startCanvas = (event: ReactPointerEvent) => {
     capture(event);
     canvas.current?.focus();
+    // A pen held on empty canvas draws a selection rectangle; tapped, it clears the selection.
+    const clear = () => {
+      setSelection([]);
+      setInspected(null);
+    };
+    if (deferred(event, () => startMarquee(event), clear)) return;
     if (event.button === 1 || event.button === 2) {
       event.preventDefault();
       setDrag({ type: 'pan', from: { x: event.clientX, y: event.clientY }, origin: view });
@@ -181,14 +223,55 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
       }, HOLD);
       return;
     }
+    startMarquee(event);
+  };
+
+  const startMarquee = (event: ReactPointerEvent) => {
     const from = toDrawing(event);
     setSelection([]);
     setInspected(null);
     setDrag({ type: 'marquee', from, to: from });
   };
 
+  /**
+   * A pen goes down (or the mouse or a finger with the ink tool): a stroke, unless it is let go
+   * at once (a tap) or held still (a hold), which do what the starters noted for its place.
+   */
+  const startInk = (event: ReactPointerEvent) => {
+    canvas.current?.focus();
+    penPress.current = {};
+    setHeld(null);
+    setDrag({ type: 'ink', points: [inkPoint(toDrawing(event), event.nativeEvent)], from: { x: event.clientX, y: event.clientY }, time: performance.now(), moved: false });
+    stopHold();
+    holdTimer.current = window.setTimeout(() => {
+      holdTimer.current = null;
+      const now = latestDrag.current;
+      const press = penPress.current;
+      if (now?.type !== 'ink' || now.moved || !press) return;
+      penPress.current = null;
+      if (press.held) setHeld(press.held);
+      // Held on what has no hold (a frame's label), the press does nothing more.
+      if (press.hold) press.hold();
+      else setDrag(null);
+    }, HOLD);
+  };
+
   const onMove = (event: ReactPointerEvent) => {
     if (!drag || drag.type === 'pinch') return;
+    if (drag.type === 'ink') {
+      // Every sample the platform gathered since the last event, where it gives them.
+      const native = event.nativeEvent;
+      const samples = typeof native.getCoalescedEvents === 'function' ? native.getCoalescedEvents() : [];
+      const added = (samples.length ? samples : [native]).map((sample) => inkPoint(toDrawing(sample), sample));
+      const moved = drag.moved || !withinSlop(drag.from, { x: event.clientX, y: event.clientY });
+      if (moved && !drag.moved) {
+        // Moving at once, it is ink: no tap and no hold.
+        stopHold();
+        penPress.current = null;
+      }
+      setDrag({ ...drag, points: [...drag.points, ...added], moved });
+      return;
+    }
     if (drag.type === 'pan') {
       // A finger moves the canvas only once it has left the tap's tolerance; then it is no hold.
       if (drag.touch && !drag.touch.moved) {
@@ -236,7 +319,14 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
 
   const onUp = () => {
     stopHold();
-    if (drag?.type === 'draw' && pointKey(drag.from) !== pointKey(drag.to)) {
+    const press = penPress.current;
+    penPress.current = null;
+    setHeld(null);
+    if (drag?.type === 'ink') {
+      // Let go at once where it went down, a tap; else (moved, or still but longer) a stroke.
+      if (!drag.moved && performance.now() - drag.time < TAP_TIME) press?.tap?.();
+      else onInk?.(drag.points);
+    } else if (drag?.type === 'draw' && pointKey(drag.from) !== pointKey(drag.to)) {
       const wire = withPath(newWire(elements, drag.from, drag.to), drag.path);
       onChange(tidied([...elements, wire], [wire.id]));
     } else if (drag && (drag.type === 'move' || drag.type === 'end') && drag.moved) {
@@ -276,11 +366,13 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
   };
 
   /** Whether a second finger may take over: nothing has been changed by the drag yet. */
-  const canPinch = () => !drag || drag.type === 'pan' || drag.type === 'marquee' || drag.type === 'draw' || ((drag.type === 'move' || drag.type === 'end') && !drag.moved);
+  const canPinch = () => !drag || drag.type === 'ink' || drag.type === 'pan' || drag.type === 'marquee' || drag.type === 'draw' || ((drag.type === 'move' || drag.type === 'end') && !drag.moved);
 
   /** Two fingers went down, at `points` (canvas px): they pan and zoom from now on. */
   const startPinch = (ids: [number, number], points: [Point, Point]) => {
     stopHold();
+    penPress.current = null;
+    setHeld(null);
     setDrag({ type: 'pinch', ids, from: points, origin: view });
   };
 
@@ -292,6 +384,8 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
   /** Ends the drag without doing what letting go would. */
   const cancel = () => {
     stopHold();
+    penPress.current = null;
+    setHeld(null);
     setDrag(null);
   };
 
@@ -317,6 +411,8 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
     onUp,
     canPinch,
     startPinch,
+    startInk,
+    held,
     pinchTo,
     cancel,
   };

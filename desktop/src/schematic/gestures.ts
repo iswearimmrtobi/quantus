@@ -8,7 +8,9 @@ import { zoomedAbout, type View } from './view';
 
 /** How far a finger may move, screen px, and still count as a tap or a hold. */
 export const TAP_SLOP = 4;
-/** How long a finger must rest, ms, before a hold starts a selection rectangle. */
+/** The longest press, ms, that still counts as a tap of the pen. */
+export const TAP_TIME = 250;
+/** How long a finger must rest, ms, before a hold starts a selection rectangle (a pen's: a move, a wire or a rectangle). */
 export const HOLD = 400;
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
