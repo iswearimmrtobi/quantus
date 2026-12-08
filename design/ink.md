@@ -1,0 +1,133 @@
+# Quantus – Ink (Specification)
+
+Pen, touch and ink in the circuit editors: what the devices deliver, how the editor routes it, and
+how strokes become notes, parts, wires and values. The plan and its checklist are in
+[plans/hand-drawn-circuits.md](../plans/hand-drawn-circuits.md); this file records what is decided
+and measured, section by section as the steps land.
+
+| § | What | Step |
+|---|---|---|
+| 1 | Devices: what each platform's pointer events carry | B1 |
+| 2 | Touch gestures | B2 |
+| 3 | Pen routing and the ink tool | B3 |
+| 4 | Strokes, batches and notes | B4, B5 |
+| 5 | The capture app and the corpus format | B6, B7 |
+
+---
+
+## 1. Devices
+
+### 1.1 How it is measured
+
+The pen spike is a page of its own, `desktop/capture.html` (`src/capture/Spike.tsx`). It logs every
+pointer event on a drawing area and sums them up per `pointerType`:
+
+- pressure (its range and the number of distinct levels), tilt, `twist`, Safari's `altitudeAngle`;
+- `getCoalescedEvents()` and `getPredictedEvents()` (samples per event);
+- `buttons` and `button` (tip 1, barrel 2, eraser 32);
+- hover (moves with no button down);
+- touches that go down while a pen is down or hovering, or within a second after;
+- the time from an event to the next animation frame (median and 95th percentile);
+- the event rate and the sample rate (coalesced samples counted) while pressed.
+
+**Copy report** puts the numbers as JSON on the clipboard (or downloads them); they go into the
+tables below.
+
+Where it runs:
+
+| Where | How |
+|---|---|
+| A browser on the same network | `cd desktop && npm run capture` (Vite with `--host`, port 5175), then `http://<host>:5175/capture.html` |
+| The app's webview (WebView2, WebKitGTK, Android WebView) | `npm run dev` or `npm run android:dev`, then **Ctrl+Alt+P**, or a tap with four fingers; only in a development build |
+| Anywhere, without the dev server | `npm run capture:build`, then serve `desktop/dist-capture/` |
+
+The release build of the app does not include the page.
+
+### 1.2 Platforms
+
+One table per platform. *Expected* is what the platform documents; *measured* is filled in from the
+spike's report. A dash: not measured yet.
+
+**Surface, Windows (WebView2)**
+
+| What | Expected | Measured |
+|---|---|---|
+| Pen `pointerType` | `pen` | – |
+| Pressure levels | 4096 | – |
+| Tilt / twist | yes / no | – |
+| Hover | yes | – |
+| Coalesced events | yes | – |
+| Predicted events | yes | – |
+| Barrel button | `buttons & 2` | – |
+| Eraser end | `buttons & 32` | – |
+| Sample rate pressed | ~120–240 /s | – |
+| Event to frame (median) | < 16 ms | – |
+| Touch while the pen is down | delivered (palm rejection is ours) | – |
+
+**Surface, Linux (WebKitGTK)**
+
+| What | Expected | Measured |
+|---|---|---|
+| Pen `pointerType` | `pen`, or `mouse` on older WebKitGTK | – |
+| Pressure levels | – | – |
+| Tilt / twist | – | – |
+| Hover | – | – |
+| Coalesced events | no (`getCoalescedEvents` missing) | – |
+| Predicted events | no | – |
+| Barrel button | – | – |
+| Eraser end | – | – |
+| Sample rate pressed | – | – |
+| Event to frame (median) | – | – |
+| Touch while the pen is down | – | – |
+
+**Android tablet (Android WebView in the app; Chrome)**
+
+| What | Expected | Measured (app) | Measured (Chrome) |
+|---|---|---|---|
+| Pen `pointerType` | `pen` | – | – |
+| Pressure levels | many | – | – |
+| Tilt / twist | yes / no | – | – |
+| Hover | with an active stylus | – | – |
+| Coalesced events | yes | – | – |
+| Predicted events | yes | – | – |
+| Barrel button | `buttons & 2` | – | – |
+| Eraser end | rare | – | – |
+| Sample rate pressed | ~120–240 /s | – | – |
+| Event to frame (median) | < 16 ms | – | – |
+| Touch while the pen is down | delivered | – | – |
+
+**iPad (Safari, Apple Pencil)**
+
+| What | Expected | Measured |
+|---|---|---|
+| Pen `pointerType` | `pen` | – |
+| Pressure levels | many | – |
+| Tilt / twist | yes (`altitudeAngle`, `azimuthAngle`) / no | – |
+| Hover | Pencil hover on M2 iPads and later | – |
+| Coalesced events | yes (Safari 17+) | – |
+| Predicted events | no | – |
+| Barrel button | none | – |
+| Eraser end | none | – |
+| Sample rate pressed | 240 /s | – |
+| Event to frame (median) | < 16 ms | – |
+| Touch while the pen is down | delivered | – |
+
+### 1.3 Which platforms need the ink tool
+
+The ink tool (`D`, B3) is the way in wherever the pen arrives as `mouse`. Until the measurements
+are in, it is assumed for none; WebKitGTK is the one to watch.
+
+| Platform | Pen arrives as | Needs the ink tool |
+|---|---|---|
+| Windows (WebView2) | – | – |
+| Linux (WebKitGTK) | – | – |
+| Android (WebView, Chrome) | – | – |
+| iPad (Safari) | – | – |
+
+### 1.4 Eraser and barrel
+
+| Input | Detected by | Does |
+|---|---|---|
+| Eraser end | `pointerType === 'pen'` and `buttons & 32` | erases (E3); ignored until then |
+| Barrel button | `pointerType === 'pen'` and `buttons & 2` | nothing yet; kept free for a later use |
+| Apple Pencil | has neither | scribble over a thing, or the ink tool's erase mode (E3) |

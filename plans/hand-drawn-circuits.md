@@ -507,7 +507,7 @@ when the host gives none. Ink uses it:
 ## Stage B: ink capture
 
 ### B1 Spike: pens on every device
-- [ ] `desktop/capture.html` and `desktop/src/capture/Spike.tsx`: a page that logs pointer events:
+- [x] `desktop/capture.html` and `desktop/src/capture/Spike.tsx`: a page that logs pointer events:
   - `pointerType`, pressure, tilt and `twist`;
   - `getCoalescedEvents` and `getPredictedEvents`;
   - `buttons` (eraser 32, barrel 2);
@@ -515,22 +515,28 @@ when the host gives none. Ink uses it:
   - touch while the pen is down;
   - the latency from event to paint;
   - the event rate.
-- [ ] `vite.config.ts` and scripts:
+
+  Landed with the pure counting in `capture/spike.ts` and its tests, and a JSON report (Copy
+  report, Download report).
+- [x] `vite.config.ts` and scripts:
   - `npm run capture` (Vite with `--host`, opens `/capture.html`);
   - `npm run capture:build` (`vite.capture.config.ts`, output `desktop/dist-capture/`).
 
   The release build does not include it.
-- [ ] A dev-only key in the app (`import.meta.env.DEV`) opens `/capture.html` inside the Tauri
+- [x] A dev-only key in the app (`import.meta.env.DEV`) opens `/capture.html` inside the Tauri
   webview, so WebView2, WebKitGTK and Android WebView are measured, not only browsers.
+  - Landed as Ctrl+Alt+P, and a tap with four fingers for tablets without a keyboard.
 - [ ] **(you)** Run it on:
   - the Surface under Windows (WebView2);
   - the Surface under Linux (WebKitGTK);
   - the Android tablet (in the app and in Chrome);
   - the iPad (Safari).
-- [ ] `design/ink.md` (new spec, in the style of `electronics-module.md`), §1 Devices:
+- [x] `design/ink.md` (new spec, in the style of `electronics-module.md`), §1 Devices:
   - a table per platform;
   - which platforms need the ink tool;
   - the eraser and barrel mapping.
+
+  The tables hold the expected values; the measured column is filled in from the run above.
 
 ### B2 Touch gestures (`schematic/view.tsx`, `Editor.tsx`)
 - [ ] Track pointers by `pointerId` in `Editor.tsx`, as a `Map`.
