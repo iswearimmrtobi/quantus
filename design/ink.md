@@ -299,9 +299,10 @@ a development tool.
   webview: `tauri`), its pointer type from the first stroke, as `pointerTool` names it (§1.3), so
   a pen under WebKitGTK is `pen`. GTK's stand-in mouse carries no pressure: there it is 0.5.
 - **A prompt** is shown as text (a glyph with its name where it is ambiguous, a label with its
-  subscripts set low), or as the editor's picture: one part for a symbol, with the hand-drawn style
-  named in words, since the editor draws one style per kind; a file of `test/circuits/` for a
-  circuit.
+  subscripts set low), or as a picture: for a symbol, the part drawn in exactly the style asked
+  for (`src/capture/styles.tsx`, since the editor draws one style per kind), turned as asked with
+  its letters and signs upright, and the style also named in words; for a circuit, the editor's
+  picture of a file of `test/circuits/`.
 - **The box:** a line (baseline at 70 % of the height) for glyphs (320 × 260) and labels (up to
   1000 × 240); a 20 px grid filling the page for symbols and circuits.
 - **Drawing:** pen, finger or mouse, coalesced events taken; after a pen has drawn on the page,

@@ -223,8 +223,21 @@ body {
   padding: 8px;
 }
 .rec-symbol {
-  height: 64px;
+  height: 120px;
   width: auto;
+}
+.styled-symbol {
+  fill: none;
+  stroke: #000;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.styled-symbol .filled {
+  fill: #000;
+}
+.styled-symbol .thick {
+  stroke-width: 4;
 }
 .rec-circuit {
   max-height: 28vh;

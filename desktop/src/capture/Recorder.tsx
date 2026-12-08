@@ -1,9 +1,10 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { CircuitPicture } from '../circuit/picture';
-import { fromFile, type EditorElement, type EditorKind } from '../circuit/model';
+import { fromFile } from '../circuit/model';
 import { pointerTool } from '../ink/device';
 import { isBounce, type Stroke } from '../ink/strokes';
 import { saveBytes } from '../shell';
+import { hasStyle, StyledSymbol } from './styles';
 import { answered, back, browserOf, current, fileName, fileOf, newSession, platformOf, pseudonym, restored, type Prompt, type SampleBox, type Script, type Session } from './corpus';
 
 /**
@@ -45,7 +46,7 @@ const STYLE_NAMES: Record<string, string> = {
   'filled-box': 'a filled box (IEC)',
   coil: 'loops or arcs (ANSI)',
   'box-z': 'a box with a Z inside',
-  'box-arrow': 'a box with an arrow across or to it',
+  'box-arrow': 'a box with an arrow to it',
   'zigzag-arrow': 'a zigzag with an arrow',
   'circle-line': 'a circle with a line through it',
   'circle-plus-minus': 'a circle with + and −',
@@ -120,8 +121,6 @@ function labelText(text: string): ReactNode {
   return text.split(/(_[^\s=]+)/).map((part, i) => (part.startsWith('_') ? <sub key={i}>{part.slice(1)}</sub> : <Fragment key={i}>{part}</Fragment>));
 }
 
-/** A symbol prompt's part as the editor draws it. */
-const symbolElement = (prompt: Prompt): EditorElement => ({ id: 'X1', kind: prompt.kind as EditorKind, x: 0, y: 0, rotation: (prompt.rotation ?? 0) / 90 }) as EditorElement;
 
 function PromptView({ prompt }: { prompt: Prompt }) {
   switch (prompt.type) {
@@ -147,7 +146,11 @@ function PromptView({ prompt }: { prompt: Prompt }) {
     case 'symbol':
       return (
         <div className="rec-prompt">
-          <CircuitPicture className="rec-picture rec-symbol" elements={[symbolElement(prompt)]} label={() => null} theme="export" alt={KIND_NAMES[prompt.kind ?? ''] ?? ''} />
+          {hasStyle(prompt.kind, prompt.style) ? (
+            <StyledSymbol className="rec-picture rec-symbol" kind={prompt.kind!} style={prompt.style!} rotation={prompt.rotation ?? 0} title={KIND_NAMES[prompt.kind ?? ''] ?? ''} />
+          ) : (
+            <span className="rec-text">Missing picture of {prompt.kind} {prompt.style}</span>
+          )}
           <span className="rec-text">
             {KIND_NAMES[prompt.kind ?? ''] ?? prompt.kind}, drawn as {STYLE_NAMES[prompt.style ?? ''] ?? prompt.style}
             {prompt.rotation ? `, turned by ${prompt.rotation}°` : ', lying'}
