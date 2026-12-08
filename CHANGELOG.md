@@ -34,6 +34,10 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   several blank values, *Solve for this* marks the one to find. The canvas marks the target and the
   value found, and *Use value* writes it into its field and clears the target. A circuit has one
   target: setting one clears the others. Example: `test/circuits/target-divider.json`.
+- Electronics, Kirchhoff: ink notes. A circuit file may hold notes of pen strokes (kind `ink`),
+  drawn in a muted colour on the canvas and in SVG and PNG pictures and left out of the solving;
+  they are chosen, moved, turned, copied and deleted like parts. Writing them with a pen comes
+  next. A build from before refuses such a file as an unknown kind of part.
 - Core: reverse solving works in AC circuits and can look for a capacitance, an inductance or the
   frequency of an AC source (`capacitance`, `inductance`, `frequency`). A voltage or current target
   is met by its RMS magnitude, the total over all frequencies when there are several; a relative
