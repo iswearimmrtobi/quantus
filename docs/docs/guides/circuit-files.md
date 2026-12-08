@@ -41,12 +41,15 @@ A 12 V source with a 1 kΩ resistor, written by hand:
 | Key | Content |
 |---|---|
 | `id` | its name on the canvas, unique: `R1`, `V2`, `W3`, `GND1`; the terminals are `A` and `B` |
-| `kind` | `resistor`, `wire`, `voltageSource`, `currentSource`, `potentiometer`, `powerLoad`, `capacitor`, `inductor`, `impedance`, `acVoltageSource`, `acCurrentSource`, `ground` or `terminal` (Terminal A/B) |
+| `kind` | `resistor`, `wire`, `voltageSource`, `currentSource`, `potentiometer`, `powerLoad`, `capacitor`, `inductor`, `impedance`, `acVoltageSource`, `acCurrentSource`, `ground`, `terminal` (Terminal A/B) or `ink` (a note, see [below](#ink-notes)) |
 | `x`, `y` | its middle on the canvas, in pixels; a wire's start |
 | `x2`, `y2` | a wire's end |
 | `bends` | a wire's corners between its start and its end, in order: `[{ "x": 80, "y": 40 }, …]`; left out for a straight wire |
 | `rotation` | quarter turns clockwise, `0` to `3`, `0` if left out; a resistor at 45° has a half, such as `0.5` |
 | `reversed` | Kirchhoff only: `true` if you reversed the current arrow of the part's branch |
+| `target` | Electronics only: the result the part is to reach, `{ "quantity": "voltage", "value": "9V" }`; `quantity` is `voltage`, `current` or `power`. See [Solving for a value](electronics.md#solving-for-a-value) |
+| `unknown` | Electronics only: the key of the value to solve for, such as `"r"`; its value in the file, if any, is ignored |
+| `shownAlso` | results the label shows even where the switch over the canvas hides them: `["power"]` |
 | `a`, `b`, `wiper` | written by Save: the nodes its terminals are on |
 | the values | as in the fields, see below |
 
@@ -77,13 +80,25 @@ out or empty is missing, as an empty field is.
 | `acVoltageSource` | `u`, `f`, `phase`, `internalResistance` | `"230V"`, `"50Hz"`, `"0°"`, `"0{,}5\\Omega"` |
 | `acCurrentSource` | `i`, `f`, `phase`, `internalConductance` | `"1A"`, `"50Hz"`, `"0°"`, `"1mS"` |
 | `wire` | `material`, `length`, `area`, `temp`, `rOverride`, `lPerM`, `cPerM` | `"copper"`, `"100m"`, `"2mm^2"`, `"20°C"`, `"0{,}1\\Omega"`, `"0{,}8\\mu H/m"`, `"10pF/m"` |
-| `ground`, `terminal` | none | |
+| `ground`, `terminal`, `ink` | none | |
 
 `material` is one of `copper`, `aluminium`, `silver`, `gold`, `iron`, `constantan` or `brass`.
 A wire without a material and without `rOverride` is ideal; `lPerM` and `cPerM` count only above
 0 Hz, see [AC circuits](ac-circuits.md#cables-inductance-and-capacitance-per-metre). An AC source's
 `u` and `i` are RMS values, and a `phase` left out is 0°. In JSON a backslash is written twice:
 `"1k\\Omega"`.
+
+## Ink notes
+
+A note written with the pen is a part of kind `ink`. It has no terminals and no values, and the
+solver never sees it.
+
+```json
+{ "id": "N1", "kind": "ink", "x": 300, "y": 160, "rotation": 0, "strokes": [[-10.5, -4, 0, 0, 10.5, 4], [0, 6]] }
+```
+
+`x`, `y` is the middle of the box around its strokes. `strokes` holds one list per stroke, its
+points as x, y pairs relative to that middle, in pixels. A note turns by quarter turns like a part.
 
 ## What is refused
 
@@ -100,11 +115,14 @@ solved, as if you had typed them.
 | An unknown `kind` | R1: unknown kind of part “transistor”. |
 | No `x` or `y` | R1: the position (x) is missing. |
 | `reversed` not `true` or `false` | R1: “reversed” must be true or false. |
+| `strokes` not lists of numbers | N1: “strokes” must be lists of numbers. |
 | Not JSON | Not a valid circuit file: … |
 
 A file from Electronics can hold what Kirchhoff can't use: a potentiometer, a power load, a
 wire with a material and the AC parts are refused there with a message, and ground symbols are
-ignored. A build from before the AC parts refuses a file with them as an unknown kind of part.
+ignored. A build from before the AC parts refuses a file with them as an unknown kind of part,
+and one from before ink notes refuses a file with a note likewise. Kirchhoff ignores `target` and
+`unknown`.
 
 ## Example files
 

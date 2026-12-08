@@ -127,6 +127,29 @@ The load takes exactly $2\,\mathrm{kW}$; each half of the cable loses $58{,}26\l
 A power load makes the circuit non-linear, so it is solved iteratively (Newton's method) to the
 set precision.
 
+## Solving for a value
+
+Instead of a value, you can give a part the result it should have, and leave the value to find
+blank:
+
+1. Open the inspector of the part whose voltage, current or power you know, choose it under
+   **Target** and type the value to reach, such as `9V`.
+2. Leave the value you want blank. If it is the only blank value in the circuit that can be
+   solved for, that is the one; otherwise tick **Solve for this** under it.
+
+The label on the canvas marks the target and the value found, and the inspector of the part
+shows it with **Use value**, which writes it into the field and clears the target. A circuit has
+one target: setting another clears the first. A voltage source's own $U$, a current source's own
+$I$ and a power load's own $P$ are not offered as targets, since they are given.
+
+`test/circuits/target-divider.json`: 12 V over 1 kΩ and a blank R2, with the target
+$U = 9\,\mathrm{V}$ at R2, gives $R_2 = 3\,\mathrm{k\Omega}$.
+
+Values that can be solved for are a resistance, a source's voltage or current, a power load's
+power, a potentiometer's total resistance or position, a capacitance, an inductance, an AC
+source's frequency, and a wire's resistance, length or cross-section. In an AC circuit a target is
+met by the RMS magnitude.
+
 ## Values that cannot be found
 
 Nothing is guessed. A value that cannot be worked out shows as **?**; hovering it gives the
