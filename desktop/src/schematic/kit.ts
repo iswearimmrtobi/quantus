@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import type { Translate } from '../i18n';
+import type { TextKey, Translate } from '../i18n';
+import type { Stroke } from '../ink/strokes';
 import type { Path, Placeable, Point, Rect } from './geometry';
 import type { KeyBinding } from './keys';
 import type { PictureColors } from './picture';
@@ -9,6 +10,30 @@ export interface KitContext<E> {
   elements: E[];
   selection: string[];
   onChange(next: E[]): void;
+}
+
+/** What a reading of ink knows of the canvas. */
+export interface InkContext {
+  /** The view's zoom: tolerances meant in screen px are divided by it. */
+  zoom: number;
+}
+
+/** What a batch of strokes became. */
+export interface InkReading<E> {
+  /** The whole drawing afterwards, entered as one step of the history. */
+  elements: E[];
+  /** A short message for the status bar, such as "Which part? Kept as a note". */
+  flash?: TextKey;
+  /** The strokes that became parts or values, shown faded for a moment. */
+  ghosts: Stroke[];
+}
+
+/** How a mode reads pen strokes (`kit.ink`); a mode without one takes no ink. */
+export interface InkAdapter<E> {
+  /** Reads `batch` into `elements`: parts, wires, values, or notes for what is not read. */
+  read(batch: Stroke[], elements: E[], context: InkContext): InkReading<E>;
+  /** The ids of what an eraser passing through `points` (drawing coordinates) removes. */
+  erase(points: Point[], elements: E[]): string[];
 }
 
 /**
@@ -67,6 +92,9 @@ export interface PartKit<E extends Placeable, K extends string, S = undefined> {
 
   /** A mode's own keys, tried before the editor's. */
   keys?(context: KitContext<E>): KeyBinding[];
+
+  /** Pen input: the ink tool and pen strokes; without it a pen works as the mouse. */
+  ink?: InkAdapter<E>;
 
   /** The mode's own CSS of an exported picture, after the shared one; no export without it. */
   pictureStyle?(colors: PictureColors): string;
