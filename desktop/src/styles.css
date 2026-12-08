@@ -1800,6 +1800,10 @@ select option {
   background: var(--surface-hover);
   border-color: var(--hairline-strong);
 }
+.palette-item.active {
+  background: var(--accent-dim);
+  border-color: var(--primary);
+}
 .palette-item svg {
   flex: none;
   fill: none;
@@ -2012,6 +2016,18 @@ select option {
   color: var(--accent);
   font-family: var(--mono);
   font-size: 11px;
+}
+/* A stroke being drawn with the pen or the ink tool. */
+.ink-live {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.schematic-editor.inking .schematic-canvas {
+  cursor: crosshair;
 }
 /* An ink note: the pen's strokes, quieter than the parts until chosen. */
 .part:not(.selected) .symbol .ink-note {

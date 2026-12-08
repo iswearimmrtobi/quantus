@@ -23,6 +23,9 @@ export function DragGhost<E>({ drag }: { drag: Drag<E> | null }) {
   if (drag?.type === 'draw') {
     return <polyline className="wire-ghost" points={polylinePoints(drag.path)} />;
   }
+  if (drag?.type === 'ink') {
+    return <polyline className="ink-live" points={polylinePoints(drag.points)} />;
+  }
   return null;
 }
 

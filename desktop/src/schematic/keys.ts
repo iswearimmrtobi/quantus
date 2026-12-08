@@ -43,6 +43,8 @@ export interface KeyActions {
   /** Moves the chosen parts by (dx, dy) grid steps; false when none is chosen. */
   nudge(dx: number, dy: number): boolean | void;
   view: ReturnType<typeof useCanvasView>;
+  /** Switches the ink tool on and off; no key without it. */
+  inkTool?(): void;
 }
 
 /** The arrow keys' directions. */
@@ -76,6 +78,7 @@ export function editorKeys(actions: KeyActions): KeyBinding[] {
         return actions.nudge(dx * steps, dy * steps);
       },
     },
+    ...(actions.inkTool ? [{ keys: ['D'], hint: 'schematic.ink.key' as const, matches: (e: KeyboardEvent) => plain(e) && !e.shiftKey && e.key.toLowerCase() === 'd', run: actions.inkTool }] : []),
     { keys: ['Esc'], hint: 'schematic.escape', matches: (e) => e.key === 'Escape', run: actions.escape },
     { keys: ['key.home', '0'], hint: 'schematic.home', matches: (e) => plain(e) && (e.key === 'Home' || e.key === '0'), run: actions.fit },
     {

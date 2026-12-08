@@ -129,6 +129,9 @@ export interface EditorChrome {
   status?: boolean;
 }
 
+/** How long after a pen was last seen a touch is still taken for the palm, ms. */
+const PALM = 1000;
+
 /** The space around a drawing shown whole, px. */
 const FIT_MARGIN = 30;
 
@@ -146,6 +149,11 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
   const canvasSize = useCanvasSize(canvas, fitted);
   const { view, setView, toGrid } = canvasView;
   const history = useHistory(elements, onChange, fitKey);
+  /** Whether this editor takes ink: its kit reads it, and the drawing can be changed. */
+  const inkOn = !!kit.ink && !readOnly && !preview;
+  /** The ink tool: the mouse's left button and one finger draw ink as a pen does. */
+  const [inkToolOn, setInkTool] = useState(false);
+  const inkTool = inkOn && inkToolOn;
   /** Whether a drag is on, so that its changes make one entry of the history. */
   const dragging = useRef(false);
   const editing = useSchematicEditing({
@@ -159,6 +167,10 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
     onTap,
     tapOnly: kit.tapOnly,
     tidy: (next) => (kit.mergeable ? mergedWires(next, kit.pins, kit.joining, kit.mergeable) : { elements: next, into: new Map() }),
+    onInk: (stroke) => {
+      const reading = kit.ink?.read([stroke], elements, { zoom: view.zoom });
+      if (reading && reading.elements !== elements) history.change(reading.elements);
+    },
   });
   const { selection, inspected, drag, remove } = editing;
   dragging.current = drag !== null;
@@ -221,6 +233,22 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
    */
   const pointers = useRef(new Map<number, { x: number; y: number; type: string }>());
   const dragPointer = useRef<number | null>(null);
+  /**
+   * Palm rejection: whether a pen hovers over the canvas, and when one was last seen there. A
+   * touch is ignored while a pen is down or hovering, and for `PALM` ms after.
+   */
+  const penHovering = useRef(false);
+  const penSeen = useRef(-Infinity);
+  const palm = (event: ReactPointerEvent) =>
+    event.pointerType === 'touch' && (penHovering.current || event.timeStamp - penSeen.current < PALM || [...pointers.current.values()].some((p) => p.type === 'pen'));
+  const seePen = (event: ReactPointerEvent) => {
+    if (event.pointerType !== 'pen') return;
+    penSeen.current = event.timeStamp;
+    if (event.type === 'pointermove') penHovering.current = event.buttons === 0;
+    else if (event.type === 'pointerleave' || event.type === 'pointerup' || event.type === 'pointercancel') penHovering.current = false;
+  };
+  /** Whether a press draws ink: a pen's, or the mouse's left button or a finger with the ink tool. */
+  const inks = (event: ReactPointerEvent) => inkOn && event.button === 0 && (event.pointerType === 'pen' || inkTool);
   const onCanvas = (ids: [number, number]): [Point, Point] => {
     const box = canvas.current!.getBoundingClientRect();
     const at = (id: number) => {
@@ -231,6 +259,11 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
   };
   /** Runs before the parts see the press: a second finger starts a pinch instead. */
   const onPointerDownCapture = (event: ReactPointerEvent) => {
+    seePen(event);
+    if (palm(event)) {
+      event.stopPropagation();
+      return;
+    }
     // A primary pointer forgets the others of its type, so one whose release was lost cannot block
     // the canvas.
     if (event.isPrimary) for (const [id, p] of pointers.current) if (p.type === event.pointerType) pointers.current.delete(id);
@@ -238,6 +271,9 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
     canvas.current?.setPointerCapture(event.pointerId);
     if (pointers.current.size === 1) {
       dragPointer.current = event.pointerId;
+      // The pen's eraser end erases (E3); until then it does nothing.
+      if (inkOn && event.pointerType === 'pen' && (event.button === 5 || event.buttons & 32)) event.stopPropagation();
+      else if (inks(event)) editing.startInk(event);
       return;
     }
     event.stopPropagation();
@@ -275,7 +311,7 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
   );
   const obstacles = useMemo(() => [...drawn.flatMap(kit.obstacles), ...frameMarks, ...(reserved ?? [])], [drawn, frameMarks, reserved, kit]);
   const shownLabels = useMemo(() => (hidden.size ? labels.filter((label) => !hidden.has(label.id)) : labels), [labels, hidden]);
-  const placements = useLabelPlacements(shownLabels, sizes, obstacles, drag?.type === 'move' || drag?.type === 'end');
+  const placements = useLabelPlacements(shownLabels, sizes, obstacles, drag?.type === 'move' || drag?.type === 'end' || drag?.type === 'ink');
 
   /** The whole drawing with its labels. */
   const extent = boundsOf([...obstacles, ...placements.values(), ...frameLayout.map((f) => f.rect)]);
@@ -323,7 +359,8 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
       removeSelection: () => remove(selection),
       rotateSelection: editing.rotateSelected,
       escape: () => {
-        if (inspected) editing.closeInspector();
+        if (inkTool) setInkTool(false);
+        else if (inspected) editing.closeInspector();
         else if (selection.length) editing.setSelection([]);
         // With nothing chosen, Esc is left to the full-screen view.
         else return false;
@@ -345,6 +382,7 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
         history.change(editing.tidied(editing.following(next, origins.keys())), 'arrows');
       },
       view: canvasView,
+      inkTool: inkOn ? () => setInkTool((on) => !on) : undefined,
     }),
   ];
   const onKeyDown = (event: KeyboardEvent) => void (readOnly || runKey(bindings, event));
@@ -387,7 +425,7 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
     editing.setSelection([]);
     setFrameInspected(frame.id);
   };
-  const classes = ['schematic-editor', props.className, tapping && 'tapping', fullscreen.full && 'fullscreen', hide.palette && 'without-palette', fitted && 'fitted', readOnly && 'read-only'];
+  const classes = ['schematic-editor', props.className, tapping && 'tapping', inkTool && 'inking', fullscreen.full && 'fullscreen', hide.palette && 'without-palette', fitted && 'fitted', readOnly && 'read-only'];
   const picture = () => schematicPicture(kit, elements, labels, placements, undefined, undefined, undefined, frames);
 
   return fullscreen.portal(
@@ -408,6 +446,23 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
               <span>{kit.paletteLabel(kind, t)}</span>
             </button>
           ))}
+          {inkOn && (
+            <button
+              className={inkTool ? 'palette-item active' : 'palette-item'}
+              title={t('schematic.ink.hint')}
+              aria-pressed={inkTool}
+              onClick={() => {
+                setInkTool((on) => !on);
+                canvas.current?.focus();
+              }}
+            >
+              <svg viewBox="0 0 32 24" width="32" height="24" aria-hidden="true">
+                <path d="M9 19l2-6 10-10 4 4-10 10-6 2zM11 13l4 4" />
+                <path d="M4 21c3-2 5 1 8-1" strokeWidth="1.3" />
+              </svg>
+              <span>{t('schematic.ink')}</span>
+            </button>
+          )}
           {editFrames && (
             <>
               <button className="palette-item" title={t('schematic.frame.add.hint')} disabled={!selection.length} onClick={addFrame}>
@@ -457,7 +512,9 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
             onFocus={onFocus}
             onBlur={onBlur}
             onPointerDownCapture={onPointerDownCapture}
+            onPointerLeave={seePen}
             onPointerMove={(event) => {
+              seePen(event);
               if (ignored(event)) {
                 if (drag?.type === 'pinch' && drag.ids.includes(event.pointerId)) editing.pinchTo(onCanvas(drag.ids));
                 return;
@@ -467,6 +524,7 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
               editing.onMove(event);
             }}
             onPointerUp={(event) => {
+              seePen(event);
               if (!released(event)) return;
               if (pressed && sameTarget(pressed, targetAt(event))) tapped(pressed);
               setPressed(null);
@@ -474,6 +532,7 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
               endDrag();
             }}
             onPointerCancel={(event) => {
+              seePen(event);
               if (!released(event)) return;
               setPressed(null);
               editing.cancel();
@@ -502,7 +561,7 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
               <g pointerEvents={preview || readOnly ? 'none' : undefined}>
                 {drawn.map((element) => {
                   const isPressed = (pressed?.kind === 'part' || pressed?.kind === 'wire') && pressed.element.id === element.id;
-                  const className = ['part', !preview && selection.includes(element.id) && 'selected', isPressed && 'pressed', partClass?.(element)].filter(Boolean).join(' ');
+                  const className = ['part', !preview && selection.includes(element.id) && 'selected', (isPressed || editing.held === element.id) && 'pressed', partClass?.(element)].filter(Boolean).join(' ');
                   if (element.kind === 'wire') {
                     return (
                       <WirePart
