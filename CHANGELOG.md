@@ -36,8 +36,13 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   target: setting one clears the others. Example: `test/circuits/target-divider.json`.
 - Electronics, Kirchhoff: ink notes. A circuit file may hold notes of pen strokes (kind `ink`),
   drawn in a muted colour on the canvas and in SVG and PNG pictures and left out of the solving;
-  they are chosen, moved, turned, copied and deleted like parts. Writing them with a pen comes
-  next. A build from before refuses such a file as an unknown kind of part.
+  they are chosen, moved, turned, copied and deleted like parts. A build from before refuses such
+  a file as an unknown kind of part.
+- Electronics, Kirchhoff: draw with a pen. A pen draws ink anywhere on the canvas; a tap chooses a
+  part, and held still for a moment it moves the part, draws a wire from a pin or a selection
+  rectangle. The ink tool (`D`) lets the mouse and a finger draw the same way. Touches are ignored
+  while the pen is near, so the hand may rest on the screen. Each stroke is kept as an ink note;
+  reading parts and values from it comes later.
 - Circuit and logic editors: pan with one finger, pinch to zoom. One finger on empty canvas moves
   it, and held still for a moment it draws a selection rectangle; on a part it works as the mouse
   does. Two fingers pan and zoom about their midpoint, read-only drawings included (not those fitted

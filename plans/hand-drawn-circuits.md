@@ -556,22 +556,28 @@ when the host gives none. Ink uses it:
   a read-only figure.
 
 ### B3 Pen routing, the ink tool, the live stroke
-- [ ] `schematic/kit.ts`: `PartKit.ink?: InkAdapter<E>`, which has:
+- [x] `schematic/kit.ts`: `PartKit.ink?: InkAdapter<E>`, which has:
   - `read(batch, elements, context) → { elements, flash?, ghosts }`;
   - `erase(points, elements) → ids`.
-- [ ] The `Drag` variant `ink` (`editing.ts`):
+- [x] The `Drag` variant `ink` (`editing.ts`):
   - points with coalesced events where the platform gives them;
   - handled in `DragGhost` (a live `<path>`) and in `useLabelPlacements`' frozen check.
-- [ ] `Editor.tsx`: pen routing as under Decisions:
+- [x] `Editor.tsx`: pen routing as under Decisions:
   - tap and hold timers, 250 and 400 ms;
   - the hold highlight;
   - palm rejection;
   - the eraser button routed to E3 (until then, ignored).
-- [ ] The ink tool button in the palette and `D` in `editorKeys`, only when `kit.ink` is set. `Esc`
+- [x] The ink tool button in the palette and `D` in `editorKeys`, only when `kit.ink` is set. `Esc`
   leaves the tool.
-- [ ] `CircuitEditor` prop `ink` (default `true`) → `circuitKit`'s adapter. No ink when `readOnly`
+- [x] `CircuitEditor` prop `ink` (default `true`) → `circuitKit`'s adapter. No ink when `readOnly`
   or `preview`.
-- [ ] Locales (`app.schematic.ink`, the hint, the key hint).
+- [x] Locales (`app.schematic.ink`, the hint, the key hint).
+  - Landed with the starters deferring under a pen press (`editing.ts`: `startInk`, `penPress`), a
+    finished stroke read at once by `circuitInk` into one note (B5 adds batches), `TAP_TIME` in
+    `gestures.ts`, and tests for the adapter and the `D` key. Spec in `design/ink.md` §3. Changelog:
+    "Electronics, Kirchhoff: draw with a pen".
+- [ ] **(you)** A manual run with a pen on the Surface: ink over a part, tap, hold to move, hold on a
+  pin, hold on empty canvas, the palm on the screen, the ink tool with the mouse and a finger.
 
 ### B4 Strokes (`ink/strokes.ts`)
 - [ ] The `Stroke` and `InkPoint` types, resampling to an equal spacing, smoothing, the box, the
@@ -598,6 +604,7 @@ when the host gives none. Ink uses it:
 - [ ] Pending strokes are drawn. `Ctrl+Z` drops the last pending one. Mode switches and saving
   flush.
 - [ ] Changelog: "Electronics, Kirchhoff: draw with a pen; ink is kept as notes in the file".
+  The entry landed with B3 (each stroke a note); B5 changes it to batches.
 
 ### B6 The capture app
 - [ ] `desktop/src/capture/`:

@@ -152,3 +152,33 @@ Every schematic editor (circuit, Kirchhoff and logic) takes touch as follows:
   moving with the first finger; the second one is ignored.
 - When one of the two fingers lifts, the gesture ends; the other does nothing until it lifts too.
 - The tolerances are in screen px, so the zoom does not change them.
+
+---
+
+## 3. Pen routing and the ink tool
+
+Only an editor whose kit has an `ink` adapter takes ink: the electronics and Kirchhoff editors
+(`circuitKit`), unless the host passes `ink={false}`. Read-only editors and previews take none. In
+the logic editor a pen works as the mouse.
+
+| Press | Does |
+|---|---|
+| Pen down and moving (more than 4 px) | a stroke, even over a part, so a label can be written across one |
+| Pen let go within 250 ms, moved less than 4 px | a tap: chooses and opens a part, as a click does |
+| Pen still within 4 px for 400 ms | a hold: on a part or a wire it moves it (the part is highlighted at once); on a pin it draws a wire; on empty canvas it draws a selection rectangle |
+| Pen still for 250–400 ms, then let go | a dot of ink |
+| Eraser end (`buttons & 32`) | nothing yet (E3) |
+
+- **How:** the canvas sees the press first (`onPointerDownCapture`) and starts an `ink` drag. The
+  part's own handler then calls its starter (`startMove`, `startEnd`, `startDraw`, `startCanvas`)
+  as for the mouse, but under a pen press the starter only notes what a hold would start and what
+  a tap does. Leaving the tolerance forgets both.
+- **The live stroke** is drawn as `.ink-live`, from every coalesced sample where the platform gives
+  them. Labels keep their places while it is drawn.
+- **A finished stroke** goes to `kit.ink.read`, and what it returns enters the history as one step.
+  Until stage C, `circuitInk` keeps every stroke as an ink note; B5 gathers strokes into batches.
+- **Palm rejection:** a touch is ignored while a pen is down or hovering over the canvas, and for 1 s
+  after it was last seen.
+- **The ink tool** (palette, `D`; `Esc` or `D` again leaves it): the mouse's left button and one
+  finger follow the pen's rules. Two fingers and the middle or right button still pan. It is the way
+  in where a pen arrives as a mouse (§1.3).
