@@ -259,6 +259,8 @@ describe('reverse requests', () => {
       request: { element: 'R1', parameter: 'resistance', measure: { kind: 'power', element: 'R1' }, value: '10mW' },
     });
     expect(toRequest(elements, numberNodes(elements)).elements.find((e) => e.id === 'R1')).not.toHaveProperty('r');
+    // Kirchhoff has no targets: there the value counts.
+    expect(toKirchhoffRequest(elements).elements.find((e) => e.id === 'R1')).toHaveProperty('r', '1k\\Omega');
   });
 
   it('finds C, L and f in an AC circuit', () => {

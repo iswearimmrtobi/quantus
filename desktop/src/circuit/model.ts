@@ -258,11 +258,14 @@ export function numberNodes(elements: EditorElement[]): Nodes {
 /** The editor-only fields never go to the solver. */
 const EDITOR_FIELDS = ['kind', 'x', 'y', 'rotation', 'x2', 'y2', 'bends', 'reversed', 'shownAlso', 'target', 'unknown', 'strokes'] as const;
 
-/** The ID and the parameters the user typed; blank ones are left out, as missing, and so is the unknown. */
-function parametersOf(element: EditorElement): Record<string, unknown> {
+/**
+ * The ID and the parameters the user typed; blank ones are left out, as missing, and so is the
+ * unknown of reverse solving, unless `keepUnknown` (Kirchhoff, which has none).
+ */
+function parametersOf(element: EditorElement, keepUnknown = false): Record<string, unknown> {
   const parameters: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(element)) {
-    if ((EDITOR_FIELDS as readonly string[]).includes(key) || key === element.unknown) continue;
+    if ((EDITOR_FIELDS as readonly string[]).includes(key) || (!keepUnknown && key === element.unknown)) continue;
     if (typeof value === 'string' && value.trim() === '') continue;
     parameters[key] = value;
   }
@@ -301,7 +304,8 @@ export function toKirchhoffRequest(elements: EditorElement[]): KirchhoffRequest 
   for (const element of straightPieces(elements)) {
     if (element.kind === 'ground' || element.kind === 'terminal' || element.kind === 'ink') continue;
     const { a, b } = terminals(element);
-    const entry = { ...parametersOf(element), kind: element.kind, pa: grid(a!), pb: grid(b!) } as KirchhoffElement;
+    // Kirchhoff has no reverse solving, so a value marked as the unknown counts as typed.
+    const entry = { ...parametersOf(element, true), kind: element.kind, pa: grid(a!), pb: grid(b!) } as KirchhoffElement;
     if (element.reversed) entry.reversed = true;
     list.push(entry);
   }
