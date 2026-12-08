@@ -118,6 +118,8 @@ export interface Taps<E> {
 
 /** How far from a thing a tap still hits it, screen px: by touch, a 44 px target. */
 const TAP_RADIUS = { touch: 22, pointer: 8 };
+/** What the pen's eraser end deletes. */
+const ERASED: ReadonlySet<TapKind> = new Set(['part', 'wire']);
 
 /** The editor's controls that can be left out. */
 export interface EditorChrome {
@@ -244,6 +246,16 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
     if (event.type === 'pointermove') penHovering.current = event.buttons === 0;
     else if (event.type === 'pointerleave' || event.type === 'pointerup' || event.type === 'pointercancel') penHovering.current = false;
   };
+  /** The ids the eraser deleted since it went down; each removal takes all of them, so none comes back. */
+  const erased = useRef(new Set<string>());
+  /** Deletes the part, wire or note under the eraser; all of one press make one step of the history. */
+  const eraseAt = (event: ReactPointerEvent) => {
+    const hit = tapTarget(kit, drawn, [], canvasView.toDrawing(event), TAP_RADIUS.pointer / view.zoom, ERASED);
+    if (!hit || (hit.kind !== 'part' && hit.kind !== 'wire') || erased.current.has(hit.element.id)) return;
+    erased.current.add(hit.element.id);
+    dragging.current = true;
+    remove([...erased.current]);
+  };
   /** Whether a press draws ink: a pen's. The mouse and fingers never draw. */
   const inks = (event: ReactPointerEvent) => inkOn && event.button === 0 && event.pointerType === 'pen';
   const onCanvas = (ids: [number, number]): [Point, Point] => {
@@ -268,9 +280,13 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
     canvas.current?.setPointerCapture(event.pointerId);
     if (pointers.current.size === 1) {
       dragPointer.current = event.pointerId;
-      // The pen's eraser end erases (E3); until then it does nothing.
-      if (inkOn && event.pointerType === 'pen' && (event.button === 5 || event.buttons & 32)) event.stopPropagation();
-      else if (inks(event)) editing.startInk(event);
+      // The pen's eraser end deletes what it touches.
+      if (inkOn && event.pointerType === 'pen' && (event.button === 5 || event.buttons & 32)) {
+        event.stopPropagation();
+        erased.current = new Set();
+        editing.startErase(event);
+        eraseAt(event);
+      } else if (inks(event)) editing.startInk(event);
       return;
     }
     event.stopPropagation();
@@ -499,7 +515,8 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
               }
               // Off what was pressed, the tap would not count: the highlight goes.
               if (pressed && !sameTarget(pressed, targetAt(event))) setPressed(null);
-              editing.onMove(event);
+              if (drag?.type === 'erase') eraseAt(event);
+              else editing.onMove(event);
             }}
             onPointerUp={(event) => {
               seePen(event);

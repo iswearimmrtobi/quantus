@@ -129,7 +129,7 @@ after the first test on the Surface under Linux, where the pen arrives as a pen)
 
 | Input | Detected by | Does |
 |---|---|---|
-| Eraser end | `pointerType === 'pen'` and `buttons & 32` | erases (E3); ignored until then |
+| Eraser end | `pointerType === 'pen'` and `buttons & 32` (or `button === 5`) | deletes the parts, wires and notes it touches (§3) |
 | Barrel button | `pointerType === 'pen'` and `buttons & 2` | nothing yet; kept free for a later use |
 | Apple Pencil | has neither | scribble over a thing (E3) |
 
@@ -169,7 +169,7 @@ the logic editor a pen works as the mouse.
 | Pen let go within 250 ms, moved less than 4 px | a tap: chooses and opens a part, as a click does |
 | Pen still within 4 px for 400 ms | a hold: on a part or a wire it moves it (the part is highlighted at once); on a pin it draws a wire; on empty canvas it draws a selection rectangle |
 | Pen still for 250–400 ms, then let go | a dot of ink |
-| Eraser end (`buttons & 32`) | nothing yet (E3) |
+| Eraser end (`buttons & 32`) | deletes every part, wire and ink note it passes over (8 screen px, as a tap); lifted, all of them make one step of the history |
 
 - **How:** the canvas sees the press first (`onPointerDownCapture`) and starts an `ink` drag. The
   part's own handler then calls its starter (`startMove`, `startEnd`, `startDraw`, `startCanvas`)

@@ -36,7 +36,9 @@ export type Drag<E> =
    */
   | { type: 'ink'; points: InkPoint[]; from: Point; time: number; moved: boolean }
   /** Two fingers: `ids` their pointers, `from` where they went down (canvas px), `origin` the view then. */
-  | { type: 'pinch'; ids: [number, number]; from: [Point, Point]; origin: View };
+  | { type: 'pinch'; ids: [number, number]; from: [Point, Point]; origin: View }
+  /** The pen's eraser end down: the editor deletes what it passes over. */
+  | { type: 'erase' };
 
 interface Editing<E extends Placeable> {
   elements: E[];
@@ -239,6 +241,16 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
    * A pen goes down (or the mouse or a finger with the ink tool): a stroke, unless it is let go
    * at once (a tap) or held still (a hold), which do what the starters noted for its place.
    */
+  /** The pen's eraser end goes down: what it touches is deleted (by the editor, as it moves). */
+  const startErase = (event: ReactPointerEvent) => {
+    canvas.current?.focus();
+    capture(event);
+    stopHold();
+    penPress.current = null;
+    setHeld(null);
+    setDrag({ type: 'erase' });
+  };
+
   const startInk = (event: ReactPointerEvent) => {
     canvas.current?.focus();
     penPress.current = {};
@@ -259,7 +271,7 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
   };
 
   const onMove = (event: ReactPointerEvent) => {
-    if (!drag || drag.type === 'pinch') return;
+    if (!drag || drag.type === 'pinch' || drag.type === 'erase') return;
     if (drag.type === 'ink') {
       // Every sample the platform gathered since the last event, where it gives them.
       const native = event.nativeEvent;
@@ -419,6 +431,7 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
     canPinch,
     startPinch,
     startInk,
+    startErase,
     held,
     pinchTo,
     cancel,

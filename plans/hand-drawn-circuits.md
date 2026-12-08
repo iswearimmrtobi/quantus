@@ -582,7 +582,8 @@ when the host gives none. Ink uses it:
 - [x] The ink tool and `D` dropped: only a pen draws.
 - [x] A closed pen loop around parts selects them (a lasso) and is not kept; in stage C only when
   the arbiter reads no symbol.
-- [ ] The eraser end deletes what it touches (E3's first item, brought forward).
+- [x] The eraser end deletes what it touches (E3's first item, brought forward): the `erase` drag,
+  `eraseAt` in `Editor.tsx` through `tapTarget`.
 - [ ] **(you)** The B1 capture page under Linux with a finger, a finger hold and the eraser end;
   then fix one finger on a part, which moves the canvas instead of the part.
 
@@ -795,7 +796,7 @@ when the host gives none. Ink uses it:
 - [ ] Locales.
 
 ### E3 Eraser and scribble
-- [ ] The pen's eraser end deletes the notes, parts and wires they
+- [x] The pen's eraser end deletes the notes, parts and wires they
   touch, through `tapTarget` (`schematic/taps.ts`) and `editing.remove`. One step per erase stroke.
 - [ ] Scribble to delete, as under Decisions. A flash names what was deleted, so undo is
   discoverable.
