@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } fr
 import { CircuitPicture } from '../circuit/picture';
 import { fromFile, type EditorElement, type EditorKind } from '../circuit/model';
 import type { Stroke } from '../ink/strokes';
+import { saveBytes } from '../shell';
 import { answered, back, browserOf, current, fileName, fileOf, newSession, platformOf, pseudonym, restored, type Prompt, type SampleBox, type Script, type Session } from './corpus';
 
 /**
@@ -107,13 +108,10 @@ function save(key: string, value: unknown) {
   }
 }
 
+/** A save dialog in the app's webview, which ignores a download link; a download in a browser. */
 function download(session: Session) {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(fileOf(session))], { type: 'application/json' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName(session);
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const bytes = new TextEncoder().encode(JSON.stringify(fileOf(session)));
+  saveBytes(bytes, fileName(session), { name: 'Ink corpus', extensions: ['json'] }).catch((error: unknown) => window.alert(`Not saved: ${String(error)}`));
 }
 
 /** A label with its subscripts set low: `R_3 = 4,7kΩ` → R₃ = 4,7kΩ. */

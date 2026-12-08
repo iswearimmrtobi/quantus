@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { newStats, record, recordLatency, report, summary, type Sample } from './spike';
+import { saveBytes } from '../shell';
 
 /**
  * The pen spike (plans/hand-drawn-circuits.md B1): a page to draw on that logs what the pointer
@@ -197,12 +198,8 @@ export function Spike() {
     }
   };
   const download = () => {
-    const url = URL.createObjectURL(new Blob([json()], { type: 'application/json' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `pen-spike-${new Date().toISOString().slice(0, 10)}.json`;
-    link.click();
-    URL.revokeObjectURL(url);
+    const name = `pen-spike-${new Date().toISOString().slice(0, 10)}.json`;
+    saveBytes(new TextEncoder().encode(json()), name, { name: 'Report', extensions: ['json'] }).catch((error: unknown) => window.alert(`Not saved: ${String(error)}`));
   };
 
   const rows = Object.entries(stats.current.types).map(([name, type]) => [name, summary(type)] as const);
