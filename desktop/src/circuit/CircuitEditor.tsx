@@ -66,6 +66,11 @@ interface Props {
   fitted?: boolean;
   /** Nothing can be changed. */
   readOnly?: boolean;
+  /**
+   * Pen input and the ink tool (on by default); a host such as Quantus Learning may turn it off.
+   * A read-only editor and a preview take no ink either way.
+   */
+  ink?: boolean;
   /** Component frames around groups of parts. */
   frames?: Frame[];
   /** Changes the frames; without it they can only be looked at. */
@@ -123,6 +128,7 @@ export function CircuitEditor({
   hide,
   fitted,
   readOnly,
+  ink = true,
   frames,
   onFramesChange,
   frameLabels,
@@ -140,7 +146,10 @@ export function CircuitEditor({
 }: Props) {
   const { t } = useT();
   const rms = t('result.rms');
-  const kit = useMemo(() => circuitKit(palette), [palette]);
+  const kit = useMemo(() => {
+    const all = circuitKit(palette);
+    return ink ? all : { ...all, ink: undefined };
+  }, [palette, ink]);
   const results = useMemo(() => new Map(resultList?.map((e) => [e.id, e])), [resultList]);
   // Kept while the editor is open, for every part's inspector.
   const [series, setSeries] = useState<Series>('e24');

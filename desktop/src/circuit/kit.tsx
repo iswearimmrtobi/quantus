@@ -33,6 +33,7 @@ import {
   type Point,
   type Target,
 } from './model';
+import { circuitInk } from './ink';
 import { partPhasors } from './phasors';
 
 /**
@@ -151,6 +152,7 @@ export function circuitKit(palette: EditorKind[]): PartKit<EditorElement, Editor
         </text>
       ),
     pictureStyle,
+    ink: circuitInk,
     keys: ({ elements, selection, onChange }) => [
       {
         // Shift+R turns each selected resistor by 45° about its middle; other parts stay as they are.
