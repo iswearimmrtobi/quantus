@@ -177,8 +177,8 @@ the logic editor a pen works as the mouse.
   a tap does. Leaving the tolerance forgets both.
 - **The live stroke** is drawn as `.ink-live`, from every coalesced sample where the platform gives
   them. Labels keep their places while it is drawn.
-- **A finished stroke** goes to `kit.ink.read`, and what it returns enters the history as one step.
-  Until stage C, `circuitInk` keeps every stroke as an ink note; B5 gathers strokes into batches.
+- **A finished stroke** joins the pending batch (§4.2); the batch goes to `kit.ink.read`, and what
+  it returns enters the history as one step.
 - **Palm rejection:** a touch is ignored while a pen is down or hovering over the canvas, and for 1 s
   after it was last seen.
 - **No ink tool:** the mouse and fingers never draw (§1.3).
@@ -221,3 +221,31 @@ Every threshold lives in `InkParams` (`src/ink/params.ts`), modelled on RInk's
 Tests generate strokes with `src/ink/synthetic.ts`: seeded lines, boxes, ellipses and circles,
 zigzags, coils and scribbles with a slow wobble and jitter, closed shapes ending with the pen held
 still, as RInk's test strokes do.
+
+### 4.2 Batches and notes (`src/ink/batch.ts`, `SchematicEditor`)
+
+A finished stroke that is no tap and no lasso is **pending**: drawn like the live stroke, not yet an
+element, not in the history. `InkBatch` holds the pending strokes of one editor.
+
+| When | Then |
+|---|---|
+| `pause` (500 ms) after the last pen-up | the batch is read |
+| The mouse, a finger, or the pen off the canvas presses anywhere in the editor | the batch is read after that press's own change |
+| A key other than `Ctrl+Z` (and the modifiers alone) | the same |
+| `Ctrl+Z`, or the undo button, with strokes pending | the last pending stroke is dropped; the history is untouched |
+| Save or Load (buttons in the editor's toolbar) | read by their press; a loaded file (a new `fitKey`) forgets what is still pending |
+| The editor leaves (another mode) | the batch is read into the drawing it belonged to |
+
+- **After, not before:** a flush is asked for during the event and runs in a layout effect after
+  that event's render, so a part moved or deleted by the same press or key is moved or deleted in
+  the drawing the strokes are read into.
+- **The palm** (§2) reads nothing.
+- **Reading:** `kit.ink.read(strokes, elements, { zoom })` returns the whole drawing afterwards; it
+  enters the history as one step, so one undo takes back a whole batch.
+- **Clusters** (`clusters(strokes, zoom)`): two strokes belong together when some point of one is
+  within `clusterGap` (40 screen px) of some point of the other, and the second began at most
+  `clusterTime` (3 s) after the first ended; a cluster is what this links, directly or through
+  others. Clusters come in the order of their first strokes.
+- **Until stage C** `circuitInk` keeps each cluster as an ink note.
+- **The editor's message** (`flash`, 5 s): a reading may return a text key; it shows in the status
+  bar's note when the host's status has none.

@@ -149,7 +149,7 @@ export function ZoomControls({
     <div className="zoom-controls" onPointerDown={(event) => event.stopPropagation()}>
       {history && (
         <>
-          <button className="zoom-button" title={t('schematic.undo')} aria-label={t('schematic.undo')} disabled={!history.canUndo} onClick={() => history.undo()}>
+          <button className="zoom-button" data-keeps-ink title={t('schematic.undo')} aria-label={t('schematic.undo')} disabled={!history.canUndo} onClick={() => history.undo()}>
             ↶
           </button>
           <button className="zoom-button zoom-gap" title={t('schematic.redo')} aria-label={t('schematic.redo')} disabled={!history.canRedo} onClick={() => history.redo()}>

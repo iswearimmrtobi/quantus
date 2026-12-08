@@ -42,8 +42,11 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   part, and held still for a moment it moves the part, draws a wire from a pin or a selection
   rectangle; a loop drawn around parts chooses them, and the eraser end deletes what it touches
   (one undo brings it all back). Only a pen draws, never the mouse or a finger.
-  Touches are ignored while the pen is near, so the hand may rest on the screen. Each other stroke
-  is kept as an ink note; reading parts and values from it comes later.
+  Touches are ignored while the pen is near, so the hand may rest on the screen. Ink is kept as
+  notes in the file: half a second after the pen lifts (or at once when the mouse or the keys
+  edit, or the file is saved), the strokes drawn close together become one note, all of them one
+  step of the history; until then `Ctrl+Z` takes back the last stroke. Reading parts and values
+  from them comes later.
 - Circuit and logic editors: pan with one finger, pinch to zoom. One finger on empty canvas moves
   it, and held still for a moment it draws a selection rectangle; on a part it works as the mouse
   does. A part held still and let go without moving is chosen but its inspector stays closed (with

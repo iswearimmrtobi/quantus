@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { useT } from '../i18n';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useT, type TextKey } from '../i18n';
+import { InkBatch } from '../ink/batch';
+import type { Stroke } from '../ink/strokes';
 import { useSchematicEditing } from './editing';
 import { copyParts, pasteParts } from './clipboard';
 import { useHistory } from './history';
@@ -9,7 +11,7 @@ import { InspectorPopover } from './inspector';
 import { editorKeys, keyName, runKey } from './keys';
 import type { PartKit } from './kit';
 import { labelStyle, useLabelPlacements, useLabelSizes, type CanvasLabel } from './labels';
-import { DragGhost, JunctionDots, LeaderLines, PlacedPart, WirePart } from './parts';
+import { DragGhost, JunctionDots, LeaderLines, PlacedPart, polylinePoints, WirePart } from './parts';
 import { schematicPicture } from './picture';
 import { setCanvasShortcuts } from './shortcuts';
 import { StatusBar } from './StatusBar';
@@ -133,6 +135,13 @@ export interface EditorChrome {
 
 /** How long after a pen was last seen a touch is still taken for the palm, ms. */
 const PALM = 1000;
+/** How long the editor's own message (`flash`) stays in the status bar, ms. */
+const FLASH = 5000;
+
+/** Whether a key is the undo key (`Ctrl+Z`), which drops a pending stroke instead of reading the batch. */
+const undoKey = (event: KeyboardEvent) => (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'z';
+/** Keys that only change others: pressed alone, they edit nothing. */
+const MODIFIERS = new Set(['Control', 'Shift', 'Alt', 'Meta', 'AltGraph', 'CapsLock']);
 
 /** The space around a drawing shown whole, px. */
 const FIT_MARGIN = 30;
@@ -155,6 +164,40 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
   const inkOn = !!kit.ink && !readOnly && !preview;
   /** Whether a drag is on, so that its changes make one entry of the history. */
   const dragging = useRef(false);
+
+  /** The editor's own short message, such as what ink could not be read as. */
+  const [flash, setFlash] = useState<TextKey | null>(null);
+  useEffect(() => {
+    if (!flash) return;
+    const timer = setTimeout(() => setFlash(null), FLASH);
+    return () => clearTimeout(timer);
+  }, [flash]);
+  /**
+   * Reads a batch of strokes into the drawing as one step of the history. Set anew each render, so
+   * the batch's timer reads into the drawing as it is then.
+   */
+  const readInk = useRef((_: Stroke[]) => {});
+  readInk.current = (strokes) => {
+    const reading = kit.ink?.read(strokes, elements, { zoom: view.zoom });
+    if (!reading) return;
+    if (reading.elements !== elements) history.change(reading.elements);
+    if (reading.flash) setFlash(reading.flash);
+  };
+  /** The strokes drawn since the last read, drawn as they are until the batch is read. */
+  const [pending, setPending] = useState<readonly Stroke[]>([]);
+  const [batch] = useState(() => new InkBatch({ flush: (strokes) => readInk.current(strokes), change: setPending }));
+  /**
+   * Asks for the batch to be read after the render of the event at hand, so that it reads into
+   * what the event changed (a part moved, a key's edit) and not into the drawing before it.
+   */
+  const [flushes, setFlushes] = useState(0);
+  const flushSoon = () => batch.pending.length && setFlushes((n) => n + 1);
+  useLayoutEffect(() => {
+    if (flushes) batch.flush();
+  }, [flushes]);
+  // A file loaded over pending strokes forgets them; leaving the editor (another mode) reads them.
+  useEffect(() => batch.clear(), [fitKey]);
+  useEffect(() => () => batch.flush(), []);
   const editing = useSchematicEditing({
     elements,
     onChange: (next) => history.change(next, dragging.current ? 'pointer' : undefined),
@@ -166,10 +209,7 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
     onTap,
     tapOnly: kit.tapOnly,
     tidy: (next) => (kit.mergeable ? mergedWires(next, kit.pins, kit.joining, kit.mergeable) : { elements: next, into: new Map() }),
-    onInk: (stroke) => {
-      const reading = kit.ink?.read([stroke], elements, { zoom: view.zoom });
-      if (reading && reading.elements !== elements) history.change(reading.elements);
-    },
+    onInk: (stroke) => batch.add(stroke),
   });
   const { selection, inspected, drag, remove } = editing;
   dragging.current = drag !== null;
@@ -379,7 +419,8 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
         return true;
       },
       fit: fitAll,
-      undo: history.undo,
+      // Pending strokes go first, the last one each time; then the history.
+      undo: () => batch.dropLast() || history.undo(),
       redo: history.redo,
       copy,
       paste,
@@ -440,7 +481,18 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
   const picture = () => schematicPicture(kit, elements, labels, placements, undefined, undefined, undefined, frames);
 
   return fullscreen.portal(
-    <div className={classes.filter(Boolean).join(' ')}>
+    <div
+      className={classes.filter(Boolean).join(' ')}
+      // The mouse, a finger or the keys at work read the pending strokes; the pen on the canvas
+      // goes on drawing, the palm is no work, and the undo button drops a pending stroke.
+      onPointerDownCapture={(event) => {
+        if (palm(event) || (event.target as Element).closest?.('[data-keeps-ink]')) return;
+        if (event.pointerType !== 'pen' || !canvas.current?.contains(event.target as Node)) flushSoon();
+      }}
+      onKeyDownCapture={(event) => {
+        if (!undoKey(event) && !MODIFIERS.has(event.key)) flushSoon();
+      }}
+    >
       {!hide.palette && (
         <div className="schematic-palette">
           <div className="palette-title">{t('circuit.parts')}</div>
@@ -497,7 +549,12 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
           // Fitted, the canvas takes the drawing's proportions, so the drawing fills it.
           style={fitted && (drawn.length || frameLayout.length) && Number.isFinite(extent.w) ? { aspectRatio: `${extent.w + 2 * FIT_MARGIN} / ${extent.h + 2 * FIT_MARGIN}` } : undefined}
         >
-          {!hide.zoom && <ZoomControls view={canvasView} fit={fitAll} fullscreen={fullscreen} history={readOnly ? undefined : history} />}
+          {!hide.zoom && <ZoomControls
+              view={canvasView}
+              fit={fitAll}
+              fullscreen={fullscreen}
+              history={readOnly ? undefined : { ...history, undo: () => void (batch.dropLast() || history.undo()), canUndo: history.canUndo || pending.length > 0 }}
+            />}
           <svg
             ref={canvas}
             className="schematic-canvas"
@@ -606,6 +663,9 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
               {!preview && overlay}
               {pressed?.kind === 'node' && <circle className="tap-node" cx={pressed.point.x} cy={pressed.point.y} r={8} />}
               <LeaderLines labels={shownLabels} placements={placements} />
+              {pending.map((stroke, i) => (
+                <polyline key={i} className="ink-live ink-pending" points={polylinePoints(stroke)} />
+              ))}
               <DragGhost drag={drag} />
             </g>
           </svg>
@@ -661,7 +721,8 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
             </InspectorPopover>
           )}
         </div>
-        {!hide.status && <StatusBar {...props.status} />}
+        {/* The editor's own message shows where the host has no note of its own. */}
+        {!hide.status && <StatusBar {...props.status} {...(!props.status?.note && flash ? { note: t(flash), error: false } : {})} />}
         {props.below}
       </div>
     </div>,

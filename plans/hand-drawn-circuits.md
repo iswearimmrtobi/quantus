@@ -614,11 +614,17 @@ when the host gives none. Ink uses it:
     `clusterGap` and `clusterTime`.
 - [x] `circuit/ink.ts`: every cluster becomes an `ink` note (recognition stubbed). One
   `history.change` per batch.
-- [ ] `Editor.tsx`: the `flash` message state, shown in `StatusBar` when the host has no `status`.
-- [ ] Pending strokes are drawn. `Ctrl+Z` drops the last pending one. Mode switches and saving
+- [x] `Editor.tsx`: the `flash` message state, shown in `StatusBar` when the host has no `status`.
+- [x] Pending strokes are drawn. `Ctrl+Z` drops the last pending one. Mode switches and saving
   flush.
-- [ ] Changelog: "Electronics, Kirchhoff: draw with a pen; ink is kept as notes in the file".
+- [x] Changelog: "Electronics, Kirchhoff: draw with a pen; ink is kept as notes in the file".
   The entry landed with B3 (each stroke a note); B5 changes it to batches.
+  - Landed with the flushes in `Editor.tsx`: a press of the mouse, a finger, or the pen off the
+    canvas, and any key but `Ctrl+Z`, ask for a read after that event's render (a layout effect),
+    so the batch reads into what the event changed; the palm and the undo button do not. Saving
+    and loading are buttons in the editor's toolbar, so their press flushes; a new `fitKey` (a file
+    loaded) forgets pending strokes; leaving the editor (another mode) reads them. The flash shows
+    where the host's status has no note. Spec in `design/ink.md` §4.2.
 
 ### B6 The capture app
 - [ ] `desktop/src/capture/`:
