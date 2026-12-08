@@ -33,6 +33,14 @@ in the app's webview. `capture.html#spike` is the pen spike of B1.
    far** saves an unfinished session.
 
 Only a pen, a finger or the mouse draws; once a pen has drawn, touches are ignored (the palm).
+On Linux, the app's webview passes the pen on as a mouse; the recorder asks the shell which tool it
+is, as the editors do, but gets no pressure there (0.5). A pen that bounces as it lifts (a touch-down
+of 8 to 15 ms right after a stroke) is joined onto that stroke.
+
+**The first two sessions** (`tobifrosch-2026-12-08-linux-glyphs` and `-circuits`) were recorded
+before the recorder asked the shell: their `device.pointerType` was `mouse` and `touch` and was set
+to `pen` by hand, and they keep the pen's bounces as short extra strokes, which `strokesOf` joins
+onto the stroke before them. No pressure.
 
 ## Format
 
@@ -79,7 +87,8 @@ The order is seeded by the session's id, so a resumed session keeps it. To chang
 
 ## Split
 
-`split.json` names the sessions whose samples are templates (the glyph classifier's references, the
+`split.json` (`{ "templates": [file…], "tests": [file…] }`, file names in `sessions/`) names the
+sessions whose samples are templates (the glyph classifier's references, the
 symbol table's tuning) and the sessions kept for tests. One Windows and one Linux session of every
 script go to the templates, the others to the tests.
 With more writers, a writer kept wholly on the test side

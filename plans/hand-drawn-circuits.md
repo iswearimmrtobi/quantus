@@ -673,6 +673,10 @@ when the host gives none. Ink uses it:
 ### B7 The first corpus **(you)**
 - [ ] 4 sessions of every script: 2 on the Surface under Windows, 2 under Linux. Optionally 1 on the
   iPad.
+  - 2 of 16 recorded: `glyphs` and `circuits`, Linux (2026-12-08). They showed that the recorder
+    took the pen for a mouse under WebKitGTK and that the pen bounces as it lifts; both fixed
+    (`pointerTool` in the recorder, `debounced`, `isPenBounce` in the editor). Both sit on the
+    template side of `split.json` until the second Linux sessions exist.
 - [ ] `test/ink/split.json`: one Windows and one Linux session for templates, the others for tests.
 - [ ] Commit the JSON (expected size: a few MB, uncompressed).
 - [ ] In `plans/plans.md`, tick stage B.
