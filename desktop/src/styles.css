@@ -2017,7 +2017,7 @@ select option {
   font-family: var(--mono);
   font-size: 11px;
 }
-/* A stroke being drawn with the pen or the ink tool. */
+/* A stroke being drawn with the pen. */
 .ink-live {
   fill: none;
   stroke: var(--text);
@@ -2025,9 +2025,6 @@ select option {
   stroke-linecap: round;
   stroke-linejoin: round;
   pointer-events: none;
-}
-.schematic-editor.inking .schematic-canvas {
-  cursor: crosshair;
 }
 /* An ink note: the pen's strokes, quieter than the parts until chosen. */
 .part:not(.selected) .symbol .ink-note {

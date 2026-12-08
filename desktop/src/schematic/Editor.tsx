@@ -151,9 +151,6 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
   const history = useHistory(elements, onChange, fitKey);
   /** Whether this editor takes ink: its kit reads it, and the drawing can be changed. */
   const inkOn = !!kit.ink && !readOnly && !preview;
-  /** The ink tool: the mouse's left button and one finger draw ink as a pen does. */
-  const [inkToolOn, setInkTool] = useState(false);
-  const inkTool = inkOn && inkToolOn;
   /** Whether a drag is on, so that its changes make one entry of the history. */
   const dragging = useRef(false);
   const editing = useSchematicEditing({
@@ -247,8 +244,8 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
     if (event.type === 'pointermove') penHovering.current = event.buttons === 0;
     else if (event.type === 'pointerleave' || event.type === 'pointerup' || event.type === 'pointercancel') penHovering.current = false;
   };
-  /** Whether a press draws ink: a pen's, or the mouse's left button or a finger with the ink tool. */
-  const inks = (event: ReactPointerEvent) => inkOn && event.button === 0 && (event.pointerType === 'pen' || inkTool);
+  /** Whether a press draws ink: a pen's. The mouse and fingers never draw. */
+  const inks = (event: ReactPointerEvent) => inkOn && event.button === 0 && event.pointerType === 'pen';
   const onCanvas = (ids: [number, number]): [Point, Point] => {
     const box = canvas.current!.getBoundingClientRect();
     const at = (id: number) => {
@@ -359,8 +356,7 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
       removeSelection: () => remove(selection),
       rotateSelection: editing.rotateSelected,
       escape: () => {
-        if (inkTool) setInkTool(false);
-        else if (inspected) editing.closeInspector();
+        if (inspected) editing.closeInspector();
         else if (selection.length) editing.setSelection([]);
         // With nothing chosen, Esc is left to the full-screen view.
         else return false;
@@ -382,7 +378,6 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
         history.change(editing.tidied(editing.following(next, origins.keys())), 'arrows');
       },
       view: canvasView,
-      inkTool: inkOn ? () => setInkTool((on) => !on) : undefined,
     }),
   ];
   const onKeyDown = (event: KeyboardEvent) => void (readOnly || runKey(bindings, event));
@@ -425,7 +420,7 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
     editing.setSelection([]);
     setFrameInspected(frame.id);
   };
-  const classes = ['schematic-editor', props.className, tapping && 'tapping', inkTool && 'inking', fullscreen.full && 'fullscreen', hide.palette && 'without-palette', fitted && 'fitted', readOnly && 'read-only'];
+  const classes = ['schematic-editor', props.className, tapping && 'tapping', fullscreen.full && 'fullscreen', hide.palette && 'without-palette', fitted && 'fitted', readOnly && 'read-only'];
   const picture = () => schematicPicture(kit, elements, labels, placements, undefined, undefined, undefined, frames);
 
   return fullscreen.portal(
@@ -446,23 +441,6 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
               <span>{kit.paletteLabel(kind, t)}</span>
             </button>
           ))}
-          {inkOn && (
-            <button
-              className={inkTool ? 'palette-item active' : 'palette-item'}
-              title={t('schematic.ink.hint')}
-              aria-pressed={inkTool}
-              onClick={() => {
-                setInkTool((on) => !on);
-                canvas.current?.focus();
-              }}
-            >
-              <svg viewBox="0 0 32 24" width="32" height="24" aria-hidden="true">
-                <path d="M9 19l2-6 10-10 4 4-10 10-6 2zM11 13l4 4" />
-                <path d="M4 21c3-2 5 1 8-1" strokeWidth="1.3" />
-              </svg>
-              <span>{t('schematic.ink')}</span>
-            </button>
-          )}
           {editFrames && (
             <>
               <button className="palette-item" title={t('schematic.frame.add.hint')} disabled={!selection.length} onClick={addFrame}>

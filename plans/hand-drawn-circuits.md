@@ -49,12 +49,9 @@ work: recording, or a check on a device.
 - **Palm rejection:** touches are ignored while the pen is down or hovering, and for 1 s after it
   lifts.
 - **The mouse works as today.**
-- **Ink tool** in the palette (shortcut `D`; `Esc` or `D` again leaves it):
-  - The mouse's left button and one finger draw ink.
-  - The pen's hold rules apply.
-  - Two fingers and the middle or right button still pan.
-  - It is the way in where a pen is reported as a mouse.
-- **Logic editor:** it gets the touch gestures only. Pen, ink tool and `D` come only with a kit's
+- **No ink tool:** only a pen draws; the mouse and fingers never do. A pen reported as a mouse works
+  as the mouse. (B3 first had an ink tool, `D`; dropped after the first pen test.)
+- **Logic editor:** it gets the touch gestures only. Pen ink comes only with a kit's
   `ink` adapter, which only `circuitKit` has.
 
 ### Live recognition
@@ -62,7 +59,6 @@ work: recording, or a check on a device.
 - Strokes drawn since the last read are **pending**. They are drawn in the ink colour and are not
   yet elements or history.
 - The batch is read 500 ms (`InkParams.pause`) after the last pen-up, and at once when:
-  - the ink tool is left;
   - the mode or the file changes;
   - the file is saved;
   - the mouse or keyboard edits.
@@ -345,7 +341,7 @@ when the host gives none. Ink uses it:
   off. `readOnly` and `preview` editors have no ink.
 - **Safari:**
   - add `-webkit-touch-callout: none` and `-webkit-user-select: none` to `.schematic-canvas`;
-  - the Apple Pencil has no eraser end, so scribble and the tool's erase mode are the way to delete.
+  - the Apple Pencil has no eraser end, so scribble is the way to delete.
 - **The handheld** has no circuit editor and is not affected.
 
 ## Questions and answers
@@ -353,13 +349,11 @@ when the host gives none. Ink uses it:
 **Input**
 - *The pen goes down on a part and moves straight away?* It draws ink. Hold 400 ms to move.
 - *How do I select several parts with a pen?* Hold on empty canvas, then drag a marquee.
-- *How do I delete with an Apple Pencil?* Scribble over it, or use the erase mode of the ink tool,
-  or tap the part and press delete in the inspector.
+- *How do I delete with an Apple Pencil?* Scribble over it, or tap the part and press delete in the inspector.
 - *My hand rests on the screen while writing.* Touches are ignored while the pen is down or
   hovering, and for 1 s after.
-- *The pen is reported as a mouse (WebKitGTK?).* Use the ink tool (`D`). B1 records which platforms
-  need it.
-- *Does the ink tool stop me from panning with one finger?* Yes, while it is on. Use two fingers.
+- *The pen is reported as a mouse.* It works as the mouse and does not draw. B1 records how each
+  platform reports it (WebKitGTK on the Surface: as a pen).
 
 **Recognition**
 - *I write slowly. Does the batch get read in the middle?* Each pen-down within 500 ms restarts the
@@ -533,7 +527,7 @@ when the host gives none. Ink uses it:
   - the iPad (Safari).
 - [x] `design/ink.md` (new spec, in the style of `electronics-module.md`), §1 Devices:
   - a table per platform;
-  - which platforms need the ink tool;
+  - how each platform reports the pen;
   - the eraser and barrel mapping.
 
   The tables hold the expected values; the measured column is filled in from the run above.
@@ -555,7 +549,7 @@ when the host gives none. Ink uses it:
 - [ ] **(you)** A manual run on a touch screen: pan, hold for a rectangle, pinch, a finger on a part,
   a read-only figure.
 
-### B3 Pen routing, the ink tool, the live stroke
+### B3 Pen routing, the live stroke
 - [x] `schematic/kit.ts`: `PartKit.ink?: InkAdapter<E>`, which has:
   - `read(batch, elements, context) → { elements, flash?, ghosts }`;
   - `erase(points, elements) → ids`.
@@ -567,8 +561,8 @@ when the host gives none. Ink uses it:
   - the hold highlight;
   - palm rejection;
   - the eraser button routed to E3 (until then, ignored).
-- [x] The ink tool button in the palette and `D` in `editorKeys`, only when `kit.ink` is set. `Esc`
-  leaves the tool.
+- [x] ~~The ink tool button in the palette and `D` in `editorKeys`~~: landed, then dropped after
+  the first pen test (B3a).
 - [x] `CircuitEditor` prop `ink` (default `true`) → `circuitKit`'s adapter. No ink when `readOnly`
   or `preview`.
 - [x] Locales (`app.schematic.ink`, the hint, the key hint).
@@ -577,7 +571,17 @@ when the host gives none. Ink uses it:
     `gestures.ts`, and tests for the adapter and the `D` key. Spec in `design/ink.md` §3. Changelog:
     "Electronics, Kirchhoff: draw with a pen".
 - [ ] **(you)** A manual run with a pen on the Surface: ink over a part, tap, hold to move, hold on a
-  pin, hold on empty canvas, the palm on the screen, the ink tool with the mouse and a finger.
+  pin, hold on empty canvas, the palm on the screen.
+
+### B3a Follow-ups from the first pen test (Surface, Linux)
+- [x] A part held and let go without moving is only chosen; its inspector stays closed
+  (`isTap` in `gestures.ts`, the press time in the `move` and `end` drags).
+- [x] The ink tool and `D` dropped: only a pen draws.
+- [ ] A closed pen loop around parts selects them (a lasso) and is not kept; in stage C only when
+  the arbiter reads no symbol.
+- [ ] The eraser end deletes what it touches (E3's first item, brought forward).
+- [ ] **(you)** The B1 capture page under Linux with a finger, a finger hold and the eraser end;
+  then fix one finger on a part, which moves the canvas instead of the part.
 
 ### B4 Strokes (`ink/strokes.ts`)
 - [ ] The `Stroke` and `InkPoint` types, resampling to an equal spacing, smoothing, the box, the
@@ -788,7 +792,7 @@ when the host gives none. Ink uses it:
 - [ ] Locales.
 
 ### E3 Eraser and scribble
-- [ ] The pen's eraser end and the ink tool's erase mode delete the notes, parts and wires they
+- [ ] The pen's eraser end deletes the notes, parts and wires they
   touch, through `tapTarget` (`schematic/taps.ts`) and `editing.remove`. One step per erase stroke.
 - [ ] Scribble to delete, as under Decisions. A flash names what was deleted, so undo is
   discoverable.
@@ -800,7 +804,7 @@ when the host gives none. Ink uses it:
   - the label rules and `INK_FIELDS`;
   - targets;
   - corrections, eraser and scribble;
-  - devices and the ink tool.
+  - devices.
 - [ ] `design/ink.md`: the pipeline, `InkParams`, the corpus format, the spike results.
   `docs/docs/contributing/testing.md`: the corpus test and how to add a writer.
 - [ ] **(you)** Manual run:

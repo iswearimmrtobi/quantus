@@ -9,7 +9,7 @@ and measured, section by section as the steps land.
 |---|---|---|
 | 1 | Devices: what each platform's pointer events carry | B1 |
 | 2 | Touch gestures | B2 |
-| 3 | Pen routing and the ink tool | B3 |
+| 3 | Pen routing | B3 |
 | 4 | Strokes, batches and notes | B4, B5 |
 | 5 | The capture app and the corpus format | B6, B7 |
 
@@ -112,12 +112,13 @@ spike's report. A dash: not measured yet.
 | Event to frame (median) | < 16 ms | – |
 | Touch while the pen is down | delivered | – |
 
-### 1.3 Which platforms need the ink tool
+### 1.3 How the pen arrives
 
-The ink tool (`D`, B3) is the way in wherever the pen arrives as `mouse`. Until the measurements
-are in, it is assumed for none; WebKitGTK is the one to watch.
+Only a press with `pointerType === 'pen'` draws. A pen that arrives as `mouse` works as the mouse;
+there is no tool that lets the mouse or a finger draw (the ink tool of the first B3 was dropped
+after the first test on the Surface under Linux, where the pen arrives as a pen).
 
-| Platform | Pen arrives as | Needs the ink tool |
+| Platform | Pen arrives as | Eraser end arrives as |
 |---|---|---|
 | Windows (WebView2) | – | – |
 | Linux (WebKitGTK) | – | – |
@@ -130,7 +131,7 @@ are in, it is assumed for none; WebKitGTK is the one to watch.
 |---|---|---|
 | Eraser end | `pointerType === 'pen'` and `buttons & 32` | erases (E3); ignored until then |
 | Barrel button | `pointerType === 'pen'` and `buttons & 2` | nothing yet; kept free for a later use |
-| Apple Pencil | has neither | scribble over a thing, or the ink tool's erase mode (E3) |
+| Apple Pencil | has neither | scribble over a thing (E3) |
 
 ---
 
@@ -155,7 +156,7 @@ Every schematic editor (circuit, Kirchhoff and logic) takes touch as follows:
 
 ---
 
-## 3. Pen routing and the ink tool
+## 3. Pen routing
 
 Only an editor whose kit has an `ink` adapter takes ink: the electronics and Kirchhoff editors
 (`circuitKit`), unless the host passes `ink={false}`. Read-only editors and previews take none. In
@@ -179,6 +180,4 @@ the logic editor a pen works as the mouse.
   Until stage C, `circuitInk` keeps every stroke as an ink note; B5 gathers strokes into batches.
 - **Palm rejection:** a touch is ignored while a pen is down or hovering over the canvas, and for 1 s
   after it was last seen.
-- **The ink tool** (palette, `D`; `Esc` or `D` again leaves it): the mouse's left button and one
-  finger follow the pen's rules. Two fingers and the middle or right button still pan. It is the way
-  in where a pen arrives as a mouse (§1.3).
+- **No ink tool:** the mouse and fingers never draw (§1.3).
