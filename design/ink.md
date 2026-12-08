@@ -182,3 +182,42 @@ the logic editor a pen works as the mouse.
 - **Palm rejection:** a touch is ignored while a pen is down or hovering over the canvas, and for 1 s
   after it was last seen.
 - **No ink tool:** the mouse and fingers never draw (§1.3).
+
+---
+
+## 4. Strokes, batches and notes
+
+### 4.1 Strokes (`src/ink/strokes.ts`)
+
+A stroke is the samples from pen-down to pen-up: `{ x, y, t, p }`, in drawing coordinates, `t` the
+event's `timeStamp` in ms, `p` the pressure (0.5 where the device has none). Nothing in `src/ink/`
+imports the editors or Tauri.
+
+| Function | Does |
+|---|---|
+| `resampled(stroke, spacing)` | points `spacing` apart along the path, `t` and `p` interpolated; both ends kept, the last step may be shorter |
+| `smoothed(stroke, passes)` | the `[¼, ½, ¼]` kernel on the positions, the ends pinned |
+| `boxOf`, `pathLength`, `diagonalOf` | the axis-aligned box, the length of the path, the box's diagonal |
+| `simplify(points, ε)` | Ramer–Douglas–Peucker, both ends kept |
+| `convexHull`, `minAreaRect` | the hull (monotone chain) and the smallest turned rectangle around it |
+| `fitEllipse` | the direct least-squares ellipse (Fitzgibbon; Halíř and Flusser's stable form) |
+| `corners(points, params)` | the corners of a closed stroke: RDP vertices taken as a loop, weak turns dropped, short edges merged, spikes where the pen doubled back removed |
+
+The geometry is ported from RInk (`shape/fit.rs`, `shape/mod.rs`, `geom/smooth.rs`), which its
+author relicensed under MIT for this; the file's header says so. Resampling is new.
+
+Every threshold lives in `InkParams` (`src/ink/params.ts`), modelled on RInk's
+`RecognitionParams`: fractions are relative to the size their field names; distances named
+"screen" are screen px, divided by the view's zoom.
+
+| Field | Default | What |
+|---|---|---|
+| `spacing` | 2 | resampling distance, drawing px |
+| `smoothing` | 1 | passes of the kernel |
+| `simplifyEpsilon` | 0.04 | RDP ε for corners, × the box's diagonal |
+| `cornerMerge` | 0.1 | edges shorter than this × the diagonal (or 1.5 × the start–end gap) merge |
+| `cornerMinTurn` | 30° | weaker turns are no corners |
+
+Tests generate strokes with `src/ink/synthetic.ts`: seeded lines, boxes, ellipses and circles,
+zigzags, coils and scribbles with a slow wobble and jitter, closed shapes ending with the pen held
+still, as RInk's test strokes do.

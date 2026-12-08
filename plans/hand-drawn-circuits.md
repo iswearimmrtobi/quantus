@@ -588,17 +588,20 @@ when the host gives none. Ink uses it:
   then fix one finger on a part, which moves the canvas instead of the part.
 
 ### B4 Strokes (`ink/strokes.ts`)
-- [ ] The `Stroke` and `InkPoint` types, resampling to an equal spacing, smoothing, the box, the
+- [x] The `Stroke` and `InkPoint` types, resampling to an equal spacing, smoothing, the box, the
   path length.
-- [ ] Ported from RInk:
+- [x] Ported from RInk:
   - `simplify` (RDP), `convex_hull`, `min_area_rect`, `fit_ellipse`;
   - the corners loop;
   - the header note: "Ported from RInk (GPL-3.0), relicensed under MIT by its author".
-- [ ] `ink/params.ts`: `InkParams` with its defaults.
-- [ ] `ink/synthetic.ts`: seeded, noisy generated lines, boxes, circles, zigzags, coils and
+- [x] `ink/params.ts`: `InkParams` with its defaults.
+- [x] `ink/synthetic.ts`: seeded, noisy generated lines, boxes, circles, zigzags, coils and
   scribbles for tests. RInk's `synthetic.rs` only makes handwriting, so this is new.
-- [ ] `ink/strokes.test.ts`: RDP keeps corners, the rectangle, the ellipse, resampling (the cases
+- [x] `ink/strokes.test.ts`: RDP keeps corners, the rectangle, the ellipse, resampling (the cases
   of RInk's tests).
+  - Landed with `corners` returning `{ at, turn }` for closed strokes, `cubicRoots` exported for
+    its test, and the synthetic shapes checked too (a box has four right angles at any start, gap
+    and turn). Spec in `design/ink.md` §4.1.
 
 ### B5 Batches, notes and messages
 - [ ] `ink/batch.ts`, with tests:
