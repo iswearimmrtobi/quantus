@@ -17,6 +17,7 @@ from `a` to `b`. A source therefore shows a negative current when it delivers po
 | `wheatstone.json` | Balanced bridge | 1 kΩ / 2 kΩ on both sides: I(R5) = 0 A, U(R1) = 3.333 V |
 | `cable.json` | Copper wires, power load (Newton iteration) | 230 V, 2 × 100 m of 2.5 mm² copper, 2 kW: P(L1) = 2000 W, U(C1) ≈ 6.331 V, I ≈ 9.202 A |
 | `relative.json` | Source without a value | 1 kΩ + 3 kΩ: U(R1) = 25 %, U(R2) = 75 %, currents per volt of the source |
+| `target-divider.json` | Reverse solving: a target in the file | 12 V over 1 kΩ and R2, R2 blank and marked to solve for, target U(R2) = 9 V: R2 = 3 kΩ (`a_target_in_a_circuit_file_is_solved_for`) |
 | `short-circuit.json` | Error message | A wire across the source: "short circuit" |
 
 ## AC circuits

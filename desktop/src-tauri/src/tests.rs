@@ -640,6 +640,45 @@ fn a_circuit_file_may_carry_a_target() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+/// `test/circuits/target-divider.json`: the target and the unknown in the file make the reverse
+/// request the editor sends (`reverseOf` in `circuit/model.ts`), and the value found, written into
+/// the field as *Use value* does, meets the target.
+#[test]
+fn a_target_in_a_circuit_file_is_solved_for() {
+    let w = window();
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test/circuits/target-divider.json");
+    let mut request = invoke(&w, "load_circuit", json!({ "path": path })).unwrap();
+    request["elements"].as_array_mut().unwrap().retain(|e| e["kind"] != "ground");
+    let elements = request["elements"].as_array().unwrap();
+    let target = elements.iter().find(|e| e.get("target").is_some()).unwrap();
+    let unknown = elements.iter().find(|e| e.get("unknown").is_some()).unwrap();
+    // The fields of a resistor that reverse solving can find, as `REVERSIBLE` has them.
+    let parameter = match (unknown["kind"].as_str().unwrap(), unknown["unknown"].as_str().unwrap()) {
+        ("resistor", "r") => "resistance",
+        other => panic!("not in the test: {other:?}"),
+    };
+    let (target_id, unknown_id, key) = (target["id"].clone(), unknown["id"].clone(), unknown["unknown"].as_str().unwrap().to_owned());
+    request["reverse"] = json!({
+        "element": unknown_id,
+        "parameter": parameter,
+        "measure": { "kind": target["target"]["quantity"], "element": target_id },
+        "value": target["target"]["value"],
+    });
+
+    let solved = invoke(&w, "solve_circuit", json!({ "request": request })).unwrap();
+    let found = solved["reverse"]["value"]["result"].as_str().unwrap().to_owned();
+    assert_eq!(found, r"3\,\mathrm{k\Omega }");
+    let r2 = |solved: &Value| solved["elements"].as_array().unwrap().iter().find(|e| e["id"] == "R2").unwrap()["voltage"]["result"].clone();
+    assert_eq!(r2(&solved), json!(r"9\,\mathrm{V}"));
+
+    // *Use value*: the found value typed into the field, the target and the unknown gone.
+    request["reverse"] = Value::Null;
+    let element = request["elements"].as_array_mut().unwrap().iter_mut().find(|e| e["id"] == unknown_id).unwrap();
+    element[key.as_str()] = json!(found);
+    let used = invoke(&w, "solve_circuit", json!({ "request": request })).unwrap();
+    assert_eq!(r2(&used), json!(r"9\,\mathrm{V}"));
+}
+
 #[test]
 fn a_circuit_file_may_carry_a_flipped_current() {
     let mut circuit = saved_circuit();
