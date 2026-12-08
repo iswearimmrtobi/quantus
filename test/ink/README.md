@@ -8,6 +8,7 @@ licence with the rest of Quantus.
 | Path | What |
 |---|---|
 | `generate.py` | Writes `scripts/`. Standard library only, deterministic (seed 20261208). |
+| `render.py` | Draws a session as one SVG to check it by eye; short strokes (dots, pen bounces) in red. |
 | `scripts/*.json` | What the writers are asked to draw: `glyphs`, `symbols`, `labels`, `circuits`. |
 | `sessions/*.json` | The recordings, one file per writer, script and session. |
 | `split.json` | Which sessions are templates and which are tests (B7). |
