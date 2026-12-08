@@ -21,6 +21,7 @@ import {
   withUnknown,
   terminals,
   toFile,
+  toKirchhoffRequest,
   toRequest,
   type EditorElement,
 } from './model';
@@ -309,6 +310,34 @@ describe('targets in the inspector', () => {
     const used = withFound(two(), found!);
     expect(used[0]).toEqual(at('resistor', 'R1', 0, 0, 0, { r: '2\\,\\mathrm{k\\Omega }' }));
     expect(used[1]).toEqual(two()[1]);
+  });
+});
+
+describe('ink notes', () => {
+  // A note right of R1: a stroke from (-10, -4) to (10, 4), and a dot.
+  const note = at('ink', 'N1', 200, 0, 0, { strokes: [[-10, -4, 0, 0, 10, 4], [0, 6]] });
+
+  it('is named N and has the box of its strokes, turned with it', () => {
+    expect(freshId(loop, 'ink')).toBe('N1');
+    expect(body(note)).toEqual({ x: 190, y: -4, w: 20, h: 10 });
+    expect(body({ ...note, rotation: 1 })).toEqual({ x: 194, y: -10, w: 10, h: 20 });
+    expect(obstacles([note])).toEqual([body(note)]);
+    expect(terminals(note)).toEqual({});
+  });
+
+  it('is left out of the solver, the nodes and the junctions', () => {
+    const elements = [...loop, note];
+    const nodes = numberNodes(elements);
+    expect(nodes).toEqual(numberNodes(loop));
+    expect(toRequest(elements, nodes)).toEqual(toRequest(loop, numberNodes(loop)));
+    expect(toKirchhoffRequest(elements)).toEqual(toKirchhoffRequest(loop));
+    expect(junctionDots(elements)).toEqual(junctionDots(loop));
+    expect(junctionPoint(elements, { x: 0, y: 120 })).toEqual(junctionPoint(loop, { x: 0, y: 120 }));
+  });
+
+  it('goes into the file with its strokes and comes back', () => {
+    const file = toFile([...loop, note]);
+    expect(fromFile(JSON.parse(JSON.stringify(file)))).toContainEqual(note);
   });
 });
 

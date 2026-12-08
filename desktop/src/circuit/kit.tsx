@@ -23,6 +23,7 @@ import {
   obstacles,
   terminals,
   reverseParameter,
+  strokesBox,
   TARGET_QUANTITIES,
   turnedBy,
   type EditorElement,
@@ -44,8 +45,27 @@ export type ElementResult = CircuitResponse['elements'][number];
 /** Where a part is grabbed, in its own coordinates: along its body, short of its terminals. */
 const HIT: Rect = { x: -HALF + 8, y: -16, w: 2 * HALF - 16, h: 32 };
 
+/** Where an ink note is grabbed: its strokes' box and a little around it, so a thin note can be hit. */
+function noteHit(element: EditorElement): Rect {
+  const { x, y, w, h } = strokesBox(element.strokes);
+  return { x: x - 6, y: y - 6, w: w + 12, h: h + 12 };
+}
+
+/** An ink note's strokes as one SVG path: a stroke of one point is a dot. */
+export function strokesPath(strokes: number[][] | undefined): string {
+  return (strokes ?? [])
+    .filter((stroke) => stroke.length >= 2)
+    .map((stroke) => {
+      const points: string[] = [];
+      for (let k = 0; k + 1 < stroke.length; k += 2) points.push(`${stroke[k]} ${stroke[k + 1]}`);
+      return points.length === 1 ? `M${points[0]}h0.01` : `M${points.join('L')}`;
+    })
+    .join('');
+}
+
 /** Electronics' own CSS of a picture, after the shared one (`schematic/picture.tsx`). */
-const pictureStyle = ({ ink, faint }: PictureColors) => `
+const pictureStyle = ({ ink, faint, muted }: PictureColors) => `
+.symbol .ink-note { stroke: ${muted}; stroke-width: 1.5; }
 .terminal-name { fill: ${ink}; font-family: system-ui, sans-serif; font-size: 13px; font-weight: 600; }
 .label { fill: ${ink}; font-family: system-ui, sans-serif; font-size: 11px; text-anchor: middle; dominant-baseline: central; }
 .label .id { fill: ${faint}; font-family: ui-monospace, Menlo, Consolas, monospace; }
@@ -93,9 +113,9 @@ export function circuitKit(palette: EditorKind[]): PartKit<EditorElement, Editor
     canAdd: (elements, kind) => kind !== 'terminal' || elements.filter((e) => e.kind === 'terminal').length < 2,
     newPart: newElement,
     newWire: (elements, from, to) => wireBetween(freshId(elements, 'wire'), from, to),
-    // Only what the mode offers, and a third terminal not at all.
+    // Only what the mode offers, and a third terminal not at all; an ink note goes anywhere.
     pasted: (element, into) => {
-      if (!palette.includes(element.kind)) return null;
+      if (element.kind !== 'ink' && !palette.includes(element.kind)) return null;
       if (element.kind === 'terminal' && into.filter((e) => e.kind === 'terminal').length >= 2) return null;
       // A circuit has one target and one unknown, so a copy has neither.
       const { target: _target, unknown: _unknown, ...copy } = element;
@@ -112,15 +132,18 @@ export function circuitKit(palette: EditorKind[]): PartKit<EditorElement, Editor
     dotEnds: (elements) => elements.filter((e) => e.kind !== 'terminal').flatMap(ends),
     turned: (rotation) => turnedBy(rotation, 2),
     body,
-    hit: () => HIT,
+    hit: (element) => (element.kind === 'ink' ? noteHit(element) : HIT),
     obstacles: (element) => obstacles([element]),
-    symbol: (element) => (
-      <>
-        <Symbol kind={element.kind} />
-        {/* At 45° the terminals are √2 times as far out, so the leads run on to them. */}
-        {isDiagonal(element.rotation) && <path d={`M${-HALF * Math.SQRT2} 0H${-HALF}M${HALF} 0H${HALF * Math.SQRT2}`} />}
-      </>
-    ),
+    symbol: (element) =>
+      element.kind === 'ink' ? (
+        <path className="ink-note" d={strokesPath(element.strokes)} />
+      ) : (
+        <>
+          <Symbol kind={element.kind} />
+          {/* At 45° the terminals are √2 times as far out, so the leads run on to them. */}
+          {isDiagonal(element.rotation) && <path d={`M${-HALF * Math.SQRT2} 0H${-HALF}M${HALF} 0H${HALF * Math.SQRT2}`} />}
+        </>
+      ),
     decoration: (element) =>
       element.kind === 'terminal' && (
         <text className="terminal-name" x={element.x + 12} y={element.y - 10}>
@@ -225,6 +248,9 @@ function Symbol({ kind }: { kind: EditorKind }) {
       return <circle r="8" />;
     case 'wire':
       return <path d={`M${-HALF} 0H${HALF}`} />;
+    case 'ink':
+      // A note in the palette, which never offers one: a squiggle.
+      return <path className="ink-note" d="M-14 4C-10 -8 -6 -8 -4 2S4 10 6 -2S12 -6 14 0" />;
   }
 }
 
@@ -237,7 +263,7 @@ export type Place = Pick<LabelRequest, 'anchor' | 'sides' | 'gap' | 'corner'>;
  * resistance; the inspector shows the rest.
  */
 export function partPlace(element: EditorElement): Place | null {
-  if (element.kind === 'ground' || element.kind === 'terminal') return null;
+  if (element.kind === 'ground' || element.kind === 'terminal' || element.kind === 'ink') return null;
   if (element.kind === 'wire') {
     if (!element.material && !element.rOverride?.trim()) return null;
     // In the middle of its longest piece, so that it is beside the wire also when it has corners.

@@ -329,6 +329,7 @@
     "app.kind.currentSource": "Stromquelle",
     "app.kind.ground": "Masse",
     "app.kind.impedance": "Impedanz",
+    "app.kind.ink": "Handschriftliche Notiz",
     "app.kind.inductor": "Spule",
     "app.kind.potentiometer": "Potentiometer",
     "app.kind.powerLoad": "Leistungslast",

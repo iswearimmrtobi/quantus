@@ -329,6 +329,7 @@
     "app.kind.currentSource": "Current source",
     "app.kind.ground": "Ground",
     "app.kind.impedance": "Impedance",
+    "app.kind.ink": "Ink note",
     "app.kind.inductor": "Inductor",
     "app.kind.potentiometer": "Potentiometer",
     "app.kind.powerLoad": "Power load",

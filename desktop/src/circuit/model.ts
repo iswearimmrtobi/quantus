@@ -38,8 +38,9 @@ export { GRID, inside, isDiagonal, pointKey, rotate, snap, type Point };
 /**
  * `ground` is the reference potential (node 0); the solver never sees it as an element. A
  * `terminal` is A or B of the Kirchhoff mode's resistance between two points, likewise no part.
+ * `ink` is a note written with the pen: strokes, no terminals, nothing for the solver.
  */
-export type EditorKind = ElementKind | 'ground' | 'terminal';
+export type EditorKind = ElementKind | 'ground' | 'terminal' | 'ink';
 
 /**
  * `a`, `b` and `wiper` are filled in by [`toRequest`]; what the editor stores is the position.
@@ -63,6 +64,8 @@ export interface EditorElement extends Omit<CircuitElement, 'kind' | 'a' | 'b'> 
   target?: Target;
   /** Electronics: the field reverse solving finds (a key of `REVERSIBLE`); its typed value is ignored. */
   unknown?: string;
+  /** An ink note's strokes, each as x, y pairs relative to (x, y), the middle of their box. */
+  strokes?: number[][];
 }
 
 /** A target of reverse solving: a result of the part it sits on, and its value (LaTeX, with a unit). */
@@ -87,6 +90,7 @@ const PREFIX: Record<EditorKind, string> = {
   acCurrentSource: 'I',
   ground: 'GND',
   terminal: 'T',
+  ink: 'N',
 };
 
 export const KIND_LABELS: Record<EditorKind, TextKey> = {
@@ -103,6 +107,7 @@ export const KIND_LABELS: Record<EditorKind, TextKey> = {
   acCurrentSource: 'kind.acCurrentSource',
   ground: 'kind.ground',
   terminal: 'kind.terminal',
+  ink: 'kind.ink',
 };
 
 /** Half the length of a part along its axis, so its terminals are four grid steps apart. */
@@ -121,6 +126,7 @@ const LOCAL_TERMINALS: Record<Exclude<EditorKind, 'wire'>, Partial<Record<Termin
   potentiometer: { a: { x: -HALF, y: 0 }, b: { x: HALF, y: 0 }, wiper: { x: 0, y: -HALF } },
   ground: { ground: { x: 0, y: 0 } },
   terminal: { terminal: { x: 0, y: 0 } },
+  ink: {},
 };
 
 /**
@@ -175,7 +181,7 @@ export function connectedPoints(elements: EditorElement[]): Set<string> {
  * two lines gets none. The terminals A and B are marks, not lines, and do not count.
  */
 export function junctionDots(elements: EditorElement[]): Point[] {
-  const lines = elements.filter((e) => e.kind !== 'terminal');
+  const lines = elements.filter((e) => e.kind !== 'terminal' && e.kind !== 'ink');
   return junctionDotsOf(lines.flatMap(ends), idealPaths(lines));
 }
 
@@ -213,7 +219,7 @@ export function numberNodes(elements: EditorElement[]): Nodes {
   const points = new Map<string, Point>();
   let ground: string | null = null;
   for (const element of elements) {
-    if (element.kind === 'terminal') continue;
+    if (element.kind === 'terminal' || element.kind === 'ink') continue;
     for (const [name, point] of Object.entries(terminals(element))) {
       const key = pointKey(point);
       if (!points.has(key)) points.set(key, point);
@@ -250,7 +256,7 @@ export function numberNodes(elements: EditorElement[]): Nodes {
 }
 
 /** The editor-only fields never go to the solver. */
-const EDITOR_FIELDS = ['kind', 'x', 'y', 'rotation', 'x2', 'y2', 'bends', 'reversed', 'shownAlso', 'target', 'unknown'] as const;
+const EDITOR_FIELDS = ['kind', 'x', 'y', 'rotation', 'x2', 'y2', 'bends', 'reversed', 'shownAlso', 'target', 'unknown', 'strokes'] as const;
 
 /** The ID and the parameters the user typed; blank ones are left out, as missing, and so is the unknown. */
 function parametersOf(element: EditorElement): Record<string, unknown> {
@@ -267,7 +273,7 @@ export function toRequest(elements: EditorElement[], nodes: Nodes, precision?: n
   const node = (point: Point | undefined) => (point ? (nodes.byPoint.get(pointKey(point)) ?? 0) : 0);
   const list: CircuitElement[] = [];
   for (const element of elements) {
-    if (element.kind === 'ground' || element.kind === 'terminal') continue;
+    if (element.kind === 'ground' || element.kind === 'terminal' || element.kind === 'ink') continue;
     const places = terminals(element);
     const parameters = parametersOf(element);
     const entry = { ...parameters, kind: element.kind, a: node(places.a), b: node(places.b) } as CircuitElement;
@@ -293,7 +299,7 @@ export function toKirchhoffRequest(elements: EditorElement[]): KirchhoffRequest 
   const list: KirchhoffElement[] = [];
   // The engine's wires are straight.
   for (const element of straightPieces(elements)) {
-    if (element.kind === 'ground' || element.kind === 'terminal') continue;
+    if (element.kind === 'ground' || element.kind === 'terminal' || element.kind === 'ink') continue;
     const { a, b } = terminals(element);
     const entry = { ...parametersOf(element), kind: element.kind, pa: grid(a!), pb: grid(b!) } as KirchhoffElement;
     if (element.reversed) entry.reversed = true;
@@ -311,7 +317,7 @@ export function toKirchhoffRequest(elements: EditorElement[]): KirchhoffRequest 
  */
 export function junctionPoint(elements: EditorElement[], anchor: Point): Point {
   // Unlike the solver's nodes, the two ends of an ideal wire are one point here.
-  const lines = elements.filter((e) => e.kind !== 'terminal').flatMap(ends);
+  const lines = elements.filter((e) => e.kind !== 'terminal' && e.kind !== 'ink').flatMap(ends);
   const ideal = idealPaths(elements);
   const root = joinPoints(lines, ideal, ideal);
   const known = new Set(lines.map(pointKey));
@@ -322,7 +328,7 @@ export function junctionPoint(elements: EditorElement[], anchor: Point): Point {
   const count = (point: Point, by: number) => degree.set(pointKey(point), (degree.get(pointKey(point)) ?? 0) + by);
   const unique = new Map<string, Point>();
   for (const element of elements) {
-    if (element.kind === 'ground' || element.kind === 'terminal') continue;
+    if (element.kind === 'ground' || element.kind === 'terminal' || element.kind === 'ink') continue;
     for (const point of Object.values(terminals(element)) as Point[]) {
       count(point, 1);
       unique.set(pointKey(point), point);
@@ -430,6 +436,7 @@ export const FIELDS: Record<EditorKind, Field[]> = {
   ],
   ground: [],
   terminal: [],
+  ink: [],
 };
 
 /** The Kirchhoff mode's wires are ideal, so they have no fields. */
@@ -461,11 +468,29 @@ const BODY: Partial<Record<EditorElement['kind'], { along: number; across: numbe
   acCurrentSource: { along: 14, across: 14 },
 };
 
-/** The drawn body of a part: the symbol without its leads, a wire's line, a ground's bars. */
+/** The box of an ink note's strokes in its own coordinates, unturned; a point for a note without any. */
+export function strokesBox(strokes: number[][] | undefined): Rect {
+  const [xs, ys] = [[] as number[], [] as number[]];
+  for (const stroke of strokes ?? []) {
+    for (let k = 0; k + 1 < stroke.length; k += 2) {
+      xs.push(stroke[k]);
+      ys.push(stroke[k + 1]);
+    }
+  }
+  if (!xs.length) return { x: 0, y: 0, w: 0, h: 0 };
+  const [left, top] = [Math.min(...xs), Math.min(...ys)];
+  return { x: left, y: top, w: Math.max(...xs) - left, h: Math.max(...ys) - top };
+}
+
+/** The drawn body of a part: the symbol without its leads, a wire's line, a ground's bars, a note's strokes. */
 export function body(element: EditorElement): Rect {
   if (element.kind === 'wire') return boundsOf(wireSegments(element).map(([a, b]) => segmentBox(a, b, 2)));
   if (element.kind === 'ground') return turnedBox(element, [{ x: -12, y: 0 }, { x: 12, y: 19 }]);
   if (element.kind === 'terminal') return turnedBox(element, [{ x: -7, y: -7 }, { x: 22, y: 7 }]);
+  if (element.kind === 'ink') {
+    const { x, y, w, h } = strokesBox(element.strokes);
+    return turnedBox(element, [{ x, y }, { x: x + w, y: y + h }]);
+  }
   const { along, across } = BODY[element.kind]!;
   return turnedBox(element, [{ x: -along, y: -across }, { x: along, y: across }]);
 }
@@ -477,7 +502,7 @@ export function obstacles(elements: EditorElement[]): Rect[] {
     const places = terminals(element);
     for (const point of Object.values(places) as Point[]) rects.push(segmentBox(point, point, 5));
     rects.push(body(element));
-    if (element.kind === 'wire' || element.kind === 'ground' || element.kind === 'terminal') continue;
+    if (element.kind === 'wire' || element.kind === 'ground' || element.kind === 'terminal' || element.kind === 'ink') continue;
     const lead = isDiagonal(element.rotation) ? HALF * Math.SQRT2 : HALF;
     rects.push(turnedBox(element, [{ x: -lead, y: -2 }, { x: lead, y: 2 }]));
     if (places.wiper) rects.push(turnedBox(element, [{ x: -4, y: -HALF }, { x: 4, y: 0 }]));

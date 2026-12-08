@@ -2010,6 +2010,11 @@ select option {
   font-family: var(--mono);
   font-size: 11px;
 }
+/* An ink note: the pen's strokes, quieter than the parts until chosen. */
+.part:not(.selected) .symbol .ink-note {
+  stroke: var(--text-muted);
+  stroke-width: 1.5;
+}
 .canvas-value {
   font-size: 11px;
   color: var(--text);

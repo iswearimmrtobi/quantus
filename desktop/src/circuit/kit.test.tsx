@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CircuitValue } from '../api';
-import { circuitKit, plainValue } from './kit';
+import { circuitKit, partPlace, plainValue, strokesPath } from './kit';
+import type { EditorElement } from './model';
 
 const value = (result: string | null, more: Partial<CircuitValue> = {}): CircuitValue => ({
   status: result === null ? 'unknown' : 'known',
@@ -35,5 +36,20 @@ describe('pasting', () => {
     const part = { id: 'R1', kind: 'resistor', x: 0, y: 0, rotation: 0, r: '1k\\Omega', target: { quantity: 'voltage', value: '5V' }, unknown: 'r' } as const;
     const copy = circuitKit(['resistor']).pasted({ ...part }, [{ ...part }]);
     expect(copy).toEqual({ id: 'R2', kind: 'resistor', x: 0, y: 0, rotation: 0, r: '1k\\Omega' });
+  });
+
+  it('pastes an ink note into any mode, though no palette offers one', () => {
+    const note: EditorElement = { id: 'N1', kind: 'ink', x: 0, y: 0, rotation: 0, strokes: [[0, 0, 4, 4]] };
+    const kit = circuitKit(['resistor', 'wire', 'terminal']);
+    expect(kit.pasted({ ...note }, [{ ...note }])).toEqual({ ...note, id: 'N2' });
+    expect(kit.pins(note)).toEqual([]);
+    expect(partPlace(note)).toBeNull();
+  });
+});
+
+describe('ink notes', () => {
+  it('draws the strokes as one path, a stroke of one point as a dot', () => {
+    expect(strokesPath([[0, 0, 4, 4, 8, 0], [2, 6]])).toBe('M0 0L4 4L8 0M2 6h0.01');
+    expect(strokesPath(undefined)).toBe('');
   });
 });

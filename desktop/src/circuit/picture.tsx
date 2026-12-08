@@ -4,7 +4,7 @@ import { guessedPicture, type Picture } from '../schematic/picture';
 import { circuitKit, LabelText, partPlace } from './kit';
 import type { EditorElement, EditorKind } from './model';
 
-const KINDS: EditorKind[] = ['voltageSource', 'currentSource', 'acVoltageSource', 'acCurrentSource', 'resistor', 'capacitor', 'inductor', 'impedance', 'potentiometer', 'powerLoad', 'wire', 'ground', 'terminal'];
+const KINDS: EditorKind[] = ['voltageSource', 'currentSource', 'acVoltageSource', 'acCurrentSource', 'resistor', 'capacitor', 'inductor', 'impedance', 'potentiometer', 'powerLoad', 'wire', 'ground', 'terminal', 'ink'];
 
 export interface CircuitPictureOptions {
   /** Component frames around groups of parts. */

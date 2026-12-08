@@ -42,4 +42,12 @@ describe('circuit pictures', () => {
     expect(svg).toContain('C-7 -9');
     expect(svg).toContain('a5 5 0 0 1 10 0');
   });
+
+  it('draws an ink note in a muted colour, without a label', () => {
+    const note: EditorElement = { id: 'N1', kind: 'ink', x: 200, y: 0, rotation: 0, strokes: [[-10, -4, 10, 4]] };
+    const { svg } = circuitPicture([...elements, note], { theme: 'export' });
+    expect(svg).toContain('class="ink-note" d="M-10 -4L10 4"');
+    expect(svg).toContain('.symbol .ink-note { stroke: #6b6878');
+    expect(svg).not.toContain('>N1<');
+  });
 });
