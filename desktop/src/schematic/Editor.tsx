@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { useT, type TextKey } from '../i18n';
 import { InkBatch } from '../ink/batch';
+import { isPen, pointerTool } from '../ink/device';
 import type { Stroke } from '../ink/strokes';
 import { useSchematicEditing } from './editing';
 import { copyParts, pasteParts } from './clipboard';
@@ -281,11 +282,19 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
   const palm = (event: ReactPointerEvent) =>
     event.pointerType === 'touch' && (penHovering.current || event.timeStamp - penSeen.current < PALM || [...pointers.current.values()].some((p) => p.type === 'pen'));
   const seePen = (event: ReactPointerEvent) => {
-    if (event.pointerType !== 'pen') return;
+    if (!isPen(event)) return;
     penSeen.current = event.timeStamp;
     if (event.type === 'pointermove') penHovering.current = event.buttons === 0;
     else if (event.type === 'pointerleave' || event.type === 'pointerup' || event.type === 'pointercancel') penHovering.current = false;
   };
+  // On Linux the page sees no event when the pen leaves its range; the shell says so instead.
+  useEffect(() => {
+    const changed = () => {
+      if (window.__quantusPointerTool === 'mouse') penHovering.current = false;
+    };
+    window.addEventListener('quantus-pointer-tool', changed);
+    return () => window.removeEventListener('quantus-pointer-tool', changed);
+  }, []);
   /** The ids the eraser deleted since it went down; each removal takes all of them, so none comes back. */
   const erased = useRef(new Set<string>());
   /** Deletes the part, wire or note under the eraser; all of one press make one step of the history. */
@@ -297,7 +306,9 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
     remove([...erased.current]);
   };
   /** Whether a press draws ink: a pen's. The mouse and fingers never draw. */
-  const inks = (event: ReactPointerEvent) => inkOn && event.button === 0 && event.pointerType === 'pen';
+  const inks = (event: ReactPointerEvent) => inkOn && event.button === 0 && pointerTool(event) === 'pen';
+  /** A pointer's kind as `pointers` keeps it: a pen's either end is `pen`. */
+  const kindOf = (event: ReactPointerEvent) => (isPen(event) ? 'pen' : event.pointerType);
   const onCanvas = (ids: [number, number]): [Point, Point] => {
     const box = canvas.current!.getBoundingClientRect();
     const at = (id: number) => {
@@ -315,13 +326,13 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
     }
     // A primary pointer forgets the others of its type, so one whose release was lost cannot block
     // the canvas.
-    if (event.isPrimary) for (const [id, p] of pointers.current) if (p.type === event.pointerType) pointers.current.delete(id);
-    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY, type: event.pointerType });
+    if (event.isPrimary) for (const [id, p] of pointers.current) if (p.type === kindOf(event)) pointers.current.delete(id);
+    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY, type: kindOf(event) });
     canvas.current?.setPointerCapture(event.pointerId);
     if (pointers.current.size === 1) {
       dragPointer.current = event.pointerId;
       // The pen's eraser end deletes what it touches.
-      if (inkOn && event.pointerType === 'pen' && (event.button === 5 || event.buttons & 32)) {
+      if (inkOn && pointerTool(event) === 'eraser') {
         event.stopPropagation();
         erased.current = new Set();
         editing.startErase(event);
@@ -339,7 +350,7 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
   };
   /** Whether the event is of a pointer the canvas ignores: one that went down after the first. */
   const ignored = (event: ReactPointerEvent) => {
-    if (pointers.current.has(event.pointerId)) pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY, type: event.pointerType });
+    if (pointers.current.has(event.pointerId)) pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY, type: kindOf(event) });
     if (drag?.type === 'pinch') return true;
     return dragPointer.current !== null && pointers.current.size > 0 && event.pointerId !== dragPointer.current;
   };
@@ -487,7 +498,7 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
       // goes on drawing, the palm is no work, and the undo button drops a pending stroke.
       onPointerDownCapture={(event) => {
         if (palm(event) || (event.target as Element).closest?.('[data-keeps-ink]')) return;
-        if (event.pointerType !== 'pen' || !canvas.current?.contains(event.target as Node)) flushSoon();
+        if (!isPen(event) || !canvas.current?.contains(event.target as Node)) flushSoon();
       }}
       onKeyDownCapture={(event) => {
         if (!undoKey(event) && !MODIFIERS.has(event.key)) flushSoon();

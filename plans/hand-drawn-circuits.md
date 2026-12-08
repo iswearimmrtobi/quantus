@@ -586,6 +586,10 @@ when the host gives none. Ink uses it:
   `eraseAt` in `Editor.tsx` through `tapTarget`.
 - [ ] **(you)** The B1 capture page under Linux with a finger, a finger hold and the eraser end;
   then fix one finger on a part, which moves the canvas instead of the part.
+- [x] Linux: WebKitGTK passes the pen and its eraser end on as a mouse (ProArt PX13, Wayland,
+  WebKitGTK 2.54), so the pen drew nothing. The shell reads the tool from GTK's events
+  (`src-tauri/src/pen.rs`) and tells the page; `pointerTool` in `ink/device.ts` routes every press
+  by it. Spec in `design/ink.md` §1.3.
 
 ### B4 Strokes (`ink/strokes.ts`)
 - [x] The `Stroke` and `InkPoint` types, resampling to an equal spacing, smoothing, the box, the

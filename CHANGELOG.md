@@ -41,7 +41,8 @@ and the versions follow [Semantic Versioning](https://semver.org/).
 - Electronics, Kirchhoff: draw with a pen. A pen draws ink anywhere on the canvas; a tap chooses a
   part, and held still for a moment it moves the part, draws a wire from a pin or a selection
   rectangle; a loop drawn around parts chooses them, and the eraser end deletes what it touches
-  (one undo brings it all back). Only a pen draws, never the mouse or a finger.
+  (one undo brings it all back). Only a pen draws, never the mouse or a finger; on Linux, where
+  the webview passes a pen on as a mouse, the app asks the system which tool it is.
   Touches are ignored while the pen is near, so the hand may rest on the screen. Ink is kept as
   notes in the file: half a second after the pen lifts (or at once when the mouse or the keys
   edit, or the file is saved), the strokes drawn close together become one note, all of them one

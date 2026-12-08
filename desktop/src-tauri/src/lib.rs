@@ -6,6 +6,8 @@ use tauri::Manager;
 
 mod commands;
 mod themes;
+#[cfg(target_os = "linux")]
+mod pen;
 #[cfg(desktop)]
 mod shell;
 
@@ -98,6 +100,11 @@ pub fn run() {
             commands::restore_sessions(app.handle());
             #[cfg(desktop)]
             shell::set_menu_language(app.handle(), app.state::<commands::Engine>().language());
+            // WebKitGTK passes a pen on as a mouse; GTK says which tool it is.
+            #[cfg(target_os = "linux")]
+            if let Some(window) = app.get_webview_window("main") {
+                window.with_webview(|webview| pen::watch(&webview.inner()))?;
+            }
             Ok(())
         })
         .run(tauri::generate_context!())

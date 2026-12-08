@@ -69,14 +69,14 @@ spike's report. A dash: not measured yet.
 
 | What | Expected | Measured |
 |---|---|---|
-| Pen `pointerType` | `pen`, or `mouse` on older WebKitGTK | – |
+| Pen `pointerType` | `pen`, or `mouse` on older WebKitGTK | `mouse` (ASUS ProArt PX13, ELAN stylus, Wayland, WebKitGTK 2.54); the shell names the tool (§1.3) |
 | Pressure levels | – | – |
 | Tilt / twist | – | – |
 | Hover | – | – |
 | Coalesced events | no (`getCoalescedEvents` missing) | – |
 | Predicted events | no | – |
 | Barrel button | – | – |
-| Eraser end | – | – |
+| Eraser end | – | `mouse` as well; GTK's eraser tool (§1.3) |
 | Sample rate pressed | – | – |
 | Event to frame (median) | – | – |
 | Touch while the pen is down | – | – |
@@ -115,14 +115,20 @@ spike's report. A dash: not measured yet.
 
 ### 1.3 How the pen arrives
 
-Only a press with `pointerType === 'pen'` draws. A pen that arrives as `mouse` works as the mouse;
-there is no tool that lets the mouse or a finger draw (the ink tool of the first B3 was dropped
-after the first test on the Surface under Linux, where the pen arrives as a pen).
+Only a pen draws; the mouse and a finger never do (the ink tool of the first B3 was dropped).
+`pointerTool` (`src/ink/device.ts`) names the tool of an event: `pointerType` `pen` is the pen,
+or its eraser end with `buttons & 32` (`button` 5). WebKitGTK passes a stylus and its eraser on
+as `mouse`, so on Linux the shell watches GTK's events on the webview (`src-tauri/src/pen.rs`, as
+RInk reads the tool) and, whenever the tool changes, sets `window.__quantusPointerTool` (`pen`,
+`eraser` or `mouse`) and fires `quantus-pointer-tool` on `window`. GTK runs that handler before
+WebKit's, and a pen hovers before it touches, so the page knows the tool before the press. A
+`mouse` event is then the tool the shell names. A pen out of range is the mouse again; the event
+also ends the editor's "pen hovering" for palm rejection, since the page sees no `pointerleave`.
 
 | Platform | Pen arrives as | Eraser end arrives as |
 |---|---|---|
 | Windows (WebView2) | – | – |
-| Linux (WebKitGTK) | – | – |
+| Linux (WebKitGTK) | `mouse`; GTK's tool `pen`, through the shell | `mouse`; GTK's tool `eraser`, through the shell |
 | Android (WebView, Chrome) | – | – |
 | iPad (Safari) | – | – |
 
@@ -130,7 +136,7 @@ after the first test on the Surface under Linux, where the pen arrives as a pen)
 
 | Input | Detected by | Does |
 |---|---|---|
-| Eraser end | `pointerType === 'pen'` and `buttons & 32` (or `button === 5`) | deletes the parts, wires and notes it touches (§3) |
+| Eraser end | `pointerTool` is `eraser` (§1.3) | deletes the parts, wires and notes it touches (§3) |
 | Barrel button | `pointerType === 'pen'` and `buttons & 2` | nothing yet; kept free for a later use |
 | Apple Pencil | has neither | scribble over a thing (E3) |
 

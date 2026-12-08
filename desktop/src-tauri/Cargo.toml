@@ -36,6 +36,12 @@ rfd = { version = "0.16", default-features = false, features = ["gtk3"] }
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 tauri-plugin-fs = "2"
 
+# Linux only: the pen's tool (pen or eraser) read from GTK's events, which WebKitGTK does not pass
+# on (src/pen.rs). Both are what wry already uses.
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
+webkit2gtk = { version = "2", features = ["v2_40"] }
+
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Globalization"] }
 
