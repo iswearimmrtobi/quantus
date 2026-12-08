@@ -451,51 +451,56 @@ when the host gives none. Ink uses it:
   claim is wrong; B6 lifts it.
 
 ### A3 Target UI
-- [ ] `CircuitInspector` (`circuit/kit.tsx:288`):
+- [x] `CircuitInspector` (`circuit/kit.tsx:288`):
   - a target row: a quantity select (U, I, P minus the part's own parameters) and a value field;
   - a "solve for this" toggle on blank `REVERSIBLE` fields.
 
   Setting a target clears the others, in one step.
-- [ ] `CircuitEditor` and `CircuitInspector` prop `targets?: boolean`. `KirchhoffView` passes
+- [x] `CircuitEditor` and `CircuitInspector` prop `targets?: boolean`. `KirchhoffView` passes
   `false`.
-- [ ] `ElectronicsView`: `reverseOf` → `request.reverse`, and its reason → `note`.
+  - Landed with `change` in the editor's `InspectorActions`, so setting a target clears the others
+    in one step of the history. Kirchhoff also keeps a value marked as the unknown
+    (`toKirchhoffRequest`).
+- [x] `ElectronicsView`: `reverseOf` → `request.reverse`, and its reason → `note`.
   `response.reverse` → `CircuitEditor` prop `found`.
-- [ ] The found value:
+- [x] The found value:
   - in the inspector, with **Use value**: one step that writes the field and clears `target` and
     `unknown`;
   - in the canvas label, marked "found";
   - the target marked "target".
-- [ ] Locales.
-- [ ] `test/circuits/target-divider.json`, and a row in its README. `tests.rs`:
+- [x] Locales.
+- [x] `test/circuits/target-divider.json`, and a row in its README. `tests.rs`:
   `a_target_in_a_circuit_file_is_solved_for` builds the `ReverseRequest` from the file's `target`
   and `unknown` in Rust and checks the found value.
-- [ ] Changelog: "Electronics: targets: set U, I or P at a part and solve for a blank value".
+- [x] Changelog: "Electronics: targets: set U, I or P at a part and solve for a blank value".
 - [x] *(after ac-circuits B6)* `REVERSIBLE` gets `c`, `l` and `f`. `reverseOf` loses the AC
   reason. A test.
   - Done in A2, as B6 had landed.
 
 ### A4 The kind `ink`
-- [ ] `circuit/model.ts`:
+- [x] `circuit/model.ts`:
   - `EditorKind` gets `ink`, and `strokes?: number[][]` joins `EDITOR_FIELDS`;
   - entries in `PREFIX` (`N`), `KIND_LABELS`, `LOCAL_TERMINALS` (none) and `FIELDS` (none);
   - `body()` returns the strokes' box;
   - `toRequest`, `toKirchhoffRequest`, `numberNodes`, `junctionPoint` and `junctionDots` skip it.
-- [ ] `circuit/kit.tsx`:
+- [x] `circuit/kit.tsx`:
   - `symbol` draws the stroke paths (`.ink-note`, a muted theme colour);
   - `pins` is empty;
   - `obstacles` is the box, so labels avoid notes;
   - `partPlace` returns null;
   - `pasted` keeps it.
-- [ ] `circuit/picture.tsx` draws notes. `schematic/plain` leaves them out.
-- [ ] `commands.rs`: `ELEMENT_KINDS` gets `ink` (14 kinds), and `validate_circuit` checks
+- [x] `circuit/picture.tsx` draws notes. `schematic/plain` leaves them out.
+  - There is no plain-text export of a circuit yet; a note has no label, so no plain text either.
+- [x] `commands.rs`: `ELEMENT_KINDS` gets `ink` (14 kinds), and `validate_circuit` checks
   `strokes`. A new error text goes into both locales.
-- [ ] `tests.rs`:
+- [x] `tests.rs`:
   - `a_circuit_file_may_hold_ink_notes`: loads, solves and saves unchanged;
   - the golden test's `retain` also drops `ink`;
   - a malformed `strokes` is refused.
-- [ ] `docs/docs/guides/circuit-files.md`: `ink` and `strokes`, `target`, `unknown` and
+- [x] `docs/docs/guides/circuit-files.md`: `ink` and `strokes`, `target`, `unknown` and
   `shownAlso`, and the new refusal.
-- [ ] Changelog. In `plans/plans.md`, tick stage A.
+  - Also *Solving for a value* in `electronics.md`.
+- [x] Changelog. In `plans/plans.md`, tick stage A.
 
 ---
 

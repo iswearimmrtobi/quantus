@@ -101,7 +101,8 @@ Pen input in the electronics and Kirchhoff editors: strokes become parts, wires 
 short pause, and `U = 12V` next to a source sets its U. Our own recogniser in TypeScript, offline,
 trained on our own stroke corpus. Plan and checklist in [hand-drawn-circuits.md](hand-drawn-circuits.md).
 
-- [ ] Stage A: values on the canvas, typed targets, ink notes (A1–A4).
+- [x] Stage A: values on the canvas, typed targets, ink notes (A1–A4). Open: the manual check of
+  the label room in A1.
 - [ ] Stage B: touch gestures, pen input, ink notes, the capture app and the first corpus (B1–B7).
 - [ ] Stage C: shapes (C1–C7).
 - [ ] Stage D: text (D1–D7).
