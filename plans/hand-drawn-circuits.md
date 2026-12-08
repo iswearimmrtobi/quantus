@@ -604,11 +604,14 @@ when the host gives none. Ink uses it:
     and turn). Spec in `design/ink.md` §4.1.
 
 ### B5 Batches, notes and messages
-- [ ] `ink/batch.ts`, with tests:
+- [x] `ink/batch.ts`, with tests:
   - the pending list;
   - the idle timer (`InkParams.pause`);
   - the flush triggers;
   - clustering by screen distance and time.
+  - Landed as `InkBatch` (`add`, `dropLast`, `flush`, `clear`) and `clusters` (single linkage:
+    within `clusterGap` screen px, point to point, and `clusterTime` ms); `InkParams` gets `pause`,
+    `clusterGap` and `clusterTime`.
 - [ ] `circuit/ink.ts`: every cluster becomes an `ink` note (recognition stubbed). One
   `history.change` per batch.
 - [ ] `Editor.tsx`: the `flash` message state, shown in `StatusBar` when the host has no `status`.

@@ -17,6 +17,12 @@ export interface InkParams {
   cornerMerge: number;
   /** Corner detection: vertices turning less than this (radians) are not corners. */
   cornerMinTurn: number;
+  /** Batches: the batch is read this long after the last pen-up, ms. */
+  pause: number;
+  /** Clusters: strokes this close (screen px) may belong together. */
+  clusterGap: number;
+  /** Clusters: strokes drawn more than this apart (ms, the end of one to the start of the next) do not. */
+  clusterTime: number;
 }
 
 /** The defaults: RInk's thresholds where it has them; tune them with the corpus. */
@@ -26,4 +32,7 @@ export const INK_PARAMS: InkParams = {
   simplifyEpsilon: 0.04,
   cornerMerge: 0.1,
   cornerMinTurn: (30 * Math.PI) / 180,
+  pause: 500,
+  clusterGap: 40,
+  clusterTime: 3000,
 };
