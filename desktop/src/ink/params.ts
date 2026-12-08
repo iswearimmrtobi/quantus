@@ -27,7 +27,7 @@ export interface InkParams {
    * Pen bounce: a stroke that starts within `bounceTime` ms and `bounceGap` px of the last one's end,
    * and lasts less than `bounceDuration` ms, is the pen touching down again as it lifts: it belongs
    * to that stroke. Measured on the Surface under Linux: such strokes start about 11 ms after the end,
-   * within 5 px, and last 8 to 15 ms; a dot drawn on purpose lasts 48 ms or more.
+   * within 13 px, and last 8 to 15 ms; a dot drawn on purpose lasts 48 ms or more.
    */
   bounceTime: number;
   /** Pen bounce: see `bounceTime`; px (screen px in the editor, box px in the corpus). */
@@ -47,6 +47,6 @@ export const INK_PARAMS: InkParams = {
   clusterGap: 40,
   clusterTime: 3000,
   bounceTime: 30,
-  bounceGap: 8,
+  bounceGap: 16,
   bounceDuration: 20,
 };

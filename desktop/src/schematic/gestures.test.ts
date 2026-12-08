@@ -112,8 +112,8 @@ describe('isPenBounce', () => {
   });
 
   it('measures the gap on the screen', () => {
-    // 6 drawing px: 6 screen px at zoom 1, 12 at zoom 2.
-    const next = at([56, 0, 1111], [56, 0, 1120]);
+    // 12 drawing px: 12 screen px at zoom 1, 24 at zoom 2.
+    const next = at([62, 0, 1111], [62, 0, 1120]);
     expect(isPenBounce(stroke, next, 1)).toBe(true);
     expect(isPenBounce(stroke, next, 2)).toBe(false);
   });

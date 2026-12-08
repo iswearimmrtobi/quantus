@@ -219,7 +219,7 @@ describe('corners and synthetic strokes', () => {
 
     it('keeps a short stroke that starts later or further away', () => {
       expect(isBounce(wire, at([392, 162, 3800], [392.5, 162, 3810]))).toBe(false);
-      expect(isBounce(wire, at([402, 161, 3768], [402.5, 161, 3778]))).toBe(false);
+      expect(isBounce(wire, at([410, 161, 3768], [410.5, 161, 3778]))).toBe(false);
     });
 
     it('asks at pen-down with the first point alone', () => {

@@ -226,10 +226,10 @@ Every threshold lives in `InkParams` (`src/ink/params.ts`), modelled on RInk's
 | `simplifyEpsilon` | 0.04 | RDP ε for corners, × the box's diagonal |
 | `cornerMerge` | 0.1 | edges shorter than this × the diagonal (or 1.5 × the start–end gap) merge |
 | `cornerMinTurn` | 30° | weaker turns are no corners |
-| `bounceTime`, `bounceGap`, `bounceDuration` | 30 ms, 8 px, 20 ms | a pen bounce (see below) |
+| `bounceTime`, `bounceGap`, `bounceDuration` | 30 ms, 16 px, 20 ms | a pen bounce (see below) |
 
 **Pen bounce.** On the Surface under Linux, about one stroke in ten is followed by a ghost: the pen
-touches down again as it lifts, about 11 ms after the end and within 5 px of it, for 8 to 15 ms
+touches down again as it lifts, 11 or 12 ms after the end and within 13 px of it (the pen still moving), for 8 to 15 ms
 and 2 or 3 samples. A dot drawn on purpose lasts 48 ms or more. Such a ghost belongs to the stroke
 before it.
 
