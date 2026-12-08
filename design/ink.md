@@ -131,3 +131,24 @@ are in, it is assumed for none; WebKitGTK is the one to watch.
 | Eraser end | `pointerType === 'pen'` and `buttons & 32` | erases (E3); ignored until then |
 | Barrel button | `pointerType === 'pen'` and `buttons & 2` | nothing yet; kept free for a later use |
 | Apple Pencil | has neither | scribble over a thing, or the ink tool's erase mode (E3) |
+
+---
+
+## 2. Touch gestures
+
+Every schematic editor (circuit, Kirchhoff and logic) takes touch as follows:
+
+| Gesture | Does |
+|---|---|
+| One finger on a part, pin or wire | what the mouse's left button does: move, wire, pull an end |
+| One finger on empty canvas | pans; a tap (less than 4 px moved) clears the selection, as a click does |
+| One finger held still 400 ms on empty canvas | starts a selection rectangle at that point |
+| Two fingers | pan and zoom about their midpoint, the drawing under the midpoint staying under it |
+
+- Two fingers also work in read-only editors that are not fitted. Fitted views (a figure on a page)
+  keep no gestures, as with the wheel.
+- A second finger takes over from the first while nothing has changed yet: a pan, a selection
+  rectangle, a wire being drawn, or a part pressed but not moved. A part already moved keeps
+  moving with the first finger; the second one is ignored.
+- When one of the two fingers lifts, the gesture ends; the other does nothing until it lifts too.
+- The tolerances are in screen px, so the zoom does not change them.

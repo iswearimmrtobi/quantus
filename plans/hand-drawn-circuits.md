@@ -539,15 +539,21 @@ when the host gives none. Ink uses it:
   The tables hold the expected values; the measured column is filled in from the run above.
 
 ### B2 Touch gestures (`schematic/view.tsx`, `Editor.tsx`)
-- [ ] Track pointers by `pointerId` in `Editor.tsx`, as a `Map`.
-- [ ] The `Drag` variant `pinch` (`editing.ts`): it pans and zooms about the midpoint through
+- [x] Track pointers by `pointerId` in `Editor.tsx`, as a `Map`.
+- [x] The `Drag` variant `pinch` (`editing.ts`): it pans and zooms about the midpoint through
   `zoomedAbout` (exported).
-- [ ] One finger on empty canvas pans, and a finger hold of 400 ms starts a marquee. A finger on a
+- [x] One finger on empty canvas pans, and a finger hold of 400 ms starts a marquee. A finger on a
   part acts as the mouse does.
-- [ ] Two fingers in read-only editors. Fitted views stay as they are.
-- [ ] CSS: `-webkit-touch-callout` and `-webkit-user-select` on `.schematic-canvas`.
-- [ ] `editing.test.ts` or a pure `gestures.ts` with tests: the pinch maths.
-- [ ] Changelog: "Circuit and logic editors: pan with one finger, pinch to zoom".
+- [x] Two fingers in read-only editors. Fitted views stay as they are.
+- [x] CSS: `-webkit-touch-callout` and `-webkit-user-select` on `.schematic-canvas`.
+- [x] `editing.test.ts` or a pure `gestures.ts` with tests: the pinch maths.
+  - Landed as `gestures.ts` (`pinched`, `withinSlop`, `TAP_SLOP`, `HOLD`). A second finger takes
+    over only while the drag has changed nothing; any other pointer down meanwhile is ignored.
+    Spec in `design/ink.md` §2.
+- [x] Changelog: "Circuit and logic editors: pan with one finger, pinch to zoom". The palette's
+  pan hint (`app.circuit.pan`) names the touch gestures.
+- [ ] **(you)** A manual run on a touch screen: pan, hold for a rectangle, pinch, a finger on a part,
+  a read-only figure.
 
 ### B3 Pen routing, the ink tool, the live stroke
 - [ ] `schematic/kit.ts`: `PartKit.ink?: InkAdapter<E>`, which has:
