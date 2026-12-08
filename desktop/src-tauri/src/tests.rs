@@ -478,7 +478,7 @@ fn a_linear_system_is_solved_through_the_command_without_session_variables() {
 }
 
 /// The circuits in `test/circuits/`, loaded and solved the way the editor does it: the file goes
-/// through `load_circuit`, the ground symbols stay behind and the rest is the request.
+/// through `load_circuit`, the ground symbols and ink notes stay behind and the rest is the request.
 #[test]
 fn the_test_circuits_solve_to_their_documented_values() {
     let w = window();
@@ -488,7 +488,7 @@ fn the_test_circuits_solve_to_their_documented_values() {
     let solve = |name: &str| {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test/circuits").join(format!("{name}.json"));
         let mut request = invoke(&w, "load_circuit", json!({ "path": path })).unwrap();
-        request["elements"].as_array_mut().unwrap().retain(|e| e["kind"] != "ground");
+        request["elements"].as_array_mut().unwrap().retain(|e| e["kind"] != "ground" && e["kind"] != "ink");
         invoke(&w, "solve_circuit", json!({ "request": request }))
     };
     // (circuit, element, quantity, result)
@@ -677,6 +677,45 @@ fn a_target_in_a_circuit_file_is_solved_for() {
     element[key.as_str()] = json!(found);
     let used = invoke(&w, "solve_circuit", json!({ "request": request })).unwrap();
     assert_eq!(r2(&used), json!(r"9\,\mathrm{V}"));
+}
+
+/// An ink note rides along in the file: it loads and saves unchanged, and the circuit, without
+/// it as the editor sends it, solves as before.
+#[test]
+fn a_circuit_file_may_hold_ink_notes() {
+    let w = window();
+    let divider = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test/circuits/divider.json");
+    let mut circuit = invoke(&w, "load_circuit", json!({ "path": divider })).unwrap();
+    circuit["elements"].as_array_mut().unwrap().push(json!({
+        "id": "N1", "kind": "ink", "a": 0, "b": 0, "x": 300, "y": 160, "rotation": 1,
+        "strokes": [[-10.5, -4, 0, 0, 10.5, 4], [0, 6]],
+    }));
+    let dir = std::env::temp_dir().join(format!("quantus-ink-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("ink.json").to_string_lossy().into_owned();
+    invoke(&w, "save_circuit", json!({ "path": path, "circuit": circuit })).unwrap();
+    let mut loaded = invoke(&w, "load_circuit", json!({ "path": path })).unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
+    assert_eq!(loaded, circuit);
+
+    loaded["elements"].as_array_mut().unwrap().retain(|e| e["kind"] != "ground" && e["kind"] != "ink");
+    let solved = invoke(&w, "solve_circuit", json!({ "request": loaded })).unwrap();
+    let r2 = solved["elements"].as_array().unwrap().iter().find(|e| e["id"] == "R2").unwrap();
+    assert_eq!(r2["voltage"]["result"], r"8\,\mathrm{V}");
+}
+
+#[test]
+fn a_malformed_ink_note_is_refused() {
+    let mut circuit = saved_circuit();
+    circuit["elements"].as_array_mut().unwrap().push(json!({ "id": "N1", "kind": "ink", "x": 0, "y": 0, "strokes": [[0, 0, 4, 4]] }));
+    assert!(super::commands::validate_circuit(&circuit, Language::En).is_ok());
+    for strokes in [json!([[0, "a"]]), json!([0, 1]), json!("0 0 4 4")] {
+        circuit["elements"][3]["strokes"] = strokes;
+        assert_eq!(
+            super::commands::validate_circuit(&circuit, Language::En).unwrap_err().error,
+            "N1: “strokes” must be lists of numbers."
+        );
+    }
 }
 
 #[test]

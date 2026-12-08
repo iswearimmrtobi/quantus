@@ -463,7 +463,7 @@ pub fn set_settings<R: Runtime>(
 /// The version of the circuit file this build writes and reads.
 const CIRCUIT_FILE_VERSION: u64 = 1;
 
-const ELEMENT_KINDS: [&str; 13] = [
+const ELEMENT_KINDS: [&str; 14] = [
     "resistor",
     "wire",
     "voltageSource",
@@ -477,6 +477,7 @@ const ELEMENT_KINDS: [&str; 13] = [
     "impedance",
     "ground",
     "terminal",
+    "ink",
 ];
 
 fn file_error(message: impl std::fmt::Display) -> ApiError {
@@ -484,8 +485,8 @@ fn file_error(message: impl std::fmt::Display) -> ApiError {
 }
 
 /// Checks the shape of a circuit file: the version, and for each element an ID, a known kind and
-/// the editor's position, and that `reversed` (the Kirchhoff mode's flipped current) is a
-/// yes/no if it is there. The parameter texts are not checked here; the solver reads them.
+/// the editor's position, that `reversed` (the Kirchhoff mode's flipped current) is a yes/no
+/// and `strokes` (an ink note's) lists of numbers if they are there. The parameter texts are not checked here; the solver reads them.
 pub fn validate_circuit(circuit: &Value, language: Language) -> Result<(), ApiError> {
     let version = circuit.get("version").and_then(Value::as_u64);
     if version != Some(CIRCUIT_FILE_VERSION) {
@@ -526,6 +527,10 @@ pub fn validate_circuit(circuit: &Value, language: Language) -> Result<(), ApiEr
             return Err(file_error(tr!(
                 language,
                 "shell.commands.reversed_must_true_false")));
+        }
+        let numbers = |stroke: &Value| stroke.as_array().is_some_and(|points| points.iter().all(Value::is_number));
+        if element.get("strokes").is_some_and(|strokes| !strokes.as_array().is_some_and(|strokes| strokes.iter().all(numbers))) {
+            return Err(file_error(tr!(language, "shell.commands.strokes_must_numbers")));
         }
     }
     Ok(())

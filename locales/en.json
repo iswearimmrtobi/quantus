@@ -2515,6 +2515,7 @@
     "shell.commands.part_id_missing": "Part {number}: the ID is missing.",
     "shell.commands.position_missing": "{id}: the position ({key}) is missing.",
     "shell.commands.reversed_must_true_false": "{id}: “reversed” must be true or false.",
+    "shell.commands.strokes_must_numbers": "{id}: “strokes” must be lists of numbers.",
     "shell.commands.settings_could_not_saved": "The settings could not be saved: {error}",
     "shell.commands.unknown_kind_part": "{id}: unknown kind of part “{kind}”.",
     "shell.menu.calc_put_values": "CALC: put in values…",

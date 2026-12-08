@@ -2515,6 +2515,7 @@
     "shell.commands.part_id_missing": "Bauteil {number}: die ID fehlt.",
     "shell.commands.position_missing": "{id}: die Position ({key}) fehlt.",
     "shell.commands.reversed_must_true_false": "{id}: „reversed“ muss true oder false sein.",
+    "shell.commands.strokes_must_numbers": "{id}: „strokes“ muss aus Listen von Zahlen bestehen.",
     "shell.commands.settings_could_not_saved": "Einstellungen konnten nicht gespeichert werden: {error}",
     "shell.commands.unknown_kind_part": "{id}: unbekannte Bauteilart „{kind}“.",
     "shell.menu.calc_put_values": "CALC: Werte einsetzen …",
