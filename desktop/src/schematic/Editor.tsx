@@ -26,6 +26,8 @@ export interface InspectorActions<E> {
   update(change: Partial<E>): void;
   /** Puts another part in its place. */
   replace(next: E): void;
+  /** Changes the whole drawing, as one entry of the history (or of `group`'s). */
+  change(next: E[], group?: string): void;
   /** Gives the part another name, with its frames following; false if the name is taken or no name. */
   rename(name: string): boolean;
   remove(): void;
@@ -531,6 +533,7 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
                 // Typing into one field is one entry of the history.
                 update: (change) => history.change(elements.map((e) => (e.id === chosen.id ? { ...e, ...change } : e)), `field:${chosen.id}:${Object.keys(change).join()}`),
                 replace: (next) => history.change(elements.map((e) => (e.id === next.id ? next : e))),
+                change: (next, group) => history.change(next, group),
                 rename: (name) => {
                   if (name === chosen.id) return true;
                   if (!nameFree(name, elements.map((e) => e.id))) return false;

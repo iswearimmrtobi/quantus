@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, ApiError, type CircuitResponse, type Settings, type SweepResponse } from '../api';
-import { numberNodes, toRequest, type EditorElement, type Shown } from '../circuit/model';
+import { foundOf, numberNodes, reverseOf, toRequest, type EditorElement, type Shown } from '../circuit/model';
 import { circuitPhasors, oneHarmonic } from '../circuit/phasors';
 import { useT } from '../i18n';
 import { CircuitEditor } from '../circuit/CircuitEditor';
@@ -45,7 +45,11 @@ export function ElectronicsView({ elements, onChange, settings, shown, onShownCh
   const [failure, setFailure] = useState<string | null>(null);
 
   const nodes = useMemo(() => numberNodes(elements), [elements]);
-  const request = useMemo(() => toRequest(elements, nodes), [elements, nodes]);
+  const plain = useMemo(() => toRequest(elements, nodes), [elements, nodes]);
+  // A target asks the engine to find the unknown; when there is none to find, the note says why.
+  const reverse = useMemo(() => reverseOf(elements), [elements]);
+  const request = useMemo(() => (reverse && 'request' in reverse ? { ...plain, reverse: reverse.request } : plain), [plain, reverse]);
+  const found = useMemo(() => foundOf(elements, response?.reverse), [elements, response]);
 
   // Every change recalculates, and so does a changed language, precision or output setting; the
   // engine runs in the app, so a short debounce is enough to keep dragging smooth. A slow answer
@@ -187,7 +191,8 @@ export function ElectronicsView({ elements, onChange, settings, shown, onShownCh
       results={response?.elements}
       voltages={voltages}
       failure={failure}
-      note={ungrounded ? t('circuit.noGround') : null}
+      note={reverse && 'reason' in reverse ? t(reverse.reason) : ungrounded ? t('circuit.noGround') : null}
+      found={found}
       shown={shown}
       onShownChange={onShownChange}
       toolbar={

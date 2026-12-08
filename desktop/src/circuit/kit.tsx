@@ -22,11 +22,15 @@ import {
   newElement,
   obstacles,
   terminals,
+  reverseParameter,
+  TARGET_QUANTITIES,
   turnedBy,
   type EditorElement,
   type EditorKind,
   type Field,
+  type Found,
   type Point,
+  type Target,
 } from './model';
 import { partPhasors } from './phasors';
 
@@ -260,22 +264,26 @@ export const nodePlace = (point: Point): Place => ({
 });
 
 
-/** A value typed into a part, on the canvas: its symbol (a subscript after `_`) and its LaTeX as typed. */
-export function GivenValue({ symbol, latex }: { symbol: string; latex: string }) {
+/**
+ * A value typed into a part, on the canvas: its symbol (a subscript after `_`) and its LaTeX as
+ * typed. A target and a found value are marked as such (`mark`).
+ */
+export function GivenValue({ symbol, latex, mark }: { symbol: string; latex: string; mark?: { kind: 'target' | 'found'; text: string } }) {
   const [base, sub] = symbol.split('_');
   return (
-    <div className="canvas-value given">
+    <div className={mark ? `canvas-value ${mark.kind}` : 'canvas-value given'}>
       <span className="value-label">
         {base}
         {sub && <sub>{sub}</sub>} =
       </span>{' '}
       <Katex latex={latex} />
+      {mark && <span className="value-mark">{mark.text}</span>}
     </div>
   );
 }
 
-/** A typed value as plain text, for a picture: `R_i = 0,5 Ω`. */
-export const plainGiven = (symbol: string, latex: string) => `${symbol} = ${plainOf(latex)}`;
+/** A typed value as plain text, for a picture: `R_i = 0,5 Ω`, with its mark: `U = 5 V (target)`. */
+export const plainGiven = (symbol: string, latex: string, mark?: string) => `${symbol} = ${plainOf(latex)}${mark ? ` (${mark})` : ''}`;
 
 /** A known value's LaTeX, a phasor's as magnitude ∠ phase. */
 const phasorLatex = (value: CircuitValue) => (value.phase ? `${value.result}\\angle ${value.phase}` : value.result!);
@@ -321,6 +329,11 @@ export function CircuitInspector({
   phasors,
   series,
   onSeriesChange,
+  targets,
+  found,
+  onTarget,
+  onUnknown,
+  onUseFound,
 }: {
   element: EditorElement;
   fields: Field[];
@@ -337,6 +350,16 @@ export function CircuitInspector({
   /** The E series whose nearest standard value is shown for a given R, C or L. */
   series: Series;
   onSeriesChange(series: Series): void;
+  /** Reverse solving: a target on the part, its blank values to solve for; Kirchhoff has none. */
+  targets?: boolean;
+  /** The value reverse solving found, when it is one of this part's. */
+  found?: Found | null;
+  /** Sets the part's target, or clears it; any other target is cleared with it. */
+  onTarget?(target: Target | undefined): void;
+  /** Marks a field to solve for, or clears the mark; any other mark is cleared with it. */
+  onUnknown?(key: string | undefined): void;
+  /** Writes the found value into its field and clears the target and the unknown. */
+  onUseFound?(): void;
 }) {
   const { t, language } = useT();
   const [bodeOutput, setBodeOutput] = useState<BodeOutput>('voltage');
@@ -358,15 +381,45 @@ export function CircuitInspector({
         />
       )}
 
-      {fields.map((field) => (
-        <TextField
-          key={field.key}
-          label={t(field.label)}
-          value={parameters[field.key] ?? ''}
-          placeholder={field.placeholder.replace('{,}', language === 'de' ? '{,}' : '.')}
-          onChange={(text) => onChange({ [field.key]: text })}
-        />
-      ))}
+      {fields.map((field) => {
+        const marked = element.unknown === field.key;
+        // A blank value that reverse solving could find may be marked as the one to find.
+        const solvable = targets && onUnknown && reverseParameter(element, field.key) && (marked || !parameters[field.key]?.trim());
+        return (
+          <div key={field.key} className={marked ? 'inspector-field unknown' : 'inspector-field'}>
+            <TextField
+              label={t(field.label)}
+              value={parameters[field.key] ?? ''}
+              placeholder={marked ? '?' : field.placeholder.replace('{,}', language === 'de' ? '{,}' : '.')}
+              onChange={(text) => onChange({ [field.key]: text })}
+            />
+            {solvable && (
+              <label className="field field-check solve-for" title={t('target.solveFor.hint')}>
+                <input type="checkbox" checked={marked} onChange={(event) => onUnknown(event.target.checked ? field.key : undefined)} />
+                <span>{t('target.solveFor')}</span>
+              </label>
+            )}
+          </div>
+        );
+      })}
+
+      {targets && onTarget && TARGET_QUANTITIES[element.kind] && (
+        <TargetRow quantities={TARGET_QUANTITIES[element.kind]!} target={element.target} onTarget={onTarget} />
+      )}
+
+      {found && found.element === element.id && found.value.result && (
+        <div className="result-line result-found">
+          <span className="result-line-label">
+            {t(fields.find((f) => f.key === found.key)?.label ?? 'target.found')} ({t('target.found')})
+          </span>
+          <Katex latex={found.value.result} />
+          {onUseFound && (
+            <button className="form-chip" title={t('target.use.hint')} onClick={onUseFound}>
+              {t('target.use')}
+            </button>
+          )}
+        </div>
+      )}
 
       {onBode && (
         <div className="inspector-bode">
@@ -426,6 +479,32 @@ export function CircuitInspector({
             </div>
           ))}
         </div>
+      )}
+    </div>
+  );
+}
+
+/** What a target's value looks like, per quantity. */
+const TARGET_PLACEHOLDER: Record<Target['quantity'], string> = { voltage: '5V', current: '10mA', power: '1W' };
+
+/** A part's target: which of its U, I and P, and the value it is to reach. */
+function TargetRow({ quantities, target, onTarget }: { quantities: Target['quantity'][]; target: Target | undefined; onTarget(target: Target | undefined): void }) {
+  const { t } = useT();
+  return (
+    <div className="inspector-target">
+      <SelectField<Target['quantity'] | ''>
+        label={t('target.title')}
+        value={target?.quantity ?? ''}
+        options={[{ value: '', label: t('target.none') }, ...quantities.map((q) => ({ value: q, label: t(`result.${q}`) }))]}
+        onChange={(quantity) => onTarget(quantity ? { quantity, value: target?.value ?? '' } : undefined)}
+      />
+      {target && (
+        <TextField
+          label={t('target.value')}
+          value={target.value}
+          placeholder={TARGET_PLACEHOLDER[target.quantity]}
+          onChange={(value) => onTarget({ ...target, value })}
+        />
       )}
     </div>
   );

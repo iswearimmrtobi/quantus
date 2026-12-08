@@ -145,6 +145,7 @@ export function KirchhoffView({ elements, onChange, settings, shown, onShownChan
       onChange={onChange}
       palette={PALETTE}
       fields={IDEAL_FIELDS}
+      targets={false}
       results={solution?.elements}
       overlay={
         solution &&

@@ -9,7 +9,7 @@ import type { Frame } from '../schematic/frames';
 import { plainOf } from '../schematic/plain';
 import type { Face } from '../schematic/taps';
 import { CircuitInspector, circuitKit, GivenValue, type BodeOutput, type Series, LabelText, nodePlace, partPlace, plainGiven, plainValue, Value, type ElementResult, type Place } from './kit';
-import { body, FIELDS, givenValues, QUANTITIES, type EditorElement, type EditorKind, type Field, type Point, type Shown } from './model';
+import { body, FIELDS, givenValues, QUANTITIES, TARGET_SYMBOL, withFound, withTarget, withUnknown, type EditorElement, type EditorKind, type Field, type Found, type Point, type Shown } from './model';
 
 /** A label a mode adds to the canvas; it is laid out with the part labels and kept clear of them. */
 export interface ExtraLabel extends Place {
@@ -90,6 +90,10 @@ interface Props {
   phasors?: boolean;
   /** The ids of the chosen parts, whenever they change. */
   onSelectionChange?(selection: string[]): void;
+  /** Reverse solving: targets and values to solve for in the inspector and on the canvas (Electronics; not Kirchhoff). */
+  targets?: boolean;
+  /** The value reverse solving found. */
+  found?: Found | null;
 }
 
 /** The parts a Bode plot can look at: two terminals and no source. */
@@ -131,6 +135,8 @@ export function CircuitEditor({
   onBode,
   phasors,
   onSelectionChange,
+  targets = true,
+  found,
 }: Props) {
   const { t } = useT();
   const rms = t('result.rms');
@@ -160,6 +166,13 @@ export function CircuitEditor({
         : [];
       // What was typed comes first, then what was computed from it.
       const given = shown.given ? givenValues(element, fields[element.kind]) : [];
+      // A target and the value found for it show whatever the switch says: they are the point of reverse solving.
+      const marked: { symbol: string; latex: string; mark: { kind: 'target' | 'found'; text: string } }[] = [];
+      if (targets && element.target?.value.trim()) {
+        marked.push({ symbol: TARGET_SYMBOL[element.target.quantity], latex: element.target.value.trim(), mark: { kind: 'target', text: t('target.mark') } });
+      }
+      const foundField = targets && found?.element === element.id && found.value.result ? fields[element.kind].find((f) => f.key === found.key) : undefined;
+      if (foundField) marked.push({ symbol: foundField.symbol, latex: found!.value.result!, mark: { kind: 'found', text: t('target.found') } });
       const name = partName?.(element) ?? null;
       const content = (
         <>
@@ -167,12 +180,19 @@ export function CircuitEditor({
           {given.map(({ symbol, latex }) => (
             <GivenValue key={`given-${symbol}`} symbol={symbol} latex={latex} />
           ))}
+          {marked.map(({ symbol, latex, mark }) => (
+            <GivenValue key={`${mark.kind}-${symbol}`} symbol={symbol} latex={latex} mark={mark} />
+          ))}
           {values.map(({ symbol, value, rms }) => (
             <Value key={symbol} label={symbol} value={value} rms={rms} />
           ))}
         </>
       );
-      const lines = [...given.map(({ symbol, latex }) => plainGiven(symbol, latex)), ...values.map(({ symbol, value, rms }) => plainValue(symbol, value, rms))];
+      const lines = [
+        ...given.map(({ symbol, latex }) => plainGiven(symbol, latex)),
+        ...marked.map(({ symbol, latex, mark }) => plainGiven(symbol, latex, mark.text)),
+        ...values.map(({ symbol, value, rms }) => plainValue(symbol, value, rms)),
+      ];
       const svg = <LabelText id={name ? plainOf(name) : element.id} lines={lines} />;
       list.push({ ...place, id: element.id, className: 'part-label', content, svg, leaderFrom: body(element) });
     }
@@ -184,7 +204,7 @@ export function CircuitEditor({
       list.push({ ...nodePlace(point), id: `node-${pointKey(point)}`, className: 'node-label', content: <Value label="φ" value={voltage} rms={sub} />, svg });
     }
     return list;
-  }, [elements, preview, results, shown, fields, extraLabels, voltages, partName, rms]);
+  }, [elements, preview, results, shown, fields, extraLabels, voltages, partName, rms, targets, found, t]);
 
   const highlighted = useMemo(() => new Set(highlight), [highlight]);
   const hasAc = elements.some((e) => e.kind === 'acVoltageSource' || e.kind === 'acCurrentSource');
@@ -251,6 +271,12 @@ export function CircuitEditor({
           series={series}
           onSeriesChange={setSeries}
           onBode={onBode && hasAc && PASSIVE.has(element.kind) ? (output) => onBode(element.id, output) : undefined}
+          targets={targets}
+          found={found}
+          // Typing a target's value is one entry of the history, as typing into a field is.
+          onTarget={(target) => actions.change(withTarget(elements, element.id, target), `target:${element.id}`)}
+          onUnknown={(key) => actions.change(withUnknown(elements, element.id, key))}
+          onUseFound={found ? () => actions.change(withFound(elements, found)) : undefined}
         />
       )}
     />

@@ -29,6 +29,11 @@ and the versions follow [Semantic Versioning](https://semver.org/).
 - Electronics, Kirchhoff: the values typed into a part show in its label on the canvas, before
   its results (`U = 12 V`, `R_i = 0,5 Ω`), and in SVG and PNG pictures. The switch *Given* over the
   canvas hides them.
+- Electronics: targets. The inspector of a part sets a target for its U, I or P (`U = 9 V` at a
+  resistor), and a blank value elsewhere in the circuit is solved for so that it is met; with
+  several blank values, *Solve for this* marks the one to find. The canvas marks the target and the
+  value found, and *Use value* writes it into its field and clears the target. A circuit has one
+  target: setting one clears the others. Example: `test/circuits/target-divider.json`.
 - Core: reverse solving works in AC circuits and can look for a capacitance, an inductance or the
   frequency of an AC source (`capacitance`, `inductance`, `frequency`). A voltage or current target
   is met by its RMS magnitude, the total over all frequencies when there are several; a relative

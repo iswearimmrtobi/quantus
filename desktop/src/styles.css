@@ -2017,6 +2017,20 @@ select option {
 .canvas-value.given {
   color: var(--text-muted);
 }
+/* A target of reverse solving, and the value found for it. */
+.canvas-value.target,
+.canvas-value.found {
+  color: var(--primary);
+}
+.value-mark {
+  margin-left: 4px;
+  padding: 0 3px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
 .node-label .canvas-value {
   font-size: 10px;
   color: var(--text-muted);
@@ -4785,6 +4799,33 @@ svg:has(.kirchhoff-loop.active.loop-c3) .part.highlighted :is(.symbol, .wire) { 
 
 .inspector-bode .field {
   flex: 1;
+}
+
+/* Reverse solving in a part's inspector: the target, the value to find, the value found. */
+.inspector-target {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.inspector-target .field {
+  flex: 1;
+}
+.field.solve-for {
+  margin-top: -4px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.inspector-field.unknown input[type='text'] {
+  color: var(--text-faint);
+  text-decoration: line-through;
+}
+.result-found {
+  align-items: center;
+  gap: 8px;
+  color: var(--primary);
+}
+.result-found .form-chip {
+  margin-left: auto;
 }
 
 /* The Bode panel under the Electronics canvas. */
