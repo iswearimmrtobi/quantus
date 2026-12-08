@@ -18,6 +18,15 @@ describe('circuit ink', () => {
     expect(reading.ghosts).toEqual([]);
   });
 
+  it('keeps each cluster of a batch as a note of its own, all in one reading', () => {
+    const near = [stroke([0, 0], [20, 0]), stroke([25, 5], [25, 20])];
+    const far = stroke([400, 400], [420, 400]);
+    const reading = circuitInk.read([...near, far], [], { zoom: 1 });
+    expect(reading.elements.map((e) => e.id)).toEqual(['N1', 'N2']);
+    expect(reading.elements[0].strokes).toHaveLength(2);
+    expect(reading.elements[1]).toMatchObject({ x: 410, y: 400 });
+  });
+
   it('adds nothing for an empty batch', () => {
     const reading = circuitInk.read([], [], { zoom: 1 });
     expect(reading.elements).toEqual([]);

@@ -1,10 +1,11 @@
+import { clusters } from '../ink/batch';
 import type { Stroke } from '../ink/strokes';
 import type { InkAdapter } from '../schematic/kit';
 import { freshId, type EditorElement } from './model';
 
 /**
  * The electronics and Kirchhoff editors' ink (`circuitKit`'s `ink`). Recognition comes in stages
- * C and D; until then a batch of strokes is kept as one ink note.
+ * C and D; until then every cluster of a batch is kept as an ink note.
  */
 
 const tenth = (value: number) => Math.round(value * 10) / 10;
@@ -30,7 +31,11 @@ export function noteOf(batch: Stroke[], elements: EditorElement[]): EditorElemen
 }
 
 export const circuitInk: InkAdapter<EditorElement> = {
-  read: (batch, elements) => (batch.some((stroke) => stroke.length) ? { elements: [...elements, noteOf(batch, elements)], ghosts: [] } : { elements, ghosts: [] }),
+  read(batch, elements, { zoom }) {
+    let next = elements;
+    for (const cluster of clusters(batch.filter((stroke) => stroke.length), zoom)) next = [...next, noteOf(cluster, next)];
+    return { elements: next, ghosts: [] };
+  },
   // The eraser comes in E3.
   erase: () => [],
 };

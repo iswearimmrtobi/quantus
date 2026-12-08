@@ -612,7 +612,7 @@ when the host gives none. Ink uses it:
   - Landed as `InkBatch` (`add`, `dropLast`, `flush`, `clear`) and `clusters` (single linkage:
     within `clusterGap` screen px, point to point, and `clusterTime` ms); `InkParams` gets `pause`,
     `clusterGap` and `clusterTime`.
-- [ ] `circuit/ink.ts`: every cluster becomes an `ink` note (recognition stubbed). One
+- [x] `circuit/ink.ts`: every cluster becomes an `ink` note (recognition stubbed). One
   `history.change` per batch.
 - [ ] `Editor.tsx`: the `flash` message state, shown in `StatusBar` when the host has no `status`.
 - [ ] Pending strokes are drawn. `Ctrl+Z` drops the last pending one. Mode switches and saving
