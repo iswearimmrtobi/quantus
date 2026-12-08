@@ -573,6 +573,26 @@ export function App() {
 
   useEffect(() => onShortcut(runShortcut), [runShortcut]);
 
+  // Development only: Ctrl+Alt+P, or a tap with four fingers on a tablet, opens the pen spike in
+  // this webview (plans/hand-drawn-circuits.md B1), so that the webviews are measured, not only
+  // browsers.
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const open = () => window.location.assign('capture.html');
+    const onKey = (event: KeyboardEvent) => {
+      if (event.ctrlKey && event.altKey && event.key.toLowerCase() === 'p') open();
+    };
+    const onTouch = (event: TouchEvent) => {
+      if (event.touches.length >= 4) open();
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('touchstart', onTouch);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('touchstart', onTouch);
+    };
+  }, []);
+
   // Escape closes the panel and the settings everywhere; the Ctrl combos only stand in for the menu when the
   // UI runs in a plain browser (`npm run dev:renderer`).
   useEffect(() => {
