@@ -8,6 +8,8 @@
     "dev": "tauri dev",
     "dev:renderer": "vite",
     "build:renderer": "vite build",
+    "capture": "vite --host --port 5175 --open /capture.html",
+    "capture:build": "vite build --config vite.capture.config.ts",
     "tauri": "tauri",
     "bundle": "tauri build",
     "bundle:appimage": "tauri build --bundles appimage",

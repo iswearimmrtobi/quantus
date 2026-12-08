@@ -7,6 +7,8 @@ out/
 
 desktop/node_modules/
 desktop/dist/
+# the capture page's static build (npm run capture:build)
+desktop/dist-capture/
 # copied from node_modules (npm run copy-fonts)
 desktop/public/fonts/
 
