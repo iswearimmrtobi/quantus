@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { closedLoop, HOLD, isTap, pinched, withinSlop } from './gestures';
+import { closedLoop, HOLD, isPenBounce, isTap, pinched, withinSlop } from './gestures';
 import type { View } from './view';
 
 /** Where the drawing point `p` lies on the canvas in `view`. */
@@ -98,5 +98,23 @@ describe('closedLoop', () => {
   });
   it('is no loop for a short stroke', () => {
     expect(closedLoop([{ x: 0, y: 0 }, { x: 5, y: 0 }], 1)).toBe(false);
+  });
+});
+
+describe('isPenBounce', () => {
+  const at = (...xyt: [number, number, number][]) => xyt.map(([x, y, t]) => ({ x, y, t, p: 0.5 }));
+  const stroke = at([0, 0, 1000], [50, 0, 1100]);
+
+  it('is a short touch-down right after the last stroke, at its end', () => {
+    expect(isPenBounce(stroke, at([52, 3, 1111], [52.2, 3, 1123]), 1)).toBe(true);
+    expect(isPenBounce(null, at([52, 3, 1111], [52.2, 3, 1123]), 1)).toBe(false);
+    expect(isPenBounce(stroke, at([52, 3, 1300], [52.2, 3, 1312]), 1)).toBe(false);
+  });
+
+  it('measures the gap on the screen', () => {
+    // 6 drawing px: 6 screen px at zoom 1, 12 at zoom 2.
+    const next = at([56, 0, 1111], [56, 0, 1120]);
+    expect(isPenBounce(stroke, next, 1)).toBe(true);
+    expect(isPenBounce(stroke, next, 2)).toBe(false);
   });
 });

@@ -1,5 +1,7 @@
 import type { Point } from './geometry';
 import { zoomedAbout, type View } from './view';
+import { INK_PARAMS } from '../ink/params';
+import { isBounce, type Stroke } from '../ink/strokes';
 
 /**
  * Touch on the canvas (design/ink.md §2): one finger pans on empty canvas or works as the mouse on
@@ -12,6 +14,14 @@ export const TAP_SLOP = 4;
 export const TAP_TIME = 250;
 /** How long a finger must rest, ms, before a hold starts a selection rectangle (a pen's: a move, a wire or a rectangle). */
 export const HOLD = 400;
+
+/**
+ * Whether the pen stroke `next` (drawing coordinates) is a bounce at the end of `last`: the pen
+ * touching down again as it lifts (design/ink.md §4.1), which would otherwise be a tap. The gap is
+ * in screen px, so it follows `zoom`.
+ */
+export const isPenBounce = (last: Stroke | null, next: Stroke, zoom: number) =>
+  !!last && isBounce(last, next, { ...INK_PARAMS, bounceGap: INK_PARAMS.bounceGap / zoom });
 
 /**
  * Whether a press that went down at `start` and was let go at `now` (ms, `performance.now()` and

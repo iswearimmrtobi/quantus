@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, ty
 import { drawnPath, inRectangle, pinAcrossAt, movedBy, pointKey, rotatedQuarter, wireEnds, withPath, type Path, type Placeable, type Point } from './geometry';
 import { attachments, followed, pulledEnd, touchesNewWire, wireContacts, type Attachment, type Merged } from './wiring';
 import type { InkPoint, Stroke } from '../ink/strokes';
-import { closedLoop, HOLD, isTap, pinched, TAP_TIME, withinSlop } from './gestures';
+import { closedLoop, HOLD, isPenBounce, isTap, pinched, TAP_TIME, withinSlop } from './gestures';
 import { inLasso } from './taps';
 import type { useCanvasView, View } from './view';
 
@@ -94,6 +94,8 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
    * place would start and what a tap there does, and `held` the part a hold would move.
    */
   const penPress = useRef<{ hold?: () => void; tap?: () => void; held?: string } | null>(null);
+  /** The last pen stroke let go, to tell a bounce after it (`isPenBounce`). */
+  const lastInk = useRef<Stroke | null>(null);
   /** The part held by the pen, highlighted from the moment the hold is felt until it is let go. */
   const [held, setHeld] = useState<string | null>(null);
   /** Under a pen press, notes `hold` and `tap` instead of starting; returns whether it did. */
@@ -336,7 +338,10 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
     const press = penPress.current;
     penPress.current = null;
     setHeld(null);
-    if (drag?.type === 'ink') {
+    if (drag?.type === 'ink' && isPenBounce(lastInk.current, drag.points, view.zoom)) {
+      // The pen touched down again as it lifted: no tap, no stroke.
+    } else if (drag?.type === 'ink') {
+      lastInk.current = drag.points;
       // Let go at once where it went down, a tap; a loop around parts chooses them (a lasso); else a
       // stroke.
       const lassoed = drag.moved && closedLoop(drag.points, view.zoom) ? inLasso(elements, drag.points, pins) : [];

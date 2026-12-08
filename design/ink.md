@@ -174,6 +174,7 @@ the logic editor a pen works as the mouse.
 | Pen down and moving (more than 4 px) | a stroke, even over a part, so a label can be written across one |
 | A stroke that closes on itself (end within 24 screen px of its start, at least 60 px and 3× that gap long) around parts or wires | a lasso: chooses the parts and wires with their place or a pin inside, and is not kept; around nothing it stays ink. From stage C only when the arbiter reads no symbol |
 | Pen let go within 250 ms, moved less than 4 px | a tap: chooses and opens a part, as a click does |
+| A press that is a pen bounce (§4.1) after the last stroke or tap, the gap in screen px (`isPenBounce`) | nothing: no tap, no stroke |
 | Pen still within 4 px for 400 ms | a hold: on a part or a wire it moves it (the part is highlighted at once); on a pin it draws a wire; on empty canvas it draws a selection rectangle |
 | Pen still for 250–400 ms, then let go | a dot of ink |
 | Eraser end (`buttons & 32`) | deletes every part, wire and ink note it passes over (8 screen px, as a tap); lifted, all of them make one step of the history |

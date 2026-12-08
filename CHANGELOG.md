@@ -43,7 +43,8 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   rectangle; a loop drawn around parts chooses them, and the eraser end deletes what it touches
   (one undo brings it all back); scribbling back and forth over a part, a wire or a note deletes
   it. Only a pen draws, never the mouse or a finger; on Linux, where
-  the webview passes a pen on as a mouse, the app asks the system which tool it is.
+  the webview passes a pen on as a mouse, the app asks the system which tool it is. A pen that
+  bounces as it lifts makes no tap and no dot.
   Touches are ignored while the pen is near, so the hand may rest on the screen. Ink is kept as
   notes in the file: half a second after the pen lifts (or at once when the mouse or the keys
   edit, or the file is saved), the strokes drawn close together become one note, all of them one
