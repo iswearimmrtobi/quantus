@@ -295,7 +295,8 @@ a development tool.
 - **Start:** a pseudonym (cleaned to `a–z0–9-`, remembered), the consent (the strokes, the
   pseudonym, the date and the device's kind go into the MIT corpus), and a script. The device's
   platform and browser come from the user agent (iPadOS: a Mac with touch points; the app's
-  webview: `tauri`), its pointer type from the first stroke.
+  webview: `tauri`), its pointer type from the first stroke, as `pointerTool` names it (§1.3), so
+  a pen under WebKitGTK is `pen`. GTK's stand-in mouse carries no pressure: there it is 0.5.
 - **A prompt** is shown as text (a glyph with its name where it is ambiguous, a label with its
   subscripts set low), or as the editor's picture: one part for a symbol, with the hand-drawn style
   named in words, since the editor draws one style per kind; a file of `test/circuits/` for a
@@ -303,7 +304,8 @@ a development tool.
 - **The box:** a line (baseline at 70 % of the height) for glyphs (320 × 260) and labels (up to
   1000 × 240); a 20 px grid filling the page for symbols and circuits.
 - **Drawing:** pen, finger or mouse, coalesced events taken; after a pen has drawn on the page,
-  touches are the palm and draw nothing.
+  touches are the palm and draw nothing; the eraser end draws nothing. A pen bounce (§4.1) is
+  joined onto the stroke before it as it comes; `strokesOf` joins those of older recordings.
 - **Buttons:** Next (`Enter`; only with strokes), Redo, Undo stroke (`Ctrl+Z`), Skip (a sample
   with `skipped` and no strokes), Back (takes the last answer back), Download so far, Pause.
 - **Autosave:** the session after each answer and the pending strokes after each stroke, in

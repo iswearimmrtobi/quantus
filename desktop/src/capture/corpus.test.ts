@@ -105,6 +105,23 @@ describe('a session', () => {
     expect(strokesOf(next.samples[0])[1]).toEqual([{ x: 30, y: 40, t: 200, p: 0.3 }]);
   });
 
+  it('reads a pen bounce back as part of the stroke before it', () => {
+    const wire = [
+      { x: 300, y: 160, t: 0, p: 0.5 },
+      { x: 391.5, y: 161.2, t: 157, p: 0.5 },
+    ];
+    const bounce = [
+      { x: 392.4, y: 165.2, t: 168, p: 0.5 },
+      { x: 392.6, y: 165.6, t: 183, p: 0.5 },
+    ];
+    const dot = [
+      { x: 500, y: 100, t: 400, p: 0.5 },
+      { x: 500.5, y: 100, t: 460, p: 0.5 },
+    ];
+    const read = strokesOf(answered(start, [wire, bounce, dot], box).samples[0]);
+    expect(read.map((stroke) => stroke.length)).toEqual([4, 2]);
+  });
+
   it('skips without strokes, takes an answer back, and ends', () => {
     let session = answered(start, [], box);
     expect(session.samples[0]).toEqual({ prompt: start.prompts[0], box, strokes: [], skipped: true });

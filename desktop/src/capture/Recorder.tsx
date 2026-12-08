@@ -1,7 +1,8 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { CircuitPicture } from '../circuit/picture';
 import { fromFile, type EditorElement, type EditorKind } from '../circuit/model';
-import type { Stroke } from '../ink/strokes';
+import { pointerTool } from '../ink/device';
+import { isBounce, type Stroke } from '../ink/strokes';
 import { saveBytes } from '../shell';
 import { answered, back, browserOf, current, fileName, fileOf, newSession, platformOf, pseudonym, restored, type Prompt, type SampleBox, type Script, type Session } from './corpus';
 
@@ -170,7 +171,7 @@ let penSeen = false;
 /** The box a prompt is drawn into: a line to write on, or a grid to draw on. */
 function DrawingBox({ kind, strokes, onStroke }: { kind: 'glyph' | 'line' | 'grid'; strokes: Stroke[]; onStroke(stroke: Stroke, pointerType: string): void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const live = useRef<{ id: number; stroke: Stroke } | null>(null);
+  const live = useRef<{ id: number; tool: string; stroke: Stroke } | null>(null);
   const strokesRef = useRef(strokes);
   strokesRef.current = strokes;
   const onStrokeRef = useRef(onStroke);
@@ -231,17 +232,20 @@ function DrawingBox({ kind, strokes, onStroke }: { kind: 'glyph' | 'line' | 'gri
 
     const point = (event: PointerEvent) => {
       const box = element.getBoundingClientRect();
+      // GTK's stand-in mouse for the pen on Linux has no pressure.
       const pressure = event.pointerType === 'pen' ? event.pressure : 0.5;
       return { x: event.clientX - box.left, y: event.clientY - box.top, t: event.timeStamp, p: pressure };
     };
     const onDown = (event: PointerEvent) => {
       event.preventDefault();
-      if (event.pointerType === 'pen') penSeen = true;
-      // The palm: once a pen has drawn here, touches do not.
-      if (event.pointerType === 'touch' && penSeen) return;
+      // `pointerTool`: WebKitGTK passes the pen on as a mouse; the Linux shell names it (§1.3).
+      const tool = pointerTool(event);
+      if (tool === 'pen') penSeen = true;
+      // The palm: once a pen has drawn here, touches do not. The eraser end draws nothing.
+      if ((tool === 'touch' && penSeen) || tool === 'eraser') return;
       if (live.current || event.button > 0) return;
       element.setPointerCapture(event.pointerId);
-      live.current = { id: event.pointerId, stroke: [point(event)] };
+      live.current = { id: event.pointerId, tool, stroke: [point(event)] };
       draw();
     };
     const onMove = (event: PointerEvent) => {
@@ -253,9 +257,9 @@ function DrawingBox({ kind, strokes, onStroke }: { kind: 'glyph' | 'line' | 'gri
     };
     const onUp = (event: PointerEvent) => {
       if (live.current?.id !== event.pointerId) return;
-      const { stroke } = live.current;
+      const { stroke, tool } = live.current;
       live.current = null;
-      if (event.type === 'pointerup') onStrokeRef.current(stroke, event.pointerType);
+      if (event.type === 'pointerup') onStrokeRef.current(stroke, tool);
       else draw();
     };
     const prevent = (event: Event) => event.preventDefault();
@@ -370,7 +374,11 @@ function Recording({ session, setSession, onLeave }: { session: Session; setSess
     setStrokes([]);
   };
   const onStroke = (stroke: Stroke, pointerType: string) => {
-    setStrokes((list) => [...list, stroke]);
+    // A pen bounce (the pen touching down again as it lifts) belongs to the stroke before it.
+    setStrokes((list) => {
+      const last = list[list.length - 1];
+      return last && isBounce(last, stroke) ? [...list.slice(0, -1), [...last, ...stroke]] : [...list, stroke];
+    });
     if (!session.device.pointerType) setSession({ ...session, device: { ...session.device, pointerType } });
   };
 

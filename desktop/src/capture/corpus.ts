@@ -5,7 +5,7 @@
  */
 
 import { random } from '../ink/synthetic';
-import type { Stroke } from '../ink/strokes';
+import { debounced, type Stroke } from '../ink/strokes';
 
 export const FORMAT = 'quantus-ink';
 export const VERSION = 1;
@@ -210,8 +210,11 @@ export function restored(text: string | null): Session | null {
   }
 }
 
-/** A sample's strokes as `Stroke`s again, for the recogniser's tests (y down, box px). */
-export const strokesOf = (sample: Sample): Stroke[] => sample.strokes.map((stroke) => stroke.map(([x, y, t, p]) => ({ x, y, t, p })));
+/**
+ * A sample's strokes as `Stroke`s again, for the recogniser's tests (y down, box px), with pen
+ * bounces joined onto the stroke before them: the first Linux sessions were recorded with them.
+ */
+export const strokesOf = (sample: Sample): Stroke[] => debounced(sample.strokes.map((stroke) => stroke.map(([x, y, t, p]) => ({ x, y, t, p }))));
 
 /** A corpus file's samples, checked: null when it is not a corpus file of this version. */
 export function readCorpus(value: unknown): CorpusFile | null {
