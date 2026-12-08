@@ -1,5 +1,5 @@
 import type { TextKey } from '../i18n';
-import type { CircuitElement, CircuitRequest, ElementKind, KirchhoffElement, KirchhoffRequest, ReverseParameter, ReverseRequest } from '../api';
+import type { CircuitElement, CircuitRequest, CircuitResponse, CircuitValue, ElementKind, KirchhoffElement, KirchhoffRequest, ReverseParameter, ReverseRequest } from '../api';
 import {
   boundsOf,
   connectedPointsOf,
@@ -602,4 +602,63 @@ export function reverseOf(elements: EditorElement[]): { request: ReverseRequest 
   const [part] = targets;
   const { quantity, value } = part.target!;
   return { request: { element: unknown.element.id, parameter, measure: { kind: quantity, element: part.id }, value: value.trim() } };
+}
+
+/** The results a part's target can be: its U, I and P, less the one it is given by. A wire has none. */
+export const TARGET_QUANTITIES: Partial<Record<EditorKind, Target['quantity'][]>> = {
+  resistor: ['voltage', 'current', 'power'],
+  potentiometer: ['voltage', 'current', 'power'],
+  capacitor: ['voltage', 'current', 'power'],
+  inductor: ['voltage', 'current', 'power'],
+  impedance: ['voltage', 'current', 'power'],
+  voltageSource: ['current', 'power'],
+  acVoltageSource: ['current', 'power'],
+  currentSource: ['voltage', 'power'],
+  acCurrentSource: ['voltage', 'power'],
+  powerLoad: ['voltage', 'current'],
+};
+
+/** The letter of a target's quantity on the canvas. */
+export const TARGET_SYMBOL: Record<Target['quantity'], string> = { voltage: 'U', current: 'I', power: 'P' };
+
+/** A part without one of its fields. */
+function without(element: EditorElement, key: 'target' | 'unknown'): EditorElement {
+  if (!(key in element)) return element;
+  const { [key]: _gone, ...rest } = element;
+  return rest;
+}
+
+/** The drawing with `target` on part `id`, or none there; a circuit has one, so every other is cleared. */
+export function withTarget(elements: EditorElement[], id: string, target: Target | undefined): EditorElement[] {
+  return elements.map((e) => (e.id === id ? (target ? { ...e, target } : without(e, 'target')) : without(e, 'target')));
+}
+
+/** The drawing with field `key` of part `id` marked as the unknown, or none; any other mark is cleared. */
+export function withUnknown(elements: EditorElement[], id: string, key: string | undefined): EditorElement[] {
+  return elements.map((e) => (e.id === id && key ? { ...e, unknown: key } : without(e, 'unknown')));
+}
+
+/** A value reverse solving found: the part, its field, and the value. */
+export interface Found {
+  element: string;
+  key: string;
+  value: CircuitValue;
+}
+
+/** The field of a part reverse solving found, from the engine's answer; null without one. */
+export function foundOf(elements: EditorElement[], reverse: CircuitResponse['reverse'] | undefined): Found | null {
+  if (!reverse) return null;
+  const element = elements.find((e) => e.id === reverse.element);
+  const fields = element && (REVERSIBLE[element.kind] as Record<string, ReverseParameter> | undefined);
+  const key = fields && Object.keys(fields).find((k) => fields[k] === reverse.parameter);
+  return key ? { element: reverse.element, key, value: reverse.value } : null;
+}
+
+/** The found value written into its field, with the target and the unknown cleared: one step. */
+export function withFound(elements: EditorElement[], found: Found): EditorElement[] {
+  const value = found.value.result;
+  return elements.map((e) => {
+    const cleared = without(without(e, 'target'), 'unknown');
+    return e.id === found.element && value ? { ...cleared, [found.key]: value } : cleared;
+  });
 }

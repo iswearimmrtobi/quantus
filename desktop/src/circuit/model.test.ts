@@ -13,7 +13,12 @@ import {
   newElement,
   numberNodes,
   obstacles,
+  foundOf,
   reverseOf,
+  TARGET_QUANTITIES,
+  withFound,
+  withTarget,
+  withUnknown,
   terminals,
   toFile,
   toRequest,
@@ -270,6 +275,40 @@ describe('reverse requests', () => {
     expect(reverseOf(divider({ target }, { r: '' }))).toEqual({ reason: 'target.severalBlank' });
     expect(reverseOf(divider({ target, unknown: 'r' }, { unknown: 'r' }))).toEqual({ reason: 'target.unknowns' });
     expect(reverseOf(divider({ target, unknown: 'ratedU' }))).toEqual({ reason: 'target.notReversible' });
+  });
+});
+
+describe('targets in the inspector', () => {
+  const two = (): EditorElement[] => [
+    at('resistor', 'R1', 0, 0, 0, { r: '1k\\Omega', target: { quantity: 'voltage', value: '5V' }, unknown: 'r' }),
+    at('resistor', 'R2', 80, 0, 0, { r: '' }),
+  ];
+
+  it('offers U, I and P less what the part is given by, and nothing on a wire', () => {
+    expect(TARGET_QUANTITIES.voltageSource).toEqual(['current', 'power']);
+    expect(TARGET_QUANTITIES.powerLoad).toEqual(['voltage', 'current']);
+    expect(TARGET_QUANTITIES.wire).toBeUndefined();
+  });
+
+  it('keeps one target and one unknown, clearing the others in the same step', () => {
+    const target = { quantity: 'current', value: '2mA' } as const;
+    const moved = withTarget(two(), 'R2', target);
+    expect(moved.map((e) => e.target)).toEqual([undefined, target]);
+    expect(moved[0]).not.toHaveProperty('target');
+    expect(withTarget(two(), 'R1', undefined)[0]).not.toHaveProperty('target');
+    const marked = withUnknown(two(), 'R2', 'r');
+    expect(marked.map((e) => e.unknown)).toEqual([undefined, 'r']);
+    expect(withUnknown(two(), 'R1', undefined)[0]).not.toHaveProperty('unknown');
+  });
+
+  it('reads the found field from the engine and writes it in, clearing the target and the unknown', () => {
+    const value = { status: 'known', result: '2\\,\\mathrm{k\\Omega }', value: '2000', unit: 'Ω', source: null, text: null } as const;
+    const found = foundOf(two(), { element: 'R1', parameter: 'resistance', value });
+    expect(found).toEqual({ element: 'R1', key: 'r', value });
+    expect(foundOf(two(), null)).toBeNull();
+    const used = withFound(two(), found!);
+    expect(used[0]).toEqual(at('resistor', 'R1', 0, 0, 0, { r: '2\\,\\mathrm{k\\Omega }' }));
+    expect(used[1]).toEqual(two()[1]);
   });
 });
 
