@@ -38,6 +38,10 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   drawn in a muted colour on the canvas and in SVG and PNG pictures and left out of the solving;
   they are chosen, moved, turned, copied and deleted like parts. Writing them with a pen comes
   next. A build from before refuses such a file as an unknown kind of part.
+- Circuit and logic editors: pan with one finger, pinch to zoom. One finger on empty canvas moves
+  it, and held still for a moment it draws a selection rectangle; on a part it works as the mouse
+  does. Two fingers pan and zoom about their midpoint, read-only drawings included (not those fitted
+  to a page).
 - Core: reverse solving works in AC circuits and can look for a capacitance, an inductance or the
   frequency of an AC source (`capacitance`, `inductance`, `frequency`). A voltage or current target
   is met by its RMS magnitude, the total over all frequencies when there are several; a relative

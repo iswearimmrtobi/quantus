@@ -122,7 +122,7 @@
     "app.circuit.hint": "Von einer Klemme oder einem Punkt auf einer Leitung ziehen zeichnet eine Leitung. Auf freier Fläche ziehen wählt mehrere Bauteile.",
     "app.circuit.ideal": "— ideal —",
     "app.circuit.noGround": "Keine Masse gesetzt: Bezugspotential ist der Minuspol der ersten Spannungsquelle.",
-    "app.circuit.pan": "Scrollen zoomt; Ziehen mit der rechten oder mittleren Maustaste oder Umschalt und Scrollen verschiebt die Fläche.",
+    "app.circuit.pan": "Scrollen zoomt; Ziehen mit der rechten oder mittleren Maustaste oder Umschalt und Scrollen verschiebt die Fläche. Mit dem Finger verschiebt ein Finger auf freier Fläche sie, zwei Finger zoomen, und ein ruhig gehaltener Finger zieht ein Auswahlrechteck auf.",
     "app.point.intersection": "Schnittpunkt",
     "app.schematic.zoomIn": "Vergrößern (+)",
     "app.schematic.zoomOut": "Verkleinern (−)",

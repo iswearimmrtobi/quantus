@@ -122,7 +122,7 @@
     "app.circuit.hint": "Dragging from a terminal, or from a point on a wire, draws a wire. Dragging on empty canvas selects several parts.",
     "app.circuit.ideal": "— ideal —",
     "app.circuit.noGround": "No ground set: the reference potential is the negative terminal of the first voltage source.",
-    "app.circuit.pan": "Scrolling zooms; dragging with the right or middle mouse button, or Shift and scrolling, moves the canvas.",
+    "app.circuit.pan": "Scrolling zooms; dragging with the right or middle mouse button, or Shift and scrolling, moves the canvas. By touch, one finger on empty canvas moves it, two fingers zoom, and a finger held still draws a selection rectangle.",
     "app.point.intersection": "Intersection",
     "app.schematic.zoomIn": "Zoom in (+)",
     "app.schematic.zoomOut": "Zoom out (−)",
