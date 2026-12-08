@@ -1,0 +1,100 @@
+# Ink corpus
+
+Handwriting and hand-drawn symbols for the recogniser of the circuit editors
+([plans/hand-drawn-circuits.md](../../plans/hand-drawn-circuits.md), stage B6/B7;
+[design/ink.md](../../design/ink.md) §5). Recorded with the capture app, published under the MIT
+licence with the rest of Quantus.
+
+| Path | What |
+|---|---|
+| `generate.py` | Writes `scripts/`. Standard library only, deterministic (seed 20261208). |
+| `scripts/*.json` | What the writers are asked to draw: `glyphs`, `symbols`, `labels`, `circuits`. |
+| `sessions/*.json` | The recordings, one file per writer, script and session. |
+| `split.json` | Which sessions are templates and which are tests (B7). |
+
+## Recording
+
+```sh
+cd desktop && npm run capture        # Vite with --host, port 5175: http://<host>:5175/capture.html
+cd desktop && npm run capture:build  # a static site in desktop/dist-capture/, for any web server
+```
+
+In a development build of the app, **Ctrl+Alt+P** (or a tap with four fingers) opens the same page
+in the app's webview. `capture.html#spike` is the pen spike of B1.
+
+1. Enter a pseudonym (never a real name), tick the consent, pick a script, and start.
+2. Each prompt is drawn into a box: a line to write on for glyphs and labels, a grid for symbols
+   and circuits. **Next** (the button, `Enter`, or a pen tap on it) keeps the strokes, **Redo**
+   clears them, **Undo stroke** (or `Ctrl+Z`) drops the last one, **Skip** goes on without any,
+   **Back** takes the last answer back.
+3. Everything is saved in the browser (`localStorage`) after each stroke, so a closed tab loses
+   nothing: the start page offers to resume.
+4. At the end, **Download** saves `<writer>-<yyyy-mm-dd>-<platform>-<script>.json`. **Download so
+   far** saves an unfinished session.
+
+Only a pen, a finger or the mouse draws; once a pen has drawn, touches are ignored (the palm).
+
+## Format
+
+```json
+{ "format": "quantus-ink", "version": 1,
+  "writer": "writer-a", "session": "3f2c9a1e-5b7d", "date": "2026-12-08", "script": "glyphs",
+  "device": { "pointerType": "pen", "platform": "windows", "browser": "tauri" },
+  "samples": [
+    { "prompt": { "type": "glyph", "text": "7" },
+      "box": { "width": 320, "height": 260, "baseline": 182 },
+      "strokes": [[[112.5, 60.1, 0, 0.41], [113, 61.4, 8.3, 0.47]]] },
+    { "prompt": { "type": "symbol", "kind": "resistor", "style": "zigzag", "rotation": 45 },
+      "box": { "width": 1200, "height": 540 }, "strokes": [], "skipped": true }
+  ] }
+```
+
+- **A point** is `[x, y, t, p]`: CSS px in the box from its top left corner, y down, to 0.1; `t` ms
+  from the sample's first point, to 0.1; `p` the pressure from 0 to 1, to 0.001 (0.5 for a finger
+  or the mouse).
+- **`box`**: the drawing box's size; `baseline`, the line's height from the top, for glyphs and
+  labels.
+- **`prompt.type`**: `glyph` (`text`, one character), `label` (`text`, `_` starts a subscript, as in
+  `R_3 = 4,7kΩ`), `symbol` (`kind` an editor kind, `style` how it is drawn, `rotation` 0, 45 or 90
+  degrees), `shape` (`text`: `dot` or `scribble`), `circuit` (`text`: a file of `test/circuits/`,
+  copied from its picture).
+- **`skipped`**: the writer skipped the prompt; the sample has no strokes.
+- **`device.platform`**: `windows`, `linux`, `android`, `ios`, `ipados`, `macos`, `chromeos` or
+  `other`; `browser`: `tauri` (the app's webview), `edge`, `chrome`, `firefox`, `safari` or `other`.
+
+`desktop/src/capture/corpus.ts` defines the format; `readCorpus` and `strokesOf` read it back for
+tests.
+
+## Scripts
+
+| Script | Box | Prompts | Asked |
+|---|---|---|---|
+| `glyphs` | line | `0–9`; the letters of `INK_FIELDS`, `PREFIX` and the units (U V E I P R C L Z f j k M m µ u n p G A B N F H W z i); `Ω φ ∠ ° = , . _ ? % + −` | 5 times each, shuffled |
+| `symbols` | grid | each kind in each hand-drawn style at 0° and 90° (resistor also at 45°), a terminal, a dot, a scribble | 3 times each, shuffled |
+| `labels` | line | 60 labels from the label grammar with realistic values | once each, shuffled |
+| `circuits` | grid | 8 circuits of `test/circuits/`: divider, parallel, RC low-pass, two sources, Kirchhoff bridge, current source, potentiometer, RLC series | once each, in order |
+
+The order is seeded by the session's id, so a resumed session keeps it. To change a script, edit
+`generate.py` and run `python3 test/ink/generate.py`.
+
+## Split
+
+`split.json` names the sessions whose samples are templates (the glyph classifier's references, the
+symbol table's tuning) and the sessions kept for tests. One Windows and one Linux session of every
+script go to the templates, the others to the tests.
+With more writers, a writer kept wholly on the test side
+measures how well an unseen hand is read.
+
+## Consent
+
+Before recording, the writer agrees that the strokes with their timing and pressure, the
+pseudonym, the date and the kind of device and browser go into this corpus, published under the
+MIT licence. No name, no user agent string and no screen size is recorded. A writer who wants a
+recording removed is taken out of `sessions/` and `split.json`.
+
+## Adding a writer
+
+1. Record every script (four sessions each for the first corpus: two on Windows, two on Linux).
+2. Put the downloaded files into `sessions/` unchanged.
+3. Add the sessions to `split.json`, on the test side unless the templates need them.
+4. Commit them with the writer's pseudonym in the message.

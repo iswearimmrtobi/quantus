@@ -16,6 +16,7 @@ The [test inventory](../docs/docs/contributing/test-set.md) counts every test an
 | `results/failures.jsonl` | Every case of the last full run that did not pass, one JSON line each. Committed. |
 | `../crates/quantus-core/examples/run_cases.rs` | The runner; the checks of the newer modes are in `run_cases/`, one file per mode. |
 | `circuits/` | Circuit files for the electronics mode, with their expected values ([README](circuits/README.md)). |
+| `ink/` | The ink corpus for the circuit editors' pen recognition: the capture app's scripts and the recorded sessions ([README](ink/README.md)). |
 
 ## Running
 

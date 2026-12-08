@@ -573,9 +573,9 @@ export function App() {
 
   useEffect(() => onShortcut(runShortcut), [runShortcut]);
 
-  // Development only: Ctrl+Alt+P, or a tap with four fingers on a tablet, opens the pen spike in
-  // this webview (plans/hand-drawn-circuits.md B1), so that the webviews are measured, not only
-  // browsers.
+  // Development only: Ctrl+Alt+P, or a tap with four fingers on a tablet, opens the capture page in
+  // this webview: the corpus recorder and the pen spike (plans/hand-drawn-circuits.md B1, B6), so
+  // that the webviews are measured and recorded, not only browsers.
   useEffect(() => {
     if (!import.meta.env.DEV) return;
     const open = () => window.location.assign('capture.html');

@@ -1,0 +1,42 @@
+{
+  "name": "circuits",
+  "title": "Circuits",
+  "description": "Copy the circuit shown, parts, wires and names, as you would draw it on paper.",
+  "box": "grid",
+  "repeat": 1,
+  "shuffle": false,
+  "prompts": [
+    {
+      "type": "circuit",
+      "text": "divider"
+    },
+    {
+      "type": "circuit",
+      "text": "parallel"
+    },
+    {
+      "type": "circuit",
+      "text": "ac-rc-lowpass"
+    },
+    {
+      "type": "circuit",
+      "text": "two-sources"
+    },
+    {
+      "type": "circuit",
+      "text": "kirchhoff-bridge"
+    },
+    {
+      "type": "circuit",
+      "text": "current-source"
+    },
+    {
+      "type": "circuit",
+      "text": "potentiometer"
+    },
+    {
+      "type": "circuit",
+      "text": "ac-rlc-series"
+    }
+  ]
+}

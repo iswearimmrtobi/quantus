@@ -19,7 +19,8 @@ and measured, section by section as the steps land.
 
 ### 1.1 How it is measured
 
-The pen spike is a page of its own, `desktop/capture.html` (`src/capture/Spike.tsx`). It logs every
+The pen spike is a page of its own, `desktop/capture.html#spike` (`src/capture/Spike.tsx`); the
+same page without `#spike` is the corpus recorder (§5). It logs every
 pointer event on a drawing area and sums them up per `pointerType`:
 
 - pressure (its range and the number of distinct levels), tilt, `twist`, Safari's `altitudeAngle`;
@@ -38,7 +39,7 @@ Where it runs:
 | Where | How |
 |---|---|
 | A browser on the same network | `cd desktop && npm run capture` (Vite with `--host`, port 5175), then `http://<host>:5175/capture.html` |
-| The app's webview (WebView2, WebKitGTK, Android WebView) | `npm run dev` or `npm run android:dev`, then **Ctrl+Alt+P**, or a tap with four fingers; only in a development build |
+| The app's webview (WebView2, WebKitGTK, Android WebView) | `npm run dev` or `npm run android:dev`, then **Ctrl+Alt+P**, or a tap with four fingers, and *Pen spike*; only in a development build |
 | Anywhere, without the dev server | `npm run capture:build`, then serve `desktop/dist-capture/` |
 
 The release build of the app does not include the page.
@@ -249,3 +250,48 @@ element, not in the history. `InkBatch` holds the pending strokes of one editor.
 - **Until stage C** `circuitInk` keeps each cluster as an ink note.
 - **The editor's message** (`flash`, 5 s): a reading may return a text key; it shows in the status
   bar's note when the host's status has none.
+
+---
+
+## 5. The capture app and the corpus
+
+### 5.1 The recorder (`src/capture/Recorder.tsx`, `corpus.ts`)
+
+`desktop/capture.html` records the ink corpus in `test/ink/`; it runs where the spike runs (§1.1),
+in a browser or in the app's webview, and is not part of the app's release build. English only, as
+a development tool.
+
+- **Start:** a pseudonym (cleaned to `a–z0–9-`, remembered), the consent (the strokes, the
+  pseudonym, the date and the device's kind go into the MIT corpus), and a script. The device's
+  platform and browser come from the user agent (iPadOS: a Mac with touch points; the app's
+  webview: `tauri`), its pointer type from the first stroke.
+- **A prompt** is shown as text (a glyph with its name where it is ambiguous, a label with its
+  subscripts set low), or as the editor's picture: one part for a symbol, with the hand-drawn style
+  named in words, since the editor draws one style per kind; a file of `test/circuits/` for a
+  circuit.
+- **The box:** a line (baseline at 70 % of the height) for glyphs (320 × 260) and labels (up to
+  1000 × 240); a 20 px grid filling the page for symbols and circuits.
+- **Drawing:** pen, finger or mouse, coalesced events taken; after a pen has drawn on the page,
+  touches are the palm and draw nothing.
+- **Buttons:** Next (`Enter`; only with strokes), Redo, Undo stroke (`Ctrl+Z`), Skip (a sample
+  with `skipped` and no strokes), Back (takes the last answer back), Download so far, Pause.
+- **Autosave:** the session after each answer and the pending strokes after each stroke, in
+  `localStorage`; the start page offers to resume, download or discard it.
+- **The order** of a script's prompts is expanded (`repeat`) and shuffled when the script says so,
+  seeded by the session's id, and kept in the session.
+
+### 5.2 The format
+
+One JSON file per session, `<writer>-<yyyy-mm-dd>-<platform>-<script>.json` (the script's name
+added to the plan's name, so that a day's sessions do not collide):
+
+```
+{ format: 'quantus-ink', version: 1, writer, session, date, script,
+  device: { pointerType, platform, browser },
+  samples: [{ prompt: { type, text?, kind?, style?, rotation? }, box: { width, height, baseline? },
+              strokes: [[x, y, t, p]...][], skipped? }] }
+```
+
+Points in box px (y down) to 0.1, `t` in ms from the sample's first point to 0.1, `p` to 0.001.
+`test/ink/README.md` lists the prompt types and the scripts; `test/ink/generate.py` writes the
+scripts.

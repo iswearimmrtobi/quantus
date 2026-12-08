@@ -627,17 +627,17 @@ when the host gives none. Ink uses it:
     where the host's status has no note. Spec in `design/ink.md` §4.2.
 
 ### B6 The capture app
-- [ ] `desktop/src/capture/`:
+- [x] `desktop/src/capture/`:
   - a writer pseudonym, and the device filled in from the first pointer event;
   - the consent text: the recording goes into the MIT corpus;
   - a script picker.
-- [ ] Prompt flow:
+- [x] Prompt flow:
   - a big drawing box with a baseline (or a grid, for symbols and circuits);
   - the prompt shown as text, or as the editor's symbol picture for a symbol prompt;
   - Next (button, `Enter`, or a pen tap on Next), Redo, Skip, and progress;
   - autosave in `localStorage`, so a closed tab loses nothing.
-- [ ] Download `<writer>-<yyyy-mm-dd>-<platform>.json` as a Blob.
-- [ ] The format (JSON, InkML-like):
+- [x] Download `<writer>-<yyyy-mm-dd>-<platform>.json` as a Blob.
+- [x] The format (JSON, InkML-like):
 
   ```
   { format: 'quantus-ink', version: 1, writer, session, date,
@@ -646,7 +646,7 @@ when the host gives none. Ink uses it:
   ```
 
   Points in box px to 0.1, `t` in ms from the sample's start.
-- [ ] Scripts in `test/ink/scripts/`:
+- [x] Scripts in `test/ink/scripts/`:
   - `glyphs.json`: `0–9`; the letters of `INK_FIELDS` and `PREFIX` (U V E I P R C L Z f j k M m µ
     u n p G A B N); `Ω φ ∠ ° = , . _ ? % + −`; 5 repetitions each, in random order;
   - `symbols.json`: each kind and style at 0° and 90° (resistor also at 45°), 3 each, plus ground,
@@ -654,8 +654,17 @@ when the host gives none. Ink uses it:
   - `labels.json`: 60 labels generated from the grammar with realistic values;
   - `circuits.json`: 8 small circuits drawn from a printed picture: divider, parallel, RC, two
     sources, Kirchhoff bridge.
-- [ ] `test/ink/README.md`: the format, the scripts, the split, the consent, how to add a writer. A
+- [x] `test/ink/README.md`: the format, the scripts, the split, the consent, how to add a writer. A
   row in `test/README.md`.
+  - Landed as `Recorder.tsx` with the pure `corpus.ts` and its tests; `capture.html` is the
+    recorder, `#spike` the B1 spike, and Ctrl+Alt+P in a development build opens the recorder.
+    The file name gets the script (`<writer>-<date>-<platform>-<script>.json`), the file `script`,
+    each sample its `box` (and `baseline`) and `skipped`. Buttons also Back and Undo stroke
+    (`Ctrl+Z`); once a pen has drawn, touches are the palm. The scripts are written by
+    `test/ink/generate.py` (seeded); `glyphs` also has F H W z i (the units and R_i), the
+    symbols' styles follow Decisions → Symbols, `circuits` takes 8 files of `test/circuits/`
+    (also current source, potentiometer, RLC series). Sessions go to `test/ink/sessions/`. Spec
+    in `design/ink.md` §5.
 
 ### B7 The first corpus **(you)**
 - [ ] 4 sessions of every script: 2 on the Surface under Windows, 2 under Linux. Optionally 1 on the
