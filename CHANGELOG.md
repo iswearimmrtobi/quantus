@@ -40,9 +40,9 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   a file as an unknown kind of part.
 - Electronics, Kirchhoff: draw with a pen. A pen draws ink anywhere on the canvas; a tap chooses a
   part, and held still for a moment it moves the part, draws a wire from a pin or a selection
-  rectangle. Only a pen draws, never the mouse or a finger. Touches are ignored while the pen is
-  near, so the hand may rest on the screen. Each stroke is kept as an ink note; reading parts and
-  values from it comes later.
+  rectangle; a loop drawn around parts chooses them. Only a pen draws, never the mouse or a finger.
+  Touches are ignored while the pen is near, so the hand may rest on the screen. Each other stroke
+  is kept as an ink note; reading parts and values from it comes later.
 - Circuit and logic editors: pan with one finger, pinch to zoom. One finger on empty canvas moves
   it, and held still for a moment it draws a selection rectangle; on a part it works as the mouse
   does. A part held still and let go without moving is chosen but its inspector stays closed (with

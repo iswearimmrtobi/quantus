@@ -38,6 +38,8 @@ work: recording, or a check on a device.
     - On empty canvas, it starts a marquee.
   - **Pen down and moving at once:** ink, even when it starts on a part, so a label can be written
     across one.
+  - **A closed loop around parts** (a lasso) chooses them and is not kept, when the arbiter reads
+    no symbol in it. Around nothing it stays ink, as it may be a drawn circle.
   - **Eraser end** (`buttons & 32`) or a barrel button the spike finds: erases (E3).
 - **Touch:**
   - One finger on a part, pin or wire works as the mouse does.
@@ -348,7 +350,8 @@ when the host gives none. Ink uses it:
 
 **Input**
 - *The pen goes down on a part and moves straight away?* It draws ink. Hold 400 ms to move.
-- *How do I select several parts with a pen?* Hold on empty canvas, then drag a marquee.
+- *How do I select several parts with a pen?* Draw a loop around them, or hold on empty canvas and
+  drag a marquee.
 - *How do I delete with an Apple Pencil?* Scribble over it, or tap the part and press delete in the inspector.
 - *My hand rests on the screen while writing.* Touches are ignored while the pen is down or
   hovering, and for 1 s after.
@@ -577,7 +580,7 @@ when the host gives none. Ink uses it:
 - [x] A part held and let go without moving is only chosen; its inspector stays closed
   (`isTap` in `gestures.ts`, the press time in the `move` and `end` drags).
 - [x] The ink tool and `D` dropped: only a pen draws.
-- [ ] A closed pen loop around parts selects them (a lasso) and is not kept; in stage C only when
+- [x] A closed pen loop around parts selects them (a lasso) and is not kept; in stage C only when
   the arbiter reads no symbol.
 - [ ] The eraser end deletes what it touches (E3's first item, brought forward).
 - [ ] **(you)** The B1 capture page under Linux with a finger, a finger hold and the eraser end;

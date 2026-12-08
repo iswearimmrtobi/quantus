@@ -322,8 +322,12 @@ export function rotatedQuarter<E extends Placeable>(
 export function inRectangle<E extends Placeable>(elements: E[], from: Point, to: Point, pins: (e: E) => Point[]): string[] {
   const [x0, x1] = [Math.min(from.x, to.x), Math.max(from.x, to.x)];
   const [y0, y1] = [Math.min(from.y, to.y), Math.max(from.y, to.y)];
-  const within = (p: Point) => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1;
-  return elements.filter((e) => [{ x: e.x, y: e.y }, ...pins(e)].some(within)).map((e) => e.id);
+  return inArea(elements, (p) => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1, pins);
+}
+
+/** The ids of the parts with their place or a pin in the area that `contains` describes. */
+export function inArea<E extends Placeable>(elements: E[], contains: (p: Point) => boolean, pins: (e: E) => Point[]): string[] {
+  return elements.filter((e) => [{ x: e.x, y: e.y }, ...pins(e)].some(contains)).map((e) => e.id);
 }
 
 /** The next unused id `prefix1`, `prefix2`, … */

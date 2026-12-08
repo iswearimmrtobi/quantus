@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOLD, isTap, pinched, withinSlop } from './gestures';
+import { closedLoop, HOLD, isTap, pinched, withinSlop } from './gestures';
 import type { View } from './view';
 
 /** Where the drawing point `p` lies on the canvas in `view`. */
@@ -74,5 +74,29 @@ describe('isTap', () => {
   });
   it('is no tap once held', () => {
     expect(isTap(1000, 1000 + HOLD)).toBe(false);
+  });
+});
+
+describe('closedLoop', () => {
+  const square = (side: number, gap = 0) => [
+    { x: 0, y: 0 },
+    { x: side, y: 0 },
+    { x: side, y: side },
+    { x: 0, y: side },
+    { x: 0, y: gap },
+  ];
+
+  it('is a loop when the end comes back to the start', () => {
+    expect(closedLoop(square(50, 10), 1)).toBe(true);
+  });
+  it('is no loop when the end stays far from the start', () => {
+    expect(closedLoop(square(50, 40), 1)).toBe(false);
+  });
+  it('is no loop when too small on screen', () => {
+    expect(closedLoop(square(10), 1)).toBe(false);
+    expect(closedLoop(square(10), 4)).toBe(true);
+  });
+  it('is no loop for a short stroke', () => {
+    expect(closedLoop([{ x: 0, y: 0 }, { x: 5, y: 0 }], 1)).toBe(false);
   });
 });

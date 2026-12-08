@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, ty
 import { drawnPath, inRectangle, pinAcrossAt, movedBy, pointKey, rotatedQuarter, wireEnds, withPath, type Path, type Placeable, type Point } from './geometry';
 import { attachments, followed, pulledEnd, touchesNewWire, wireContacts, type Attachment, type Merged } from './wiring';
 import type { InkPoint, Stroke } from '../ink/strokes';
-import { HOLD, isTap, pinched, TAP_TIME, withinSlop } from './gestures';
+import { closedLoop, HOLD, isTap, pinched, TAP_TIME, withinSlop } from './gestures';
+import { inLasso } from './taps';
 import type { useCanvasView, View } from './view';
 
 export type Drag<E> =
@@ -324,9 +325,14 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
     penPress.current = null;
     setHeld(null);
     if (drag?.type === 'ink') {
-      // Let go at once where it went down, a tap; else (moved, or still but longer) a stroke.
+      // Let go at once where it went down, a tap; a loop around parts chooses them (a lasso); else a
+      // stroke.
+      const lassoed = drag.moved && closedLoop(drag.points, view.zoom) ? inLasso(elements, drag.points, pins) : [];
       if (!drag.moved && performance.now() - drag.time < TAP_TIME) press?.tap?.();
-      else onInk?.(drag.points);
+      else if (lassoed.length) {
+        setSelection(lassoed);
+        setInspected(null);
+      } else onInk?.(drag.points);
     } else if (drag?.type === 'draw' && pointKey(drag.from) !== pointKey(drag.to)) {
       const wire = withPath(newWire(elements, drag.from, drag.to), drag.path);
       onChange(tidied([...elements, wire], [wire.id]));

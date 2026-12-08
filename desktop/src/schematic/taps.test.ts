@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { wireBetween, type Placeable, type Point, type Rect } from './geometry';
-import { facesOf, tapTarget, type TapKind, type TapKit } from './taps';
+import { facesOf, inLasso, tapTarget, type TapKind, type TapKit } from './taps';
 
 /** A two-pin part 80 long, across (rotation 0) or upright (1). */
 const part = (id: string, x: number, y: number, rotation = 0): Placeable => ({ id, kind: 'resistor', x, y, rotation });
@@ -65,5 +65,18 @@ describe('taps', () => {
     expect(hit(40, 20, 8)).toMatchObject({ kind: 'face' });
     // A finger's radius reaches the wire.
     expect(hit(40, 20, 22)).toMatchObject({ kind: 'wire', element: { id: 'W1' } });
+  });
+});
+
+describe('inLasso', () => {
+  // A square loop from (-60, -20) to (60, 20), as a pen draws it.
+  const loop = [{ x: -60, y: -20 }, { x: 60, y: -20 }, { x: 60, y: 20 }, { x: -60, y: 20 }, { x: -58, y: -18 }];
+
+  it('chooses the parts with their place or a pin inside the loop', () => {
+    expect(inLasso([part('R1', 0, 0), part('R2', 200, 0), part('R3', 90, 0)], loop, pins)).toEqual(['R1', 'R3']);
+  });
+
+  it('chooses nothing in a loop around empty canvas', () => {
+    expect(inLasso([part('R1', 300, 300)], loop, pins)).toEqual([]);
   });
 });

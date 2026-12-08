@@ -1,5 +1,5 @@
 import type { Frame } from './frames';
-import { connectedPointsOf, junctionDotsOf, pointKey, wirePoints, type Path, type Placeable, type Point, type Rect } from './geometry';
+import { connectedPointsOf, inArea, junctionDotsOf, pointKey, wirePoints, type Path, type Placeable, type Point, type Rect } from './geometry';
 
 /**
  * What a tap on a read-only drawing lands on (a figure the learner answers on): a node, a part, a
@@ -95,6 +95,10 @@ export function inPolygon(polygon: Point[], p: Point): boolean {
   }
   return within;
 }
+
+/** The ids of the parts with their place or a pin inside the pen's loop `loop` (a lasso). */
+export const inLasso = <E extends Placeable>(elements: E[], loop: Point[], pins: (e: E) => Point[]): string[] =>
+  inArea(elements, (p) => inPolygon(loop, p), pins);
 
 const signedArea = (polygon: Point[]) => polygon.reduce((sum, p, k) => {
   const q = polygon[(k + 1) % polygon.length];
