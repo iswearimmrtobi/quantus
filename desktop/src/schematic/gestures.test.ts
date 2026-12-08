@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { pinched, withinSlop } from './gestures';
+import type { View } from './view';
+
+/** Where the drawing point `p` lies on the canvas in `view`. */
+const onCanvas = (view: View, p: { x: number; y: number }) => ({ x: view.x + p.x * view.zoom, y: view.y + p.y * view.zoom });
+/** The drawing point under the canvas point `c` in `view`. */
+const inDrawing = (view: View, c: { x: number; y: number }) => ({ x: (c.x - view.x) / view.zoom, y: (c.y - view.y) / view.zoom });
+
+describe('pinch', () => {
+  const origin: View = { x: 30, y: -10, zoom: 1.5 };
+
+  it('pans with the midpoint when the fingers keep their distance', () => {
+    const view = pinched(
+      origin,
+      [
+        { x: 100, y: 100 },
+        { x: 200, y: 100 },
+      ],
+      [
+        { x: 140, y: 80 },
+        { x: 240, y: 80 },
+      ],
+    );
+    expect(view).toEqual({ x: 70, y: -30, zoom: 1.5 });
+  });
+
+  it('zooms by the spread, the point under the midpoint staying under it', () => {
+    const from: [{ x: number; y: number }, { x: number; y: number }] = [
+      { x: 100, y: 100 },
+      { x: 200, y: 200 },
+    ];
+    const under = inDrawing(origin, { x: 150, y: 150 });
+    const to: typeof from = [
+      { x: 60, y: 90 },
+      { x: 260, y: 290 },
+    ];
+    const view = pinched(origin, from, to);
+    expect(view.zoom).toBeCloseTo(3);
+    const now = onCanvas(view, under);
+    expect(now.x).toBeCloseTo(160);
+    expect(now.y).toBeCloseTo(190);
+  });
+
+  it('keeps the zoom within its limits, still pinned at the midpoint', () => {
+    const view = pinched(
+      origin,
+      [
+        { x: 0, y: 0 },
+        { x: 10, y: 0 },
+      ],
+      [
+        { x: 0, y: 0 },
+        { x: 1000, y: 0 },
+      ],
+    );
+    expect(view.zoom).toBe(4);
+  });
+
+  it('does not zoom when the fingers met', () => {
+    const same = { x: 50, y: 50 };
+    expect(pinched(origin, [same, same], [same, { x: 80, y: 50 }]).zoom).toBe(1.5);
+  });
+
+  it('tells a tap from a move', () => {
+    expect(withinSlop({ x: 0, y: 0 }, { x: 2, y: 3 })).toBe(true);
+    expect(withinSlop({ x: 0, y: 0 }, { x: 4, y: 0 })).toBe(false);
+  });
+});

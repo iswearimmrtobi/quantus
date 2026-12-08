@@ -23,7 +23,7 @@ const MAX_ZOOM = 4;
 export const viewTransform = (view: View) => `translate(${view.x} ${view.y}) scale(${view.zoom})`;
 
 /** `v` scaled by `factor` (within the zoom's limits), the canvas point `at` staying where it is. */
-function zoomedAbout(v: View, factor: number, at: Point): View {
+export function zoomedAbout(v: View, factor: number, at: Point): View {
   const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, v.zoom * factor));
   return { zoom, x: at.x - ((at.x - v.x) * zoom) / v.zoom, y: at.y - ((at.y - v.y) * zoom) / v.zoom };
 }
