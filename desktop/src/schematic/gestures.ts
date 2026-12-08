@@ -13,6 +13,12 @@ export const TAP_TIME = 250;
 /** How long a finger must rest, ms, before a hold starts a selection rectangle (a pen's: a move, a wire or a rectangle). */
 export const HOLD = 400;
 
+/**
+ * Whether a press that went down at `start` and was let go at `now` (ms, `performance.now()` and
+ * event time stamps) without moving was a tap: a hold let go opens nothing.
+ */
+export const isTap = (start: number, now: number) => now - start < HOLD;
+
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const midpoint = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 

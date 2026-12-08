@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pinched, withinSlop } from './gestures';
+import { HOLD, isTap, pinched, withinSlop } from './gestures';
 import type { View } from './view';
 
 /** Where the drawing point `p` lies on the canvas in `view`. */
@@ -65,5 +65,14 @@ describe('pinch', () => {
   it('tells a tap from a move', () => {
     expect(withinSlop({ x: 0, y: 0 }, { x: 2, y: 3 })).toBe(true);
     expect(withinSlop({ x: 0, y: 0 }, { x: 4, y: 0 })).toBe(false);
+  });
+});
+
+describe('isTap', () => {
+  it('is a tap when let go before the hold', () => {
+    expect(isTap(1000, 1000 + HOLD - 1)).toBe(true);
+  });
+  it('is no tap once held', () => {
+    expect(isTap(1000, 1000 + HOLD)).toBe(false);
   });
 });

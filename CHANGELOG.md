@@ -45,7 +45,8 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   reading parts and values from it comes later.
 - Circuit and logic editors: pan with one finger, pinch to zoom. One finger on empty canvas moves
   it, and held still for a moment it draws a selection rectangle; on a part it works as the mouse
-  does. Two fingers pan and zoom about their midpoint, read-only drawings included (not those fitted
+  does. A part held still and let go without moving is chosen but its inspector stays closed (with
+  the mouse too). Two fingers pan and zoom about their midpoint, read-only drawings included (not those fitted
   to a page).
 - Core: reverse solving works in AC circuits and can look for a capacitance, an inductance or the
   frequency of an AC source (`capacitance`, `inductance`, `frequency`). A voltage or current target

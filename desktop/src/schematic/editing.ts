@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, ty
 import { drawnPath, inRectangle, pinAcrossAt, movedBy, pointKey, rotatedQuarter, wireEnds, withPath, type Path, type Placeable, type Point } from './geometry';
 import { attachments, followed, pulledEnd, touchesNewWire, wireContacts, type Attachment, type Merged } from './wiring';
 import type { InkPoint, Stroke } from '../ink/strokes';
-import { HOLD, pinched, TAP_TIME, withinSlop } from './gestures';
+import { HOLD, isTap, pinched, TAP_TIME, withinSlop } from './gestures';
 import type { useCanvasView, View } from './view';
 
 export type Drag<E> =
@@ -12,9 +12,9 @@ export type Drag<E> =
    * the wires the moving parts' pins touched when the drag began (`wireContacts`); they may touch
    * no other.
    */
-  | { type: 'move'; from: Point; origins: Map<string, E>; attached: Attachment<E>[]; contacts: Set<string>; moved: boolean }
+  | { type: 'move'; from: Point; origins: Map<string, E>; attached: Attachment<E>[]; contacts: Set<string>; moved: boolean; time: number }
   /** `origin`: the wire as it was when the drag began. */
-  | { type: 'end'; id: string; end: 'a' | 'b'; origin: E; moved: boolean }
+  | { type: 'end'; id: string; end: 'a' | 'b'; origin: E; moved: boolean; time: number }
   /**
    * `across`: whether the wire leaves sideways first, decided by the first step of the pointer.
    * `tapped`: the wire the drawing started on, chosen instead when the pointer is let go where it
@@ -169,6 +169,7 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
       attached: attachments(elements, new Set(group), pins),
       contacts: wireContacts(elements, new Set(group), pins),
       moved: false,
+      time: event.timeStamp,
     });
   };
 
@@ -179,7 +180,7 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
     capture(event);
     setSelection([element.id]);
     if (element.id !== inspectedId) setInspected(null);
-    setDrag({ type: 'end', id: element.id, end, origin: element, moved: false });
+    setDrag({ type: 'end', id: element.id, end, origin: element, moved: false, time: event.timeStamp });
   };
 
   /** Draws a wire from `from`; pressed on a wire (`tapped`), a tap without moving chooses that wire. */
@@ -340,9 +341,9 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
       // A finger tapped on empty canvas, as a click there: nothing is chosen.
       setSelection([]);
       setInspected(null);
-    } else if (drag?.type === 'end' && !drag.moved) {
+    } else if (drag?.type === 'end' && !drag.moved && isTap(drag.time, performance.now())) {
       inspect(drag.id);
-    } else if (drag?.type === 'move' && !drag.moved && drag.origins.size === 1) {
+    } else if (drag?.type === 'move' && !drag.moved && drag.origins.size === 1 && isTap(drag.time, performance.now())) {
       tap([...drag.origins.values()][0]);
     }
     setDrag(null);
