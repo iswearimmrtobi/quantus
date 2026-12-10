@@ -56,8 +56,10 @@ export interface SymbolReading {
   leads: [XY | null, XY | null];
   /** The pieces of the body (by index into the pieces read). */
   pieces: number[];
-  /** The pieces that are its leads; a lead may be shared with the next part. */
-  leadPieces: number[];
+  /** A potentiometer's wiper: where it is drawn to. */
+  wiperEnd?: XY;
+  /** The pieces that are its leads, on pin a's side and on pin b's; a lead may be shared with the next part. */
+  leadPieces: [number | null, number | null];
 }
 
 const sub = (a: XY, b: XY): XY => ({ x: a.x - b.x, y: a.y - b.y });
@@ -303,8 +305,9 @@ interface Body {
   either?: boolean;
   /** Whether the axis points from pin a to pin b already (a polarity was drawn). */
   polar?: boolean;
-  /** A potentiometer's wiper direction (local −y of the part). */
+  /** A potentiometer's wiper direction (local −y of the part), and where it is drawn to. */
   wiper?: XY;
+  wiperEnd?: XY;
   /** A ground's direction from its pin to its bars. */
   down?: XY;
   /** Leads already found with the body (the line through a source). */
@@ -413,7 +416,7 @@ function inside(body: Body, pieces: readonly Piece[], skip: ReadonlySet<number>,
  * A potentiometer's wiper at a box or zigzag: a piece across the body that ends at the middle of
  * one long side and runs out from it, or an arrow drawn slantwise through the body.
  */
-function wiperOf(body: Body, pieces: readonly Piece[], skip: ReadonlySet<number>, tol: number): { dir: XY; pieces: number[] } | null {
+function wiperOf(body: Body, pieces: readonly Piece[], skip: ReadonlySet<number>, tol: number): { dir: XY; end: XY; pieces: number[] } | null {
   const f = body.frame;
   const n = perp(f.u);
   /** Whether a segment is a stroke of its own: a line, maybe with a hook or a head; not a letter's stroke. */
@@ -441,12 +444,13 @@ function wiperOf(body: Body, pieces: readonly Piece[], skip: ReadonlySet<number>
       const atSide = Math.abs(a.x) <= 0.35 * 2 * body.half && Math.abs(a.y) >= body.width / 2 - tol && Math.abs(a.y) <= body.width / 2 + gap;
       // It runs out at least 1.5 widths: a stroke inside (a P's stem) or a letter's stem is no wiper.
       const out = Math.sign(b.y) === Math.sign(a.y) && Math.abs(b.y) >= Math.abs(a.y) + 1.5 * body.width && lineAngle(sub(b, a), { x: 0, y: 1 }) <= Math.PI / 6;
-      if (atSide && out) return { dir: scaled(n, Math.sign(b.y)), pieces: [k, ...(head ?? [])] };
+      if (atSide && out) return { dir: scaled(n, Math.sign(b.y)), end: farEnd, pieces: [k, ...(head ?? [])] };
     }
     if (p.type === 'arrow') {
       const slant = lineAngle(sub(p.tip, p.tail), f.u);
       if (segmentDistance(p.tail, p.tip, f.c) <= 0.6 * body.width + tol && slant >= (25 * Math.PI) / 180 && slant <= (70 * Math.PI) / 180 && distance(p.tail, p.tip) >= 1.2 * body.width) {
-        return { dir: scaled(n, Math.sign(local(f, p.tip).y) || -1), pieces: [k] };
+        const tipSide = Math.sign(local(f, p.tip).y) || -1;
+        return { dir: scaled(n, tipSide), end: local(f, p.tail).y * tipSide > 0 ? p.tail : p.tip, pieces: [k] };
       }
     }
   }
@@ -460,7 +464,7 @@ function dressed(body: Body, pieces: readonly Piece[], taken: ReadonlySet<number
   // A potentiometer's body is long; in a square one the leads would look like a wiper.
   const wiper = body.either ? null : wiperOf(body, pieces, skip, tol);
   if (wiper) {
-    return [{ ...body, kind: 'potentiometer', style: zigzag ? 'zigzag-arrow' : 'box-arrow', score: body.score * 0.95, wiper: wiper.dir, pieces: [...body.pieces, ...wiper.pieces] }];
+    return [{ ...body, kind: 'potentiometer', style: zigzag ? 'zigzag-arrow' : 'box-arrow', score: body.score * 0.95, wiper: wiper.dir, wiperEnd: wiper.end, pieces: [...body.pieces, ...wiper.pieces] }];
   }
   if (zigzag) return [body];
   const within = inside(body, pieces, skip, 0.15 * body.width + tol / 2);
@@ -739,7 +743,7 @@ function finished(body: Body, pieces: readonly Piece[], taken: ReadonlySet<numbe
     if (other.count > found.count) [found, u] = [other, other.u];
   }
   let leads: [XY | null, XY | null] = body.leads ?? [found.a?.far ?? null, found.b?.far ?? null];
-  const leadPieces = [found.a?.piece, found.b?.piece].filter((k): k is number => k !== undefined);
+  let leadPieces: [number | null, number | null] = body.leads ? [null, null] : [found.a?.piece ?? null, found.b?.piece ?? null];
 
   let turned: { rotation: number; error: number };
   if (body.wiper) turned = rotationOf(body.wiper, -Math.PI / 2, false);
@@ -747,12 +751,16 @@ function finished(body: Body, pieces: readonly Piece[], taken: ReadonlySet<numbe
   else if (body.kind === 'terminal') turned = { rotation: 0, error: 0 };
   else turned = rotationOf(u, 0, body.kind === 'resistor');
   let rotation = turned.rotation;
+  const swap = () => {
+    leads = [leads[1], leads[0]];
+    leadPieces = [leadPieces[1], leadPieces[0]];
+  };
   if (SYMMETRIC.has(body.kind) && rotation >= 2) {
     rotation -= 2;
-    leads = [leads[1], leads[0]];
+    swap();
   }
   // A potentiometer's axis follows its wiper: pin a on the left of the wiper's way out.
-  if (body.wiper && dot(perp(body.wiper), u) < 0) leads = [leads[1], leads[0]];
+  if (body.wiper && dot(perp(body.wiper), u) < 0) swap();
   const step = body.kind === 'resistor' ? Math.PI / 8 : Math.PI / 4;
   const upright = 1 - (0.4 * Math.min(turned.error, step)) / step;
   const leadBonus = body.kind === 'ground' || body.kind === 'terminal' ? 1 : 0.85 + 0.075 * (leads.filter(Boolean).length);
@@ -764,6 +772,7 @@ function finished(body: Body, pieces: readonly Piece[], taken: ReadonlySet<numbe
     score: body.score * upright * leadBonus,
     length: 2 * body.half,
     leads,
+    ...(body.wiperEnd && { wiperEnd: body.wiperEnd }),
     pieces: [...new Set(body.pieces)],
     leadPieces,
   };

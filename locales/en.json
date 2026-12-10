@@ -144,6 +144,8 @@
     "app.schematic.duplicates": "duplicates the chosen parts",
     "app.schematic.moves": "move the chosen parts by a grid step, with Shift by five",
     "app.schematic.scribbled": "Scribbled out; Ctrl+Z brings it back",
+    "app.ink.twoTerminals": "Only two terminals, A and B: kept as a note",
+    "app.ink.noRoom": "No room for the part here: kept as a note",
     "app.schematic.export.title": "PICTURE",
     "app.schematic.export.svg.hint": "Saves the drawing as an SVG picture, without the grid, black on white",
     "app.schematic.export.png.hint": "Saves the drawing as a PNG picture, without the grid, black on white",

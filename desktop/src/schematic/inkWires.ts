@@ -33,6 +33,11 @@ function nearestOn(a: Point, b: Point, p: XY): Point {
  * onto the nearest grid point in the middle of a wire that joins (a T); else onto the grid.
  */
 export function wireEnd<E extends Placeable>(p: XY, elements: readonly E[], kit: WireKit<E>): Point {
+  return endOn(p, elements, kit) ?? { x: snap(p.x), y: snap(p.y) };
+}
+
+/** Where `wireEnd` snaps `p` onto a pin, a wire end or a wire's middle; null where onto none. */
+export function endOn<E extends Placeable>(p: XY, elements: readonly E[], kit: WireKit<E>): Point | null {
   let best: { at: Point; d: number } | null = null;
   for (const element of elements) {
     for (const pin of kit.pins(element)) {
@@ -50,7 +55,7 @@ export function wireEnd<E extends Placeable>(p: XY, elements: readonly E[], kit:
       if (d <= GRID && (!best || d < best.d)) best = { at, d };
     }
   }
-  return best?.at ?? { x: snap(p.x), y: snap(p.y) };
+  return best?.at ?? null;
 }
 
 /** Whether the piece from `a` to `b` runs more across than down. */

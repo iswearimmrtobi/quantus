@@ -96,9 +96,16 @@ export function inPolygon(polygon: Point[], p: Point): boolean {
   return within;
 }
 
-/** The ids of the parts with their place or a pin inside the pen's loop `loop` (a lasso). */
-export const inLasso = <E extends Placeable>(elements: E[], loop: Point[], pins: (e: E) => Point[]): string[] =>
-  inArea(elements, (p) => inPolygon(loop, p), pins);
+/**
+ * The ids of the parts with their place or a pin inside the pen's loop `loop` (a lasso). None unless
+ * one of them lies wholly inside: a small loop round a wire's end or across a wire is ink (a
+ * terminal, a part drawn into the wire), not a lasso.
+ */
+export function inLasso<E extends Placeable>(elements: E[], loop: Point[], pins: (e: E) => Point[]): string[] {
+  const within = (p: Point) => inPolygon(loop, p);
+  const whole = elements.some((e) => [{ x: e.x, y: e.y }, ...pins(e)].every(within));
+  return whole ? inArea(elements, within, pins) : [];
+}
 
 const signedArea = (polygon: Point[]) => polygon.reduce((sum, p, k) => {
   const q = polygon[(k + 1) % polygon.length];

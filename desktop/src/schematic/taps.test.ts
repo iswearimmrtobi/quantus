@@ -76,6 +76,11 @@ describe('inLasso', () => {
     expect(inLasso([part('R1', 0, 0), part('R2', 200, 0), part('R3', 90, 0)], loop, pins)).toEqual(['R1', 'R3']);
   });
 
+  it('chooses nothing unless a part lies wholly inside: a loop round a pin or across a part is ink', () => {
+    expect(inLasso([part('R1', 90, 0)], loop, pins)).toEqual([]);
+    expect(inLasso([part('R1', 0, 0), part('R2', 90, 0)], loop, pins)).toEqual(['R1', 'R2']);
+  });
+
   it('chooses nothing in a loop around empty canvas', () => {
     expect(inLasso([part('R1', 300, 300)], loop, pins)).toEqual([]);
   });

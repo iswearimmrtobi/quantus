@@ -144,6 +144,8 @@
     "app.schematic.duplicates": "verdoppelt die gewählten Teile",
     "app.schematic.moves": "verschieben die gewählten Teile um einen Rasterschritt, mit Umschalt um fünf",
     "app.schematic.scribbled": "Weggekritzelt; Strg+Z holt es zurück",
+    "app.ink.twoTerminals": "Nur zwei Klemmen, A und B: als Notiz behalten",
+    "app.ink.noRoom": "Kein Platz für das Teil hier: als Notiz behalten",
     "app.schematic.export.title": "BILD",
     "app.schematic.export.svg.hint": "Speichert die Zeichnung als SVG-Bild, ohne Raster, schwarz auf weiß",
     "app.schematic.export.png.hint": "Speichert die Zeichnung als PNG-Bild, ohne Raster, schwarz auf weiß",

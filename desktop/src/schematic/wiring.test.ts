@@ -3,7 +3,7 @@ import { ends, idealPaths, isIdealWire, toKirchhoffRequest, type EditorElement }
 import { pasteInto } from './clipboard';
 import { drawnPath, longestPiece, movedBy, onPath, rotatedQuarter, route, simplify, wirePoints, withPath, type Point } from './geometry';
 import { joinPoints } from './nets';
-import { attachments, followed, mergedWires, pulledEnd, rerouted, splitWireAt, touchesNewWire } from './wiring';
+import { attachments, followed, mergedWires, pulledEnd, insertedIntoWire, rerouted, splitWireAt, touchesNewWire } from './wiring';
 
 const p = (x: number, y: number): Point => ({ x, y });
 const resistor = (id: string, x: number, y: number, rotation = 0): EditorElement => ({ id, kind: 'resistor', x, y, rotation });
@@ -232,5 +232,24 @@ describe('splitWireAt', () => {
     const w = wire('W1', p(0, 0), p(100, 0));
     expect(splitWireAt(w, p(0, 0), 'W2')).toBeNull();
     expect(splitWireAt(w, p(40, 20), 'W2')).toBeNull();
+  });
+});
+
+describe('insertedIntoWire', () => {
+  it('cuts the wire under a part and drops the piece between its pins', () => {
+    const w = wire('W1', p(0, 0), p(200, 0));
+    expect(insertedIntoWire([w], [p(60, 0), p(140, 0)], 'W2')).toEqual([wire('W1', p(0, 0), p(60, 0)), wire('W2', p(140, 0), p(200, 0))]);
+    // Pins given the other way round.
+    expect(insertedIntoWire([w], [p(140, 0), p(60, 0)], 'W2')).toEqual([wire('W1', p(0, 0), p(60, 0)), wire('W2', p(140, 0), p(200, 0))]);
+  });
+  it('keeps the bends before and after, and leaves out a piece of no length', () => {
+    const w = wire('W1', p(0, 100), p(0, 0), p(200, 0));
+    expect(insertedIntoWire([w], [p(40, 0), p(120, 0)], 'W2')).toEqual([wire('W1', p(0, 100), p(0, 0), p(40, 0)), wire('W2', p(120, 0), p(200, 0))]);
+    expect(insertedIntoWire([w], [p(120, 0), p(200, 0)], 'W2')).toEqual([wire('W1', p(0, 100), p(0, 0), p(120, 0))]);
+  });
+  it('does nothing where the pins are not on one straight piece', () => {
+    const w = wire('W1', p(0, 0), p(100, 0), p(100, 100));
+    expect(insertedIntoWire([w], [p(60, 0), p(100, 60)], 'W2')).toBeNull();
+    expect(insertedIntoWire([w], [p(60, 20), p(140, 20)], 'W2')).toBeNull();
   });
 });

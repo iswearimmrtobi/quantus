@@ -48,8 +48,14 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   Touches are ignored while the pen is near, so the hand may rest on the screen. Ink is kept as
   notes in the file: half a second after the pen lifts (or at once when the mouse or the keys
   edit, or the file is saved), the strokes drawn close together become one note, all of them one
-  step of the history; until then `Ctrl+Z` takes back the last stroke. Reading parts and values
-  from them comes later.
+  step of the history; until then `Ctrl+Z` takes back the last stroke.
+- Electronics, Kirchhoff: drawn parts and wires are recognised. Resistors (box or zigzag),
+  potentiometers, capacitors, inductors, batteries, voltage, current and AC sources, grounds,
+  terminals, power loads and impedances become parts on the grid, turned as drawn and set onto the
+  pins near them; a part drawn across a wire is set into it, and its leads drawn on, and lines
+  from it to other parts, become wires. Drawn lines become wires; a dot on a crossing joins the
+  two wires. What is not read, and a part with no room or a third terminal (with a message), stays
+  a note. A pen loop chooses parts only when one lies wholly inside it. Values and names come later.
 - Circuit and logic editors: pan with one finger, pinch to zoom. One finger on empty canvas moves
   it, and held still for a moment it draws a selection rectangle; on a part it works as the mouse
   does. A part held still and let go without moving is chosen but its inspector stays closed (with

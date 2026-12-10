@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Stroke } from '../ink/strokes';
 import { circle, dot, line, polyline } from '../ink/synthetic';
-import { wirePoints } from '../schematic/geometry';
+import { wirePoints, withPath } from '../schematic/geometry';
 import { circuitInk, noteOf } from './ink';
+import { drawnSymbol } from '../ink/syntheticSymbols';
 import { circuitKit } from './kit';
 import type { EditorElement } from './model';
 
@@ -83,5 +84,56 @@ describe('circuit ink', () => {
   it('keeps a dot that is on no crossing as a note', () => {
     const reading = ink.read([dot({ x: 50, y: 50 }, { seed: 1 })], [], { zoom: 1 });
     expect(reading.elements.map((e) => e.kind)).toEqual(['ink']);
+  });
+});
+
+describe('circuit ink: parts', () => {
+  const kit = circuitKit(['resistor', 'voltageSource', 'ground', 'terminal']);
+  const parts = circuitInk(kit);
+  const drawn = (kind: string, style: string, x: number, y: number, rotation = 0, seed = 1) => drawnSymbol(kind, style, { centre: { x, y }, rotation, scale: 1, seed });
+  const terminal = (id: string, x: number, y: number): EditorElement => ({ id, kind: 'terminal', x, y, rotation: 0 });
+  const kinds = (elements: EditorElement[]) => elements.map((e) => e.kind).sort();
+
+  it('places a drawn resistor on the grid, turned as drawn, and shows its ink as a ghost', () => {
+    const strokes = drawn('resistor', 'box', 203, 97, 1);
+    const reading = parts.read(strokes, [], { zoom: 1 });
+    expect(reading.elements).toEqual([{ ...kit.newPart([], 'resistor', { x: 200, y: 100 }), rotation: 1 }]);
+    expect(reading.ghosts).toHaveLength(strokes.length);
+  });
+
+  it('sets a part drawn across a wire into the wire', () => {
+    const w = withPath<EditorElement>({ id: 'W1', kind: 'wire', x: 0, y: 0, rotation: 0 }, [{ x: 0, y: 100 }, { x: 400, y: 100 }]);
+    const reading = parts.read(drawn('resistor', 'zigzag', 200, 100), [w], { zoom: 1 });
+    expect(kinds(reading.elements)).toEqual(['resistor', 'wire', 'wire']);
+    const wires = reading.elements.filter((e) => e.kind === 'wire').map((e) => wirePoints(e));
+    expect(wires).toEqual([[{ x: 0, y: 100 }, { x: 160, y: 100 }], [{ x: 240, y: 100 }, { x: 400, y: 100 }]]);
+  });
+
+  it('moves a part a grid step so that its pin lands on a pin drawn near it', () => {
+    const reading = parts.read(drawn('resistor', 'box', 222, 100), [resistor('R1', 100, 100)], { zoom: 1 });
+    expect(reading.elements[1]).toMatchObject({ kind: 'resistor', x: 220, y: 100 });
+  });
+
+  it('draws a line from a part to a pin as a wire, and keeps a line that meets nothing as a note', () => {
+    const strokes = [...drawn('resistor', 'box', 260, 100), later(line({ x: 142, y: 101 }, { x: 219, y: 99 }, { seed: 4 }), 3000)];
+    const reading = parts.read(strokes, [resistor('R1', 100, 100)], { zoom: 1 });
+    expect(kinds(reading.elements)).toEqual(['resistor', 'resistor', 'wire']);
+    expect(wirePoints(reading.elements.find((e) => e.kind === 'wire')!)).toEqual([{ x: 140, y: 100 }, { x: 220, y: 100 }]);
+  });
+
+  it('keeps a part that would overlap another as a note, and says why', () => {
+    const reading = parts.read(drawn('resistor', 'box', 110, 100), [resistor('R1', 100, 100)], { zoom: 1 });
+    expect(kinds(reading.elements)).toEqual(['ink', 'resistor']);
+    expect(reading.flash).toBe('ink.noRoom');
+    expect(reading.ghosts).toEqual([]);
+  });
+
+  it('places a drawn terminal on the wire end it is drawn at, and a third as a note', () => {
+    const w = withPath<EditorElement>({ id: 'W1', kind: 'wire', x: 0, y: 0, rotation: 0 }, [{ x: 100, y: 100 }, { x: 300, y: 100 }]);
+    const ring = [circle({ x: 306, y: 98 }, 8, { seed: 2 })];
+    expect(parts.read(ring, [w], { zoom: 1 }).elements[1]).toMatchObject({ kind: 'terminal', x: 300, y: 100 });
+    const full = parts.read(ring, [w, terminal('A', 0, 0), terminal('B', 0, 200)], { zoom: 1 });
+    expect(full.elements.at(-1)?.kind).toBe('ink');
+    expect(full.flash).toBe('ink.twoTerminals');
   });
 });

@@ -250,3 +250,31 @@ export function splitWireAt<E extends Placeable>(wire: E, at: Point, id: string)
   }
   return null;
 }
+
+/**
+ * `elements` with a part whose pins are `pins` set into the wire under it: where both pins lie on
+ * one straight piece of a wire, the wire is cut there and the piece between the pins dropped. The
+ * piece before keeps the wire's id, the piece after gets `id`; a piece of no length is left out.
+ * Null where no wire runs under both pins.
+ */
+export function insertedIntoWire<E extends Placeable>(elements: E[], pins: [Point, Point], id: string): E[] | null {
+  for (const wire of elements) {
+    if (wire.kind !== 'wire') continue;
+    const path = wirePoints(wire);
+    for (let k = 1; k < path.length; k++) {
+      const [a, b] = [path[k - 1], path[k]];
+      const on = (p: Point) => inside(a, b, p) || pointKey(p) === pointKey(a) || pointKey(p) === pointKey(b);
+      if (!pins.every(on) || pointKey(pins[0]) === pointKey(pins[1])) continue;
+      // The pins in the order the wire runs.
+      const along = (p: Point) => Math.abs(p.x - a.x) + Math.abs(p.y - a.y);
+      const [first, second] = along(pins[0]) <= along(pins[1]) ? pins : [pins[1], pins[0]];
+      const head = simplify([...path.slice(0, k), first]);
+      const tail = simplify([second, ...path.slice(k)]);
+      const long = (piece: Path) => pointKey(piece[0]) !== pointKey(piece[piece.length - 1]);
+      const pieces = [long(head) && withPath(wire, head), long(tail) && withPath({ ...wire, id }, tail)].filter((e): e is E => !!e);
+      const at = elements.indexOf(wire);
+      return [...elements.slice(0, at), ...pieces, ...elements.slice(at + 1)];
+    }
+  }
+  return null;
+}

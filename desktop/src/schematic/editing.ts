@@ -342,8 +342,8 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
       // The pen touched down again as it lifted: no tap, no stroke.
     } else if (drag?.type === 'ink') {
       lastInk.current = drag.points;
-      // Let go at once where it went down, a tap; a loop around parts chooses them (a lasso); else a
-      // stroke.
+      // Let go at once where it went down, a tap; a loop around parts chooses them (a lasso: one at
+      // least wholly inside, so a box or circle drawn across a wire stays ink); else a stroke.
       const lassoed = drag.moved && closedLoop(drag.points, view.zoom) ? inLasso(elements, drag.points, pins) : [];
       if (!drag.moved && performance.now() - drag.time < TAP_TIME) press?.tap?.();
       else if (lassoed.length) {

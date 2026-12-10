@@ -414,6 +414,30 @@ machine). The recorded `symbols` session (B7) is read when it exists.
 
 ---
 
+### 4.7 Into the editor (`src/circuit/ink.ts`)
+
+`readCluster(cluster, elements, kit, zoom)` turns one cluster into elements, in this order:
+
+1. **Parts.** Each chosen reading (§4.6) is placed (`placed`): the kit's new part of its kind,
+   turned as read, its middle on the grid; a ground's or a terminal's point snaps onto a pin or wire
+   like a wire end. Then the part moves by up to a grid step so that a pin lands on the nearest pin
+   or wire. Where both pins lie on one straight piece of a wire, the wire is cut there and the piece
+   between the pins dropped (`insertedIntoWire`). A part is not placed where its body overlaps
+   another part's (`ink.noRoom`), past two terminals (`canAdd`, `ink.twoTerminals`), or where the
+   mode has no such kind (C6); then the whole cluster stays a note, with the message.
+2. **Leads.** A lead drawn more than half a grid step beyond its pin, and a potentiometer's wiper
+   drawn on, become wires from the pin, snapped at the far end as §4.5.
+3. **Wires.** The straight runs left in the parts' strokes and the other strokes that read as
+   lines become wires, each only where an end meets a pin or a wire, drawn before or in this
+   cluster (so a letter's strokes do not); a dot on a crossing joins the two wires.
+4. **Notes.** What is left is one note. A cluster with no part is wires alone (§4.5) or a note.
+
+The strokes read are the ghosts. Wires meeting end to end merge as on pointer-up.
+
+**The lasso.** A pen loop chooses parts only when one of them lies wholly inside it (its place and
+every pin): a box or circle drawn across a wire or round a wire's end is ink. The rest of the
+arbitration between a loop, a part and text is D6's.
+
 ## 5. The capture app and the corpus
 
 ### 5.1 The recorder (`src/capture/Recorder.tsx`, `corpus.ts`)

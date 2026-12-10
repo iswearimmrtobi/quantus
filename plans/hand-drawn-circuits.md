@@ -740,15 +740,23 @@ when the host gives none. Ink uses it:
     Spec in `design/ink.md` §4.6.
 
 ### C4 Into the editor (`circuit/ink.ts`)
-- [ ] Parts through `kit.newPart`:
+- [x] Parts through `kit.newPart`:
   - the rotation;
   - the centre snapped;
   - pins snapped to existing pins.
-- [ ] `insertedIntoWire(elements, part, pins)` in `schematic/wiring.ts` (new, with tests): split the
+- [x] `insertedIntoWire(elements, part, pins)` in `schematic/wiring.ts` (new, with tests): split the
   straight wire under the part, drop the piece between the pins.
-- [ ] Drawn leads beyond the pins become wires.
-- [ ] Collision → a note, with a flash.
-- [ ] An open circle near a wire end or pin → a terminal, kept to two (`canAdd`).
+- [x] Drawn leads beyond the pins become wires.
+- [x] Collision → a note, with a flash.
+- [x] An open circle near a wire end or pin → a terminal, kept to two (`canAdd`).
+  - Landed as `readCluster`: parts first (`placed`: grid, then moved up to a grid step onto a
+    pin or wire; set into a wire under both pins), their leads and wiper drawn on beyond the pins
+    as wires, then the leftover straight runs and other strokes as wires where they meet a pin or a
+    wire, dots on crossings, the rest a note. A part with no room or a third terminal keeps the
+    whole cluster as a note (`ink.noRoom`, `ink.twoTerminals`). The changelog entry went in here,
+    as users see it now. The lasso now needs a part wholly inside the loop, so a box or circle
+    drawn across a wire is ink (the D6 arbiter decides the rest). A kind outside the palette is a
+    note without a message until C6.
 
 ### C5 Ghosts
 - [ ] `schematic/`: a ghost layer that fades the recognised ink over 3 s, in drawing coordinates,
@@ -762,7 +770,7 @@ when the host gives none. Ink uses it:
 ### C7 Shape report
 - [ ] `ink/corpus.test.ts`: it reads `test/ink/split.json`, runs the test sessions and prints the
   precision and recall per class. It fails below the targets for symbol, wire and scribble.
-- [ ] Changelog: "Electronics, Kirchhoff: drawn parts and wires are recognised". In
+- [ ] Changelog: "Electronics, Kirchhoff: drawn parts and wires are recognised" (done at C4). In
   `plans/plans.md`, tick stage C.
 
 ---
