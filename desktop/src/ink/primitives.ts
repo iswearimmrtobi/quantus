@@ -220,13 +220,38 @@ export function fitPolyline(points: readonly XY[], params: InkParams = INK_PARAM
   return score > 0 ? { kind: 'polyline', score, points: v } : null;
 }
 
+/**
+ * `points` cut where they come back closest to their start, when they run on past it (a circle
+ * drawn round more than once); null when they never come back within `closeGap`.
+ */
+function closedPart(points: readonly XY[], params: InkParams): readonly XY[] | null {
+  if (isClosed(points, params)) return points;
+  if (points.length < 8) return null;
+  const diagonal = diagonalOf(boxOf(points));
+  // Look in the last half only, and only once the stroke has gone a third of its box away.
+  let [best, at, gone] = [Infinity, -1, false];
+  for (let i = 1; i < points.length; i++) {
+    const d = distance(points[i], points[0]);
+    if (d > 0.6 * diagonal) gone = true;
+    if (gone && i >= points.length / 2 && d < best) [best, at] = [d, i];
+  }
+  return at > 0 && best <= params.closeGap * diagonal ? points.slice(0, at + 1) : null;
+}
+
 /** A closed ellipse: scored by the mean radial error of the points (against `ellipseError`). */
-export function fitEllipseShape(points: readonly XY[], params: InkParams = INK_PARAMS): EllipsePrimitive | null {
-  if (!isClosed(points, params)) return null;
+export function fitEllipseShape(all: readonly XY[], params: InkParams = INK_PARAMS): EllipsePrimitive | null {
+  const points = closedPart(all, params);
+  if (!points) return null;
+  // Boxy: a U or a C, three sides of a box, closed only by the gap rule, hugs its rectangle.
+  const rect = minAreaRect(points);
+  const boxy = rect ? mean(points.map((p) => Math.abs(outlineDistance(rect, p)))) / Math.hypot(rect.w, rect.h) : 1;
+
   const ellipse = fitEllipse(points);
   if (!ellipse) return null;
   const error = mean(points.map((p) => radialError(ellipse, p)));
   const score = clamp01(1 - error / params.ellipseError);
+  // A circle stays about 3.5 % of the diagonal off its rectangle's outline, a box's sides lie on it.
+  if (boxy < 0.022 || (boxy < 0.03 && score < 0.5)) return null;
   return score > 0 ? { kind: 'ellipse', score, ellipse } : null;
 }
 
@@ -263,14 +288,22 @@ export interface Swings {
  * points where it turns back after moving at least half its widest reach (`swingRetreat`). Null when
  * it never leaves that line by `swingMin` of its length.
  */
-export function swings(points: readonly XY[], params: InkParams = INK_PARAMS): Swings | null {
+export function swings(points: readonly XY[], params: InkParams = INK_PARAMS, centred = false): Swings | null {
   if (points.length < 3) return null;
   const [a, b] = [points[0], points[points.length - 1]];
   const length = distance(a, b);
   if (!(length > 0)) return null;
   const u = { x: (b.x - a.x) / length, y: (b.y - a.y) / length };
   const along = points.map((p) => (p.x - a.x) * u.x + (p.y - a.y) * u.y);
-  const across = points.map((p) => -(p.x - a.x) * u.y + (p.y - a.y) * u.x);
+  let across = points.map((p) => -(p.x - a.x) * u.y + (p.y - a.y) * u.x);
+  if (centred) {
+    // Across from the least-squares line through the points (along → across): a zigzag begun or
+    // ended at a peak has its ends off its middle, and the line between them tilted.
+    const [ma, mc] = [mean(along), mean(across)];
+    const sxx = along.reduce((s, v) => s + (v - ma) ** 2, 0);
+    const slope = sxx > 0 ? along.reduce((s, v, i) => s + (v - ma) * (across[i] - mc), 0) / sxx : 0;
+    across = across.map((v, i) => v - mc - slope * (along[i] - ma));
+  }
   const reach = Math.max(...across.map(Math.abs));
   if (reach < params.swingMin * length) return null;
   const retreat = params.swingRetreat * reach;
@@ -305,21 +338,43 @@ function bodyOf(s: Swings, at: readonly number[]): { from: XY; to: XY } {
  */
 export function fitZigzag(points: readonly XY[], params: InkParams = INK_PARAMS): ZigzagPrimitive | null {
   if (isClosed(points, params)) return null;
-  const s = swings(points, params);
+  const s = swings(points, params, true);
   if (!s) return null;
   const reach = Math.max(...s.across.map(Math.abs));
-  const peaks = s.extremes.filter((i) => Math.abs(s.across[i]) >= params.peakReach * reach);
+  // Weak swings at the ends are hooks; inside the row a small tooth is still a tooth.
+  const strong = (i: number) => Math.abs(s.across[i]) >= params.peakReach * reach;
+  const first = s.extremes.findIndex(strong);
+  const last = s.extremes.length - 1 - [...s.extremes].reverse().findIndex(strong);
+  if (first < 0) return null;
+  const peaks = s.extremes.slice(first, last + 1);
   if (peaks.length < params.zigzagMinPeaks) return null;
+  const at = peaks.map((i) => s.along[i]);
+  // The period, from a peak to the next on the same side: a sawtooth (one flank steep, one
+  // slanted) puts its peaks in pairs, unevenly spaced from one to the next but evenly by period.
+  const gaps = at.slice(2).map((v, k) => v - at[k]);
+  if (gaps.some((g) => g <= 0)) return null;
+  // The steep flank may lean back a little: a peak may lie behind the one before by a quarter period.
+  const back = 0.25 * mean(gaps);
   for (let k = 1; k < peaks.length; k++) {
     if (Math.sign(s.across[peaks[k]]) === Math.sign(s.across[peaks[k - 1]])) return null;
-    if (s.along[peaks[k]] <= s.along[peaks[k - 1]]) return null;
+    if (at[k] < at[k - 1] - back) return null;
   }
-  const at = peaks.map((i) => s.along[i]);
-  const gaps = at.slice(1).map((v, k) => v - at[k]);
-  const reaches = peaks.map((i) => Math.abs(s.across[i]));
-  const score = clamp01(1 - spread(gaps) / params.zigzagIrregularity) * clamp01(1 - spread(reaches) / params.zigzagIrregularity);
+  // The middle line through the midpoints of neighbouring peaks: the least-squares line leans
+  // towards the side with one peak more.
+  const mids = peaks.slice(1).map((p, k) => ({ x: (at[k] + at[k + 1]) / 2, y: (s.across[peaks[k]] + s.across[p]) / 2 }));
+  const [mx, my] = [mean(mids.map((m) => m.x)), mean(mids.map((m) => m.y))];
+  const sxx = mids.reduce((t, m) => t + (m.x - mx) ** 2, 0);
+  const slope = sxx > 0 ? mids.reduce((t, m) => t + (m.x - mx) * (m.y - my), 0) / sxx : 0;
+  const off = (i: number) => s.across[i] - my - slope * (s.along[i] - mx);
+  const reaches = peaks.map((i) => Math.abs(off(i)));
+  // A zigzag starts or ends on its middle line (where its leads go on); a coil's arcs, measured
+  // from their middle, swing to both sides too, but its ends lie on the baseline, a whole reach off.
+  if (Math.min(Math.abs(off(0)), Math.abs(off(s.across.length - 1))) > 0.5 * mean(reaches)) return null;
+  // Evenness from peak to peak, which does not hang on where the middle line lies.
+  const heights = peaks.slice(1).map((p, k) => Math.abs(s.across[p] - s.across[peaks[k]]));
+  const score = clamp01(1 - spread(gaps) / params.zigzagIrregularity) * clamp01(1 - spread(heights) / params.zigzagIrregularity);
   if (!(score > 0)) return null;
-  return { kind: 'zigzag', score, a: s.a, b: s.b, ...bodyOf(s, at), peaks: peaks.length, amplitude: mean(reaches) };
+  return { kind: 'zigzag', score, a: s.a, b: s.b, ...bodyOf(s, at), peaks: peaks.length, amplitude: mean(heights) / 2 };
 }
 
 /**

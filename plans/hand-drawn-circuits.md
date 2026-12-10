@@ -737,6 +737,9 @@ when the host gives none. Ink uses it:
     the chosen readings. Synthetic parts in every style and turn (`syntheticSymbols.ts`) all read;
     on the recorded circuits 36 of 38 parts, none extra (guarded, as they were tuned on); the
     `symbols` session test waits for B7. Missed: a coil drawn in two strokes, a loose small box.
+    Tuned on the iPad `symbols` session (2026-12-10): zigzags drawn as a sawtooth or with long leads
+    in one stroke, boxes with a side stopping short, sparse fills, a P told from a Z, small arrows in
+    and beside circles drawn loosely, wipers with a cupped head; 100 of 111 symbols.
     Spec in `design/ink.md` §4.6.
 
 ### C4 Into the editor (`circuit/ink.ts`)

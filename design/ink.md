@@ -294,9 +294,9 @@ dot is nothing else; the others are all kept, since a symbol may want a lower re
 | dot | the box's diagonal is within `dotSize` (6 screen px) | `at`, `size` |
 | line | no point is farther than `lineDeviation` (12 %) of the chord from it, and the path is at most `lineDetour` (25 %) longer than the chord | `a`, `b` |
 | polyline | open; 2 to `polylineMaxSegments` (4) straight pieces after RDP, turns under `cornerMinTurn` dropped, a short hook at either end folded in (`vertices`); no point farther than `polylineDeviation` (10 % of the diagonal) | `points` |
-| ellipse | closed (the ends within `closeGap`, 35 % of the diagonal: recorded circles stay open by 15 to 30 %); mean radial error under `ellipseError` (0.15) | `ellipse` (a circle when `rx ≈ ry`) |
+| ellipse | closed (the ends within `closeGap`, 35 % of the diagonal: recorded circles stay open by 15 to 30 %; a stroke running on past its start is cut where it comes back closest); mean radial error under `ellipseError` (0.15); not boxy: a circle lies about 3.5 % of the diagonal off its `minAreaRect`'s outline, three sides of a box (a U, a C) on it, so under 2.2 % (3 % when the score is under 0.5) is no ellipse | `ellipse` (a circle when `rx ≈ ry`) |
 | rectangle | closed; four corners turning the same way, each within `rectangleTurn` (30°) of a right angle; mean distance from `minAreaRect` under `rectangleError` (6 % of its diagonal) | `rect` |
-| zigzag | open; at least `zigzagMinPeaks` (3) swings across the line between its ends, to alternate sides, moving forward; spacing and reach even (spread under `zigzagIrregularity`, 0.6) | `a`, `b`, the body `from`–`to`, `peaks`, `amplitude` |
+| zigzag | open; swings measured from the least-squares line through the points (a zigzag begun at a peak has its ends off its middle); at least `zigzagMinPeaks` (3) to alternate sides, weak ones dropped only at the ends of the row; same-side peaks moving forward, a peak at most a quarter period behind the one before (a sawtooth's steep flank leans back); one end within half the reach of the middle line through the midpoints of neighbouring peaks (a coil's ends lie on its baseline); the period (peak to the next on the same side: a sawtooth's peaks come in pairs) and the peak-to-peak heights even (spread under `zigzagIrregularity`, 0.6) | `a`, `b`, the body `from`–`to`, `peaks`, `amplitude` |
 | coil | open; at least `coilMinLoops` (3) swings to one side, coming back within `coilBack` (35 %) of the reach between them; spacing and height even | `a`, `b`, `from`–`to`, `loops`, `radius` |
 | arrow | the longest piece is the shaft, first or last; every vertex past its tip is the tip again (within `arrowTipNear`, 12 % of the shaft) or a barb: back along the shaft within `arrowAngle` (70°), at most `arrowHead` (60 %) of it long. Barbs on both sides score 1, one barb `arrowOneBarb` (0.6) | `tail`, `tip` |
 | scribble | `isScratch` (§4.3) | `box` |
@@ -351,7 +351,7 @@ the wire's stroke. So each stroke is cut into pieces first:
 |---|---|
 | dot, ellipse, arrow, scribble | that, whole |
 | zigzag, coil | that, and its leads drawn on as straight pieces |
-| else, with a zigzag or coil in one run between its big corners (RDP at 8, 12, 16 % of the diagonal) | that, its leads, and the runs before and after as straight pieces |
+| else, with a zigzag or coil in one run between its big corners (RDP at 8, 12, 16 % of the diagonal), or once long straight leads at its ends are cut off (RDP at 2 %, end pieces of 15 % of the diagonal or more) | that, its leads, and the runs before and after as straight pieces |
 | else | its straight pieces (`straightPieces`: RDP at most `pieceEpsilon`, 4 screen px, weak turns dropped; a closed stroke's first and last piece joined when they run on), or one mark when it is curvy (more than `pieceMaxSegments`, 12, or shorter than `pieceMinLength`, 6 px, on average) |
 
 A stroke of one piece and a stroke of two or three (a V, with a tick at its point) near one of its
@@ -366,17 +366,25 @@ mid-height, stay apart.
 
 - **Boxes:** two parallel lines (within `boxParallel`, 15°), apart 15 % to 130 % of their overlap.
   Each end is where pieces running across lie, the outermost within 30 % of the overlap of where it
-  ends (one side may stop short or run on), and must be covered at least `boxCover` (half). A box
+  ends (one side may stop short or run on), and must be covered at least `boxCover` (half). Where
+  that end covers less than 85 % (none, or a bar of a letter inside), it is looked for farther out,
+  to where the longer side reaches but at most half the overlap (a long side may be a wire running
+  on), and taken there when it covers better. A box
   holds nothing, a fill, or one small mark in its middle (at most 8 pieces): four wires around a gap
   make a rectangle too, with labels off its middle. A box inside a larger one about as good is made
   of its side and what is written in it.
-- **What a box is:** a wiper makes it a potentiometer; a fill (a scribble, a zigzag, much ink) an
-  inductor; a mark a power load (square, or the editor's slash) or an impedance (long), which text
-  (D) decides; nothing a resistor.
+- **What a box is:** a wiper makes it a potentiometer; a fill (a scribble, a zigzag, more ink than
+  1.2 times round its outline) an inductor, and a zigzag that fills a box is no resistor of its own;
+  a mark a power load or an impedance: a P (a bowl, or a stem drawn down and back up) or the
+  editor's slash a power load, a Z (three long pieces, the first and last parallel) an impedance,
+  else a square box a power load and a long one an impedance, which text (D) decides; nothing a
+  resistor.
 - **A wiper**, at a box or a zigzag that is not square: a piece across the body ending at the middle
   of a long side (within two join gaps, three with a head drawn at its end) and running out at least
   1.5 widths; a piece of a longer stroke (a letter's, a wire's) only with a head, another stroke of
-  two or three pieces, at the body. Or an arrow drawn slantwise through the body.
+  two to five pieces (a V, or a cup drawn round) wholly within 40 % of the shaft of its tip, at the
+  body; with a head, the gap is measured from the head's point nearest the body. Or an arrow drawn
+  slantwise through the body.
 - **Zigzags and coils:** resistors and inductors, as they are.
 - **Circles** (an ellipse, `ry/rx` at least 0.55), by what is inside:
 
@@ -385,9 +393,11 @@ mid-height, stay apart.
   | a straight piece through the middle, reaching beyond the circle | voltage source, `circle-line` |
   | such a piece inside | the leads decide: along it a voltage source, across it a current source (`circle-line-across`); without leads both, low |
   | a sine (a stroke that is not one straight piece), and an arrow beside the circle | AC current source, its axis the arrow's |
-  | a sine | AC voltage source, its axis the leads' |
+  | a sine, and beside the circle a straight stroke of at most three pieces running round it (along the leads) with a barb, hook or tick at one end reaching back at most 75 % of it (a U's second stem reaches farther) | AC current source, its tip at that end |
   | an arrow | current source, its axis the arrow's |
   | a + (two short pieces crossing at their middles), and a − | voltage source, pin a at the + |
+  | a straight shaft and the rest bunched at one end (a U cupped round it, a tick, a short hook drawn on; its middle in the front 30 %, unlike a +) | current source, its tip at that end |
+  | a sine | AC voltage source, its axis the leads' |
   | nothing, at most one lead | terminal |
   | marks not read, leads on both sides | voltage source, its polarity unknown, low |
 
@@ -408,9 +418,14 @@ loses up to 40 % off an axis, and gains for each drawn lead.
 **Measured** (`symbols.test.ts`): every kind and style of the capture script, at every quarter
 turn, three sizes and three seeds (`syntheticSymbols.ts`), a box as the wire running into it and a U,
 resistors at 45°, a coil drawn on in the wire's stroke. On the 8 recorded circuits, which the rules
-were tuned on: 36 of 38 parts, none extra; missed are a coil drawn in two strokes with two bumps and
-one, and a small box drawn loosely. A whole circuit reads in 4 to 18 ms (on the development
-machine). The recorded `symbols` session (B7) is read when it exists.
+were tuned on: 36 of 38 parts, one extra (the coil drawn in two strokes, its first stroke read as a
+zigzag and the L beside it as a wiper); missed are that coil and a small box drawn loosely. On the
+iPad `symbols` session (pen, Safari; tuned on too): 100 of 111 symbols as their kind. Missed are
+three capacitors (a plate's pen-down hook makes it a box's side; a hook on a plate makes a
+battery), two coils (one loose enough to be a zigzag, one of uneven arcs), two zigzags with a wiper
+(one with round teeth read as a mark, the other's wiper not found), a filled box whose top and side, one stroke, read as an
+arrow, a current source whose arrow is a squiggle, one with the line across and one AC current
+source. A whole circuit reads in 4 to 18 ms (on the development machine).
 
 ---
 

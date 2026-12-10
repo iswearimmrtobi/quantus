@@ -162,6 +162,23 @@ function embedded(points: readonly InkPoint[], params: InkParams): { fit: Zigzag
       if (fit) return { fit, before: points.slice(0, corners[k - 1] + 1), after: points.slice(corners[k]) };
     }
   }
+  // A narrow body between long straight leads: the line between the stroke's ends runs off its
+  // middle, or the body is too narrow beside its length to swing. The leads cut off, at a fine RDP.
+  const fine = simplify(points, 0.02 * diagonal).map((p) => points.indexOf(p));
+  if (fine.length < 4) return null;
+  const long = (i: number, j: number) => distance(points[fine[i]], points[fine[j]]) >= 0.15 * diagonal;
+  const [first, last] = [long(0, 1) ? fine[1] : 0, long(fine.length - 2, fine.length - 1) ? fine[fine.length - 2] : points.length - 1];
+  if (first === 0 && last === points.length - 1) return null;
+  for (const [from, to] of [
+    [first, last],
+    [first, points.length - 1],
+    [0, last],
+  ]) {
+    const run = points.slice(from, to + 1);
+    if (run.length < 10 || (from === 0 && to === points.length - 1)) continue;
+    const fit = [fitZigzag(run, params), fitCoil(run, params)].filter((f): f is ZigzagPrimitive | CoilPrimitive => !!f && f.score >= 0.5).sort((x, y) => y.score - x.score)[0];
+    if (fit) return { fit, before: points.slice(0, from + 1), after: points.slice(to) };
+  }
   return null;
 }
 
@@ -336,19 +353,31 @@ function boxes(pieces: readonly Piece[], lines: readonly Line[], tol: number, zo
       // One long side may stop short of the end or run past it: each end is where its closing
       // pieces are, looked for within 30 % of the overlap of where the overlap ends, the outermost.
       const reach = Math.max(near, 0.3 * overlap);
+      // Where one side stops short by more, out to where the other reaches; but at most half the
+      // overlap, as a long side may be a wire running on.
+      const [outLo, outHi] = [Math.max(lo - 0.5 * overlap, Math.min(la.x, lb.x, sa.x, sb.x)), Math.min(hi + 0.5 * overlap, Math.max(la.x, lb.x, sa.x, sb.x))];
       const ends = [lo, hi].map((x0, end) => {
         // Short pieces at a corner come out slanted: a piece counts when it runs more across than along.
-        const across = lines.filter((k) => {
-          if (k === L || k === S) return false;
-          const [p, q] = [local(f, k.a), local(f, k.b)];
-          const [ylo, yhi] = [Math.min(p.y, q.y), Math.max(p.y, q.y)];
-          return Math.abs(q.y - p.y) > Math.abs(q.x - p.x) && yhi > y0 - near && ylo < y1 + near && [p, q].every((r) => Math.abs(r.x - x0) <= reach);
-        });
-        const xs = across.map((k) => (local(f, k.a).x + local(f, k.b).x) / 2).sort((a, b) => a - b);
-        // The outermost: a letter inside the box stands across too.
-        const at = xs.length ? (end ? xs[xs.length - 1] : xs[0]) : x0;
-        const by = across.filter((k) => [k.a, k.b].every((p) => Math.abs(local(f, p).x - at) <= near));
-        return { at, cover: covered(by.map((k): [number, number] => [local(f, k.a).y, local(f, k.b).y]), y0, y1), lines: by };
+        const acrossIn = (w0: number, w1: number) =>
+          lines.filter((k) => {
+            if (k === L || k === S) return false;
+            const [p, q] = [local(f, k.a), local(f, k.b)];
+            const [ylo, yhi] = [Math.min(p.y, q.y), Math.max(p.y, q.y)];
+            return Math.abs(q.y - p.y) > Math.abs(q.x - p.x) && yhi > y0 - near && ylo < y1 + near && [p, q].every((r) => r.x >= w0 && r.x <= w1);
+          });
+        const endIn = (across: Line[]) => {
+          const xs = across.map((k) => (local(f, k.a).x + local(f, k.b).x) / 2).sort((a, b) => a - b);
+          // The outermost: a letter inside the box stands across too.
+          const at = xs.length ? (end ? xs[xs.length - 1] : xs[0]) : x0;
+          const by = across.filter((k) => [k.a, k.b].every((p) => Math.abs(local(f, p).x - at) <= near));
+          return { at, cover: covered(by.map((k): [number, number] => [local(f, k.a).y, local(f, k.b).y]), y0, y1), lines: by };
+        };
+        // Near where the overlap ends; or, where that end is poor (none, or a bar of a letter inside),
+        // farther out where the other side reaches, if an end there covers better.
+        const close = endIn(acrossIn(x0 - reach, x0 + reach));
+        if (close.cover >= 0.85) return close;
+        const far = endIn(end ? acrossIn(x0 - reach, outHi + reach) : acrossIn(outLo - reach, x0 + reach));
+        return far.cover >= Math.max(close.cover, params.boxCover) ? far : close;
       });
       [lo, hi] = [ends[0].at, ends[1].at];
       if (hi - lo < params.symbolMinSize / zoom) continue;
@@ -384,13 +413,24 @@ function boxes(pieces: readonly Piece[], lines: readonly Line[], tol: number, zo
 /** What may be inside a box: a fill. */
 const isFill = (p: Piece) => (p.type === 'mark' && p.scribble) || p.type === 'zigzag' || p.type === 'coil';
 
+/** The ink of `within`, drawing px. */
+const inkOf = (pieces: readonly Piece[], within: readonly number[]) =>
+  within.reduce((s, k) => {
+    const pts = pointsOf(pieces[k]);
+    return s + pts.slice(1).reduce((t, p, i) => t + distance(pts[i], p), 0);
+  }, 0);
+
+/** Whether the pieces `within` a body fill it: a scribble or a zigzag, or more ink than once round its outline. */
+const fills = (body: Body, pieces: readonly Piece[], within: readonly number[]) =>
+  within.some((k) => isFill(pieces[k])) || inkOf(pieces, within) >= 1.2 * (2 * body.half + body.width);
+
 /**
  * Whether a box holds nothing, a fill, or one small mark in its middle (a Z, a P): four wires
  * around a gap make a rectangle too, with labels or parts inside off its middle.
  */
 function holdsOnlyAMark(box: Body, pieces: readonly Piece[], tol: number): boolean {
   const within = inside(box, pieces, new Set(box.pieces), 0.15 * box.width + tol / 2);
-  if (!within.length || within.some((k) => isFill(pieces[k]))) return true;
+  if (!within.length || fills(box, pieces, within)) return true;
   if (within.length > 8) return false;
   const points = within.flatMap((k) => pointsOf(pieces[k])).map((p) => local(box.frame, p));
   const [xs, ys] = [points.map((p) => p.x), points.map((p) => p.y)];
@@ -427,7 +467,11 @@ function wiperOf(body: Body, pieces: readonly Piece[], skip: ReadonlySet<number>
     const strokes = new Set(pieces.filter((q, j) => q.strokes.join() !== own && !skip.has(j) && q.type === 'segment' && pointsOf(q).some((r) => distance(r, at) <= 0.6 * body.width + tol)).map((q) => q.strokes.join()));
     for (const stroke of strokes) {
       const own = pieces.map((_, j) => j).filter((j) => pieces[j].strokes.join() === stroke);
-      if (own.length >= 2 && own.length <= 3 && own.every((j) => pieces[j].type === 'segment' && !skip.has(j))) return own;
+      // A V, or a cup drawn round (a few more pieces).
+      if (own.length < 2 || own.length > 5 || !own.every((j) => pieces[j].type === 'segment' && !skip.has(j))) continue;
+      // Wholly round the tip: a letter beside it reaches farther.
+      const shaft = pieces[not] as Extract<Piece, { type: 'segment' }>;
+      if (own.every((j) => pointsOf(pieces[j]).every((r) => distance(r, at) <= 0.4 * distance(shaft.a, shaft.b) + tol))) return own;
     }
     return null;
   };
@@ -438,7 +482,9 @@ function wiperOf(body: Body, pieces: readonly Piece[], skip: ReadonlySet<number>
       // A piece of a longer stroke (a letter's, or a wire's) is a wiper only with a head at the body.
       const head = p.type === 'segment' ? headAt(nearEnd, k) : null;
       if (p.type === 'segment' && !alone(k) && !head) continue;
-      const [a, b] = [local(f, nearEnd), local(f, farEnd)];
+      const b = local(f, farEnd);
+      // With a head, from its point nearest the body.
+      const a = [nearEnd, ...(head ?? []).flatMap((j) => pointsOf(pieces[j]))].map((q) => local(f, q)).reduce((x, y) => (Math.abs(y.y) < Math.abs(x.y) && Math.sign(y.y) === Math.sign(b.y) ? y : x));
       // With a head drawn in between, it may stop farther from the body.
       const gap = (head ? 3 : 2) * tol;
       const atSide = Math.abs(a.x) <= 0.35 * 2 * body.half && Math.abs(a.y) >= body.width / 2 - tol && Math.abs(a.y) <= body.width / 2 + gap;
@@ -470,22 +516,39 @@ function dressed(body: Body, pieces: readonly Piece[], taken: ReadonlySet<number
   const within = inside(body, pieces, skip, 0.15 * body.width + tol / 2);
   if (!within.length) return [{ ...body, score: body.score * (body.either ? 0.8 : 1) }];
   const all = [...body.pieces, ...within];
-  const length = within.reduce((s, k) => {
-    const pts = pointsOf(pieces[k]);
-    return s + pts.slice(1).reduce((t, p, i) => t + distance(pts[i], p), 0);
-  }, 0);
-  const filled = within.some((k) => isFill(pieces[k]));
-  if (filled || length >= 2 * (2 * body.half + body.width)) return [{ ...body, kind: 'inductor', style: 'filled-box', score: body.score * 0.95, pieces: all }];
+  if (fills(body, pieces, within)) return [{ ...body, kind: 'inductor', style: 'filled-box', score: body.score * 0.95, pieces: all }];
   // A mark inside: a Z (impedance) or a P or the editor's slash (power load); text decides in D.
   const square = body.either;
   const slash = square && within.some((k) => {
     const p = pieces[k];
     return p.type === 'segment' && distance(p.a, p.b) >= 0.8 * body.width && Math.abs(lineAngle(sub(p.b, p.a), body.frame.u) - Math.PI / 4) < Math.PI / 8;
   });
+  const letter = letterIn(pieces, within);
+  const p = slash || letter === 'P' || (square && letter !== 'Z');
   return [
-    { ...body, kind: 'powerLoad', style: 'box-p', score: body.score * (slash ? 0.95 : square ? 0.85 : 0.45), pieces: all },
-    { ...body, kind: 'impedance', style: 'box-z', score: body.score * (square ? 0.5 : 0.85), pieces: all },
+    { ...body, kind: 'powerLoad', style: 'box-p', score: body.score * (slash ? 0.95 : p ? 0.85 : 0.45), pieces: all },
+    { ...body, kind: 'impedance', style: 'box-z', score: body.score * (p ? 0.5 : 0.85), pieces: all },
   ];
+}
+
+/**
+ * A rough guess at a Z or a P inside a box, null when neither shows: a Z is three long pieces in
+ * one stroke, the first and last parallel; a P has a round bowl (an ellipse, a curved mark) or a
+ * stem drawn down and back up.
+ */
+function letterIn(pieces: readonly Piece[], within: readonly number[]): 'Z' | 'P' | null {
+  const strokes = new Map<string, number[]>();
+  for (const k of within) strokes.set(pieces[k].strokes.join(), [...(strokes.get(pieces[k].strokes.join()) ?? []), k]);
+  let [z, p] = [false, false];
+  for (const ks of strokes.values()) {
+    if (ks.some((k) => pieces[k].type === 'ellipse' || (pieces[k].type === 'mark' && !(pieces[k] as Extract<Piece, { type: 'mark' }>).scribble))) p = true;
+    const segs = ks.map((k) => pieces[k]).filter((q): q is Extract<Piece, { type: 'segment' }> => q.type === 'segment');
+    if (segs.some((q, i) => i > 0 && angleBetween(sub(segs[i - 1].b, segs[i - 1].a), sub(q.b, q.a)) > (150 * Math.PI) / 180)) p = true;
+    const most = Math.max(0, ...segs.map((q) => distance(q.a, q.b)));
+    const long = segs.filter((q) => distance(q.a, q.b) >= 0.35 * most);
+    if (long.length === 3 && lineAngle(sub(long[0].b, long[0].a), sub(long[2].b, long[2].a)) < Math.PI / 6 && lineAngle(sub(long[0].b, long[0].a), sub(long[1].b, long[1].a)) > Math.PI / 6) z = true;
+  }
+  return z === p ? null : z ? 'Z' : 'P';
 }
 
 /** Zigzags and coils: resistors and inductors. */
@@ -534,6 +597,84 @@ function circleLeads(c: XY, r: number, pieces: readonly Piece[], skip: ReadonlyS
     }
   });
   return out;
+}
+
+/**
+ * An arrow drawn small inside a circle, its head no clean V: a straight shaft, and the rest of what
+ * is inside (a U cupped round its end, a tick across it, a hook drawn on) bunched at one end of it.
+ * Returns the shaft's tail and tip, and the pieces.
+ */
+function innerArrow(pieces: readonly Piece[], within: readonly number[], r: number): { tail: XY; tip: XY; pieces: number[] } | null {
+  for (const k of within) {
+    const shaft = pieces[k];
+    if (shaft.type !== 'segment') continue;
+    const length = distance(shaft.a, shaft.b);
+    if (length < 0.35 * r) continue;
+    for (const [tail, tip] of [
+      [shaft.a, shaft.b],
+      [shaft.b, shaft.a],
+    ]) {
+      const u = unit(sub(tip, tail));
+      const along = (p: XY) => dot(sub(p, tail), u) / length;
+      // A short piece at the tail is the pen setting down, not the head.
+      const head = within.filter((j) => j !== k && !pointsOf(pieces[j]).every((p) => distance(p, tail) <= 0.3 * length));
+      if (!head.length || head.some((j) => pieces[j].type === 'ellipse' || pieces[j].type === 'arrow')) continue;
+      const points = head.flatMap((j) => pointsOf(pieces[j]));
+      // The head near the tip, its middle in the front third (a '+' crosses at the middle); and it
+      // stands out across the shaft.
+      if (!points.every((p) => distance(p, tip) <= length && along(p) >= 0.3)) continue;
+      if (points.reduce((t, p) => t + along(p), 0) / points.length < 0.7) continue;
+      const across = points.map((p) => dot(sub(p, tip), perp(u)));
+      if (Math.max(...across) - Math.min(...across) < 0.3 * length) continue;
+      // A head drawn on in the shaft's stroke is a hook, short beside it; a tilde's pieces are not.
+      const own = head.filter((j) => pieces[j].strokes.join() === shaft.strokes.join());
+      if (inkOf(pieces, own) > 1.2 * length) continue;
+      return { tail, tip, pieces: [k, ...within.filter((j) => j !== k)] };
+    }
+  }
+  return null;
+}
+
+/**
+ * An arrow beside a circle drawn loosely, its head a single barb, a hook or a tick: a straight
+ * piece running round the circle (not out from it, as a lead does) at 1.05 to 2.8 radii, with more
+ * ink at one of its ends, the tip. Only asked for when a sine is inside.
+ */
+function besideArrow(c: XY, r: number, pieces: readonly Piece[], skip: ReadonlySet<number>, axis: XY | null): { tail: XY; tip: XY; pieces: number[] } | null {
+  const strokeSize = (j: number) => pieces.filter((q) => q.strokes.join() === pieces[j].strokes.join()).length;
+  const band = (j: number) => !skip.has(j) && pointsOf(pieces[j]).every((p) => distance(p, c) >= 1.05 * r && distance(p, c) <= 2.8 * r);
+  const candidates = pieces.map((_, j) => j).filter(band);
+  const shafts = candidates
+    .filter((j) => pieces[j].type === 'segment')
+    .sort((x, y) => {
+      const [p, q] = [pieces[x], pieces[y]] as Extract<Piece, { type: 'segment' }>[];
+      return distance(q.a, q.b) - distance(p.a, p.b);
+    });
+  for (const k of shafts) {
+    const shaft = pieces[k] as Extract<Piece, { type: 'segment' }>;
+    const length = distance(shaft.a, shaft.b);
+    if (length < 0.5 * r || lineAngle(sub(shaft.b, shaft.a), sub(mid(shaft.a, shaft.b), c)) < Math.PI / 3) continue;
+    // Alongside the leads, and no letter (a label beside the source).
+    if ((axis && lineAngle(sub(shaft.b, shaft.a), axis) > Math.PI / 6) || strokeSize(k) > 3) continue;
+    // Its whole stroke beside the circle: not the stem of a letter reaching out of the band.
+    if (pieces.some((q, j) => q.strokes.join() === shaft.strokes.join() && !candidates.includes(j))) continue;
+    for (const [tail, tip] of [
+      [shaft.a, shaft.b],
+      [shaft.b, shaft.a],
+    ]) {
+      const u = unit(sub(tip, tail));
+      // The rest of its stroke, and other strokes touching the tip; a barb reaches back along the
+      // shaft less than a U's second stem does.
+      const near = (j: number) => pointsOf(pieces[j]).every((p) => distance(p, tip) <= 0.8 * length && dot(sub(tip, p), u) <= 0.75 * length);
+      const own = candidates.filter((j) => j !== k && pieces[j].strokes.join() === shaft.strokes.join());
+      if (!own.every(near)) continue;
+      const others = candidates.filter((j) => pieces[j].strokes.join() !== shaft.strokes.join() && pointsOf(pieces[j]).some((p) => distance(p, tip) <= 0.25 * length) && near(j));
+      const head = [...own, ...others];
+      const across = head.flatMap((j) => pointsOf(pieces[j])).map((p) => dot(sub(p, tip), perp(u)));
+      if (head.length && Math.max(...across) - Math.min(...across) >= 0.1 * length) return { tail, tip, pieces: [k, ...head] };
+    }
+  }
+  return null;
 }
 
 /** Circles: sources by what is inside them, and terminals. */
@@ -589,13 +730,14 @@ function circles(pieces: readonly Piece[], strokes: (k: number) => number[], tol
       }
       return;
     }
-    if (sine) {
-      if (arrowBy >= 0) {
-        const p = pieces[arrowBy] as Extract<Piece, { type: 'arrow' }>;
-        out.push({ kind: 'acCurrentSource', style: 'circle-tilde-arrow', frame: at(unit(sub(p.tip, p.tail))), ...base, score: 0.9, polar: true, pieces: [k, ...sine, arrowBy] });
-      } else {
-        out.push({ kind: 'acVoltageSource', style: 'circle-tilde', frame: at(leadAxis ?? { x: 1, y: 0 }), ...base, score: 0.9, either: !leadAxis, pieces: [k, ...sine] });
-      }
+    if (sine && arrowBy >= 0) {
+      const p = pieces[arrowBy] as Extract<Piece, { type: 'arrow' }>;
+      out.push({ kind: 'acCurrentSource', style: 'circle-tilde-arrow', frame: at(unit(sub(p.tip, p.tail))), ...base, score: 0.9, polar: true, pieces: [k, ...sine, arrowBy] });
+      return;
+    }
+    const beside = sine ? besideArrow(c, r, pieces, new Set([k, ...within, ...leads.map((l) => l.piece)]), leadAxis) : null;
+    if (sine && beside) {
+      out.push({ kind: 'acCurrentSource', style: 'circle-tilde-arrow', frame: at(unit(sub(beside.tip, beside.tail))), ...base, score: 0.85, polar: true, pieces: [k, ...sine, ...beside.pieces] });
       return;
     }
     if (arrowIn !== undefined) {
@@ -620,6 +762,16 @@ function circles(pieces: readonly Piece[], strokes: (k: number) => number[], tol
         const u = dot(sub(plus.at, c), axis) <= 0 ? axis : scaled(axis, -1);
         out.push({ kind: 'voltageSource', style: 'circle-plus-minus', frame: at(u), ...base, score: 0.7, polar: true, pieces: [k, ...plus.pieces] });
       }
+      return;
+    }
+    // A small arrow inside, its head drawn loosely; before the sine, which a U would pass for.
+    const small = innerArrow(pieces, within, r);
+    if (small) {
+      out.push({ kind: 'currentSource', style: 'circle-arrow', frame: at(unit(sub(small.tip, small.tail))), ...base, score: 0.8, polar: true, pieces: [k, ...small.pieces] });
+      return;
+    }
+    if (sine) {
+      out.push({ kind: 'acVoltageSource', style: 'circle-tilde', frame: at(leadAxis ?? { x: 1, y: 0 }), ...base, score: 0.9, either: !leadAxis, pieces: [k, ...sine] });
       return;
     }
     if (!within.length && leads.length <= 1) out.push({ kind: 'terminal', style: 'circle', frame: at({ x: 1, y: 0 }), ...base, score: 0.8 });
@@ -783,9 +935,14 @@ export function symbols(pieces: readonly Piece[], zoom = 1, params: InkParams = 
   const tol = params.joinGap / zoom;
   const lines = linesOf(pieces, tol, params);
   const strokes = (k: number) => pieces[k].strokes;
+  const boxed = boxes(pieces, lines, tol, zoom, params).flatMap((b) => dressed(b, pieces, new Set(), tol));
+  // A zigzag that fills a box is its fill, not a resistor.
+  const fill = new Set(boxed.filter((b) => b.style === 'filled-box').flatMap((b) => b.pieces));
   const bodies: Body[] = [
-    ...boxes(pieces, lines, tol, zoom, params).flatMap((b) => dressed(b, pieces, new Set(), tol)),
-    ...strokeBodies(pieces).flatMap((b) => dressed(b, pieces, new Set(), tol)),
+    ...boxed,
+    ...strokeBodies(pieces)
+      .filter((b) => !b.pieces.some((k) => fill.has(k)))
+      .flatMap((b) => dressed(b, pieces, new Set(), tol)),
     ...circles(pieces, strokes, tol, zoom, params),
     ...plates(lines, tol, zoom, params),
     ...grounds(pieces, lines, tol, zoom, params),
