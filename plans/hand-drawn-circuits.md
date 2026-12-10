@@ -17,7 +17,9 @@ Android, and Quantus Learning in the browser (iPad with Apple Pencil included).
 
 **Order:**
 - A and B can run in parallel. A comes first if only one is worked on.
-- B7 (the corpus) has to be done before C7 and D1.
+- B7 (the corpus) has to be done before C7 and D1. C1–C6 are rule-based and may run before it,
+  tested on `ink/synthetic.ts` and the sessions recorded so far; C7's report is built early, but
+  its thresholds, and the tick of stage C, wait for B7.
 - C has to be done before D6.
 - E1 needs C5.
 
