@@ -401,12 +401,14 @@ export function fitArrow(points: readonly XY[], params: InkParams = INK_PARAMS):
  * near one end of `shaft` and whose arms are barbs of it.
  */
 export function headedArrow(shaft: LinePrimitive, head: readonly XY[], params: InkParams = INK_PARAMS): ArrowPrimitive | null {
-  const v = vertices(head, params);
+  let v = vertices(head, params);
+  // A tick at the point (the pen turning there) is a short middle edge: one point.
+  if (v.length === 4 && distance(v[1], v[2]) < 0.25 * diagonalOf(boxOf(head))) v = [v[0], { x: (v[1].x + v[2].x) / 2, y: (v[1].y + v[2].y) / 2 }, v[3]];
   if (v.length !== 3) return null;
   const length = distance(shaft.a, shaft.b);
   const [point, arms] = [v[1], [v[0], v[2]]];
   const [tail, tip] = distance(point, shaft.b) <= distance(point, shaft.a) ? [shaft.a, shaft.b] : [shaft.b, shaft.a];
-  if (distance(point, tip) > params.arrowTipNear * length) return null;
+  if (distance(point, tip) > params.arrowHeadGap * length) return null;
   const sides = arms.map((arm) => barb(tail, point, arm, params));
   if (sides.some((s) => !s)) return null;
   const score = shaft.score * headScore(sides, params);

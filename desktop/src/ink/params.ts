@@ -72,12 +72,32 @@ export interface InkParams {
   arrowAngle: number;
   /** Arrow: points within this fraction of the shaft from the tip are the tip. */
   arrowTipNear: number;
+  /** Arrow: a head drawn apart has its point within this fraction of the shaft from the shaft's end. */
+  arrowHeadGap: number;
   /** Arrow: the score of a head with a single barb (two, on both sides, score 1). */
   arrowOneBarb: number;
   /** Wires: a piece within this angle (radians) of an axis runs along it; a more slanted one alone becomes an L. */
   wireAxis: number;
   /** Wires: a line or polyline scoring less is no wire. */
   wireMinScore: number;
+  /** Pieces: RDP ε for cutting a stroke into straight pieces, screen px (at most `simplifyEpsilon` of the diagonal). */
+  pieceEpsilon: number;
+  /** Pieces: a stroke cut into more pieces than this is a mark (a letter, a sine), not straight pieces. */
+  pieceMaxSegments: number;
+  /** Pieces: a stroke whose pieces are shorter than this on average, screen px, is a mark. */
+  pieceMinLength: number;
+  /** Symbols: how far apart (screen px) two lines may be and still meet, on top of the sizes in each rule. */
+  joinGap: number;
+  /** Symbols: sides of a box, plates and bars are parallel within this angle, radians. */
+  boxParallel: number;
+  /** Symbols: a box's two ends are covered at least this much by drawn pieces. */
+  boxCover: number;
+  /** Symbols: a lead leaves the body within this angle of its axis, radians. */
+  leadAngle: number;
+  /** Symbols: a body shorter than this, screen px, is no part (a letter's loop). */
+  symbolMinSize: number;
+  /** Symbols: a reading scoring less is not taken. */
+  symbolMinScore: number;
 }
 
 /** The defaults: RInk's thresholds where it has them; tune them with the corpus. */
@@ -94,7 +114,7 @@ export const INK_PARAMS: InkParams = {
   bounceGap: 16,
   bounceDuration: 20,
   dotSize: 6,
-  closeGap: 0.2,
+  closeGap: 0.35,
   lineDeviation: 0.12,
   lineDetour: 0.25,
   polylineDeviation: 0.1,
@@ -112,7 +132,17 @@ export const INK_PARAMS: InkParams = {
   arrowHead: 0.6,
   arrowAngle: (70 * Math.PI) / 180,
   arrowTipNear: 0.12,
+  arrowHeadGap: 0.3,
   arrowOneBarb: 0.6,
   wireAxis: (20 * Math.PI) / 180,
   wireMinScore: 0.3,
+  pieceEpsilon: 4,
+  pieceMaxSegments: 12,
+  pieceMinLength: 6,
+  joinGap: 8,
+  boxParallel: (15 * Math.PI) / 180,
+  boxCover: 0.5,
+  leadAngle: (30 * Math.PI) / 180,
+  symbolMinSize: 10,
+  symbolMinScore: 0.55,
 };

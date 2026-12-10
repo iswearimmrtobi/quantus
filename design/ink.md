@@ -294,7 +294,7 @@ dot is nothing else; the others are all kept, since a symbol may want a lower re
 | dot | the box's diagonal is within `dotSize` (6 screen px) | `at`, `size` |
 | line | no point is farther than `lineDeviation` (12 %) of the chord from it, and the path is at most `lineDetour` (25 %) longer than the chord | `a`, `b` |
 | polyline | open; 2 to `polylineMaxSegments` (4) straight pieces after RDP, turns under `cornerMinTurn` dropped, a short hook at either end folded in (`vertices`); no point farther than `polylineDeviation` (10 % of the diagonal) | `points` |
-| ellipse | closed (the ends within `closeGap`, 20 % of the diagonal); mean radial error under `ellipseError` (0.15) | `ellipse` (a circle when `rx ≈ ry`) |
+| ellipse | closed (the ends within `closeGap`, 35 % of the diagonal: recorded circles stay open by 15 to 30 %); mean radial error under `ellipseError` (0.15) | `ellipse` (a circle when `rx ≈ ry`) |
 | rectangle | closed; four corners turning the same way, each within `rectangleTurn` (30°) of a right angle; mean distance from `minAreaRect` under `rectangleError` (6 % of its diagonal) | `rect` |
 | zigzag | open; at least `zigzagMinPeaks` (3) swings across the line between its ends, to alternate sides, moving forward; spacing and reach even (spread under `zigzagIrregularity`, 0.6) | `a`, `b`, the body `from`–`to`, `peaks`, `amplitude` |
 | coil | open; at least `coilMinLoops` (3) swings to one side, coming back within `coilBack` (35 %) of the reach between them; spacing and height even | `a`, `b`, `from`–`to`, `loops`, `radius` |
@@ -304,11 +304,12 @@ dot is nothing else; the others are all kept, since a symbol may want a lower re
 - **Swings** (`swings`): the stroke measured along the line from its first point to its last and
   across it; it turns back across the line where it has moved back `swingRetreat` (half) of its
   widest reach, and has none when it never leaves the line by `swingMin` (6 % of its length).
-- **A head drawn apart** (`headedArrow(shaft, head)`): a V whose point lies within `arrowTipNear`
-  of one end of a line and whose arms are barbs of it.
+- **A head drawn apart** (`headedArrow(shaft, head)`): a V (a tick at its point folded in) whose
+  point lies within `arrowHeadGap` (30 % of the shaft) of one end of a line and whose arms are
+  barbs of the arrow from the shaft's other end to that point.
 - **Recorded circuits** (B7's first `circuits` session) show that a box is seldom one closed
   stroke: the wire runs on into one side, and the other three are a U or single lines. Symbols
-  (C3) therefore build boxes from straight pieces across strokes, not from `rectangle` alone.
+  (§4.6) therefore build boxes from straight pieces across strokes, not from `rectangle` alone.
 
 ### 4.5 Wires (`src/schematic/inkWires.ts`, `circuitInk`)
 
@@ -333,6 +334,83 @@ A cluster whose every stroke reads first as a line or a polyline (score at least
 - `circuitInk(kit)` is made by `circuitKit` from itself, so it knows the mode's pins and wires.
 - **Until text (D6)** a letter of straight pieces drawn alone, such as U, V or L, may become a short
   wire.
+
+### 4.6 Symbols (`src/ink/symbols.ts`)
+
+Which parts the strokes of a cluster draw. `readSymbols(strokes, zoom)` returns the pieces, every
+reading best first (`all`), and the best readings that share no piece of a body (`chosen`, each at
+least `symbolMinScore`, 0.55). A reading is `{ kind, style, centre, rotation, score, length,
+leads, pieces, leadPieces }`; kinds are named as the circuit editor's, rotations are its quarter
+turns (the axis from pin a to pin b at rotation × 90°, y down), a resistor's may end in a half.
+
+**Pieces** (`piecesOf`). A hand seldom draws a part in whole strokes: the recorded circuits show the
+wire running on into a box's side, a box closed by a U, a side in two strokes, a coil drawn on in
+the wire's stroke. So each stroke is cut into pieces first:
+
+| Stroke reads as | Pieces |
+|---|---|
+| dot, ellipse, arrow, scribble | that, whole |
+| zigzag, coil | that, and its leads drawn on as straight pieces |
+| else, with a zigzag or coil in one run between its big corners (RDP at 8, 12, 16 % of the diagonal) | that, its leads, and the runs before and after as straight pieces |
+| else | its straight pieces (`straightPieces`: RDP at most `pieceEpsilon`, 4 screen px, weak turns dropped; a closed stroke's first and last piece joined when they run on), or one mark when it is curvy (more than `pieceMaxSegments`, 12, or shorter than `pieceMinLength`, 6 px, on average) |
+
+A stroke of one piece and a stroke of two or three (a V, with a tick at its point) near one of its
+ends join into an arrow (`headedArrow`; the point within `arrowHeadGap`, 30 % of the shaft).
+
+**Lines.** Collinear straight pieces that meet or overlap join into lines, across a gap of up to
+30 % of the shorter; they may lie off each other by half the join gap (`joinGap`, 8 screen px) and a
+quarter of the shorter's length, so that bars a few px apart, and a wire leaving a thin box at
+mid-height, stay apart.
+
+**Bodies:**
+
+- **Boxes:** two parallel lines (within `boxParallel`, 15°), apart 15 % to 130 % of their overlap.
+  Each end is where pieces running across lie, the outermost within 30 % of the overlap of where it
+  ends (one side may stop short or run on), and must be covered at least `boxCover` (half). A box
+  holds nothing, a fill, or one small mark in its middle (at most 8 pieces): four wires around a gap
+  make a rectangle too, with labels off its middle. A box inside a larger one about as good is made
+  of its side and what is written in it.
+- **What a box is:** a wiper makes it a potentiometer; a fill (a scribble, a zigzag, much ink) an
+  inductor; a mark a power load (square, or the editor's slash) or an impedance (long), which text
+  (D) decides; nothing a resistor.
+- **A wiper**, at a box or a zigzag that is not square: a piece across the body ending at the middle
+  of a long side (within two join gaps, three with a head drawn at its end) and running out at least
+  1.5 widths; a piece of a longer stroke (a letter's, a wire's) only with a head, another stroke of
+  two or three pieces, at the body. Or an arrow drawn slantwise through the body.
+- **Zigzags and coils:** resistors and inductors, as they are.
+- **Circles** (an ellipse, `ry/rx` at least 0.55), by what is inside:
+
+  | Inside | Part |
+  |---|---|
+  | a straight piece through the middle, reaching beyond the circle | voltage source, `circle-line` |
+  | such a piece inside | the leads decide: along it a voltage source, across it a current source (`circle-line-across`); without leads both, low |
+  | a sine (a stroke that is not one straight piece), and an arrow beside the circle | AC current source, its axis the arrow's |
+  | a sine | AC voltage source, its axis the leads' |
+  | an arrow | current source, its axis the arrow's |
+  | a + (two short pieces crossing at their middles), and a − | voltage source, pin a at the + |
+  | nothing, at most one lead | terminal |
+  | marks not read, leads on both sides | voltage source, its polarity unknown, low |
+
+- **Plates:** two parallel lines with free ends (no line across meets an end), apart 10 % to 75 % of
+  the longer, centred on each other: a capacitor when nearly equal, a battery (the long plate pin a)
+  when one is shorter.
+- **Grounds:** a bar with free ends and two or more shorter bars (or dots) on one side, centred
+  under it; a short bar may lean as far as half the join gap over its length. A stem from the
+  other side to its middle raises the score. Its centre is the pin: the stem's end, or a third of
+  the top bar above it.
+
+**Leads and rotation.** A lead is a straight piece leaving the body's end outwards within
+`leadAngle` (30°); a square box or a circle without a drawn axis takes the axis with more leads. The
+rotation comes from the axis (45° only for a resistor), from the wiper (local −y), or from a
+ground's direction to its bars; kinds without polarity are turned by a half turn at most. A reading
+loses up to 40 % off an axis, and gains for each drawn lead.
+
+**Measured** (`symbols.test.ts`): every kind and style of the capture script, at every quarter
+turn, three sizes and three seeds (`syntheticSymbols.ts`), a box as the wire running into it and a U,
+resistors at 45°, a coil drawn on in the wire's stroke. On the 8 recorded circuits, which the rules
+were tuned on: 36 of 38 parts, none extra; missed are a coil drawn in two strokes with two bumps and
+one, and a small box drawn loosely. A whole circuit reads in 4 to 18 ms (on the development
+machine). The recorded `symbols` session (B7) is read when it exists.
 
 ---
 
