@@ -43,6 +43,10 @@ before the recorder asked the shell: their `device.pointerType` was `mouse` and 
 to `pen` by hand, and they keep the pen's bounces as short extra strokes, which `strokesOf` joins
 onto the stroke before them. No pressure.
 
+**The iPad sessions** (`tobifrosch-2026-12-10-ios-*`, pen, Safari) have `device.platform` `ios`:
+that Safari names the iPad in its user agent. Safari sends most points twice and the pen about every
+8 ms. The `symbols` session is on the template side: the symbol rules were tuned on it.
+
 ## Format
 
 ```json

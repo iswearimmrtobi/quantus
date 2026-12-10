@@ -679,6 +679,9 @@ when the host gives none. Ink uses it:
     took the pen for a mouse under WebKitGTK and that the pen bounces as it lifts; both fixed
     (`pointerTool` in the recorder, `debounced`, `isPenBounce` in the editor). Both sit on the
     template side of `split.json` until the second Linux sessions exist.
+  - The optional iPad sessions (2026-12-10): `glyphs`, `labels` and `symbols`. `glyphs` and
+    `labels` on the test side; `symbols` on the template side, as the symbol rules were tuned on it
+    (100 of 111 read, `design/ink.md` §4.6).
 - [ ] `test/ink/split.json`: one Windows and one Linux session for templates, the others for tests.
 - [ ] Commit the JSON (expected size: a few MB, uncompressed).
 - [ ] In `plans/plans.md`, tick stage B.
