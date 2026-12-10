@@ -283,6 +283,33 @@ something, it deletes that and is not kept; a scribble over nothing is ink.
   the status bar says *Scribbled out; Ctrl+Z brings it back*; the pending strokes it covers are
   dropped from the batch.
 
+### 4.4 Primitives (`src/ink/primitives.ts`)
+
+What one stroke looks like. `primitives(stroke, zoom)` resamples and smooths it (`prepared`), runs
+every fitter and returns what fits, best first, each with a score from 0 to 1 and its geometry. A
+dot is nothing else; the others are all kept, since a symbol may want a lower reading.
+
+| Primitive | Fits when | Geometry |
+|---|---|---|
+| dot | the box's diagonal is within `dotSize` (6 screen px) | `at`, `size` |
+| line | no point is farther than `lineDeviation` (12 %) of the chord from it, and the path is at most `lineDetour` (25 %) longer than the chord | `a`, `b` |
+| polyline | open; 2 to `polylineMaxSegments` (4) straight pieces after RDP, turns under `cornerMinTurn` dropped, a short hook at either end folded in (`vertices`); no point farther than `polylineDeviation` (10 % of the diagonal) | `points` |
+| ellipse | closed (the ends within `closeGap`, 20 % of the diagonal); mean radial error under `ellipseError` (0.15) | `ellipse` (a circle when `rx ≈ ry`) |
+| rectangle | closed; four corners turning the same way, each within `rectangleTurn` (30°) of a right angle; mean distance from `minAreaRect` under `rectangleError` (6 % of its diagonal) | `rect` |
+| zigzag | open; at least `zigzagMinPeaks` (3) swings across the line between its ends, to alternate sides, moving forward; spacing and reach even (spread under `zigzagIrregularity`, 0.6) | `a`, `b`, the body `from`–`to`, `peaks`, `amplitude` |
+| coil | open; at least `coilMinLoops` (3) swings to one side, coming back within `coilBack` (35 %) of the reach between them; spacing and height even | `a`, `b`, `from`–`to`, `loops`, `radius` |
+| arrow | the longest piece is the shaft, first or last; every vertex past its tip is the tip again (within `arrowTipNear`, 12 % of the shaft) or a barb: back along the shaft within `arrowAngle` (70°), at most `arrowHead` (60 %) of it long. Barbs on both sides score 1, one barb `arrowOneBarb` (0.6) | `tail`, `tip` |
+| scribble | `isScratch` (§4.3) | `box` |
+
+- **Swings** (`swings`): the stroke measured along the line from its first point to its last and
+  across it; it turns back across the line where it has moved back `swingRetreat` (half) of its
+  widest reach, and has none when it never leaves the line by `swingMin` (6 % of its length).
+- **A head drawn apart** (`headedArrow(shaft, head)`): a V whose point lies within `arrowTipNear`
+  of one end of a line and whose arms are barbs of it.
+- **Recorded circuits** (B7's first `circuits` session) show that a box is seldom one closed
+  stroke: the wire runs on into one side, and the other three are a U or single lines. Symbols
+  (C3) therefore build boxes from straight pieces across strokes, not from `rectangle` alone.
+
 ---
 
 ## 5. The capture app and the corpus

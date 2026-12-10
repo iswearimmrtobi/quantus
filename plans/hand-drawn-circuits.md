@@ -688,7 +688,7 @@ when the host gives none. Ink uses it:
 ## Stage C: shapes
 
 ### C1 Primitives (`ink/primitives.ts`)
-- [ ] Fitters, each returning a score from 0 to 1 and the fitted geometry:
+- [x] Fitters, each returning a score from 0 to 1 and the fitted geometry:
   - line, polyline;
   - circle and ellipse (`fit_ellipse`);
   - rectangle (`min_area_rect`);
@@ -696,8 +696,13 @@ when the host gives none. Ink uses it:
   - coil (loops or arcs, counted);
   - dot, arrow (a shaft and a head);
   - scribble (reversals and hull density).
-- [ ] All thresholds go into `InkParams`.
-- [ ] Tests on `synthetic.ts`, and on the corpus' symbol and scribble samples.
+- [x] All thresholds go into `InkParams`.
+- [x] Tests on `synthetic.ts`, and on the corpus' symbol and scribble samples.
+  - Landed before B7's `symbols` sessions: the corpus test is written and skipped until one exists.
+    `synthetic.ts` gets `polyline`, `arrow`, `head` and `dot`; a head drawn apart is
+    `headedArrow`; scribble is `isScratch`. The recorded circuits show boxes drawn as several
+    strokes (the wire running on into one side), so C3 builds boxes from straight pieces. Spec in
+    `design/ink.md` §4.4.
 
 ### C2 Wires (`circuit/ink.ts`, `schematic/wiring.ts`)
 - [ ] Line and polyline → a grid path. A slanted one → an L through `route`.

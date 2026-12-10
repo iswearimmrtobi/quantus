@@ -34,6 +34,46 @@ export interface InkParams {
   bounceGap: number;
   /** Pen bounce: see `bounceTime`; ms. */
   bounceDuration: number;
+  /** Primitives: a stroke whose box's diagonal is within this many screen px is a dot. */
+  dotSize: number;
+  /** Primitives: a closed stroke ends within this fraction of its box's diagonal from its start. */
+  closeGap: number;
+  /** Line: the farthest point from the chord, as a fraction of its length, at which the score reaches 0. */
+  lineDeviation: number;
+  /** Line: path length over chord, less 1, at which the score reaches 0 (running back and forth). */
+  lineDetour: number;
+  /** Polyline: the farthest point from it, as a fraction of the box's diagonal, at which the score reaches 0. */
+  polylineDeviation: number;
+  /** Polyline: at most this many pieces (a wire's bends); more is a zigzag or a scribble. */
+  polylineMaxSegments: number;
+  /** Ellipse: the mean radial error at which the score reaches 0. */
+  ellipseError: number;
+  /** Rectangle: how far (radians) a corner may be from a right angle before the score reaches 0. */
+  rectangleTurn: number;
+  /** Rectangle: the mean distance from its outline, as a fraction of its diagonal, at which the score reaches 0. */
+  rectangleError: number;
+  /** Swings: a stroke must leave the line between its ends by this fraction of its length. */
+  swingMin: number;
+  /** Swings: it turns back when it has moved back this fraction of its widest reach. */
+  swingRetreat: number;
+  /** Zigzag and coil: a peak reaches at least this fraction of the widest reach. */
+  peakReach: number;
+  /** Zigzag: at least this many peaks. */
+  zigzagMinPeaks: number;
+  /** Zigzag and coil: the spread (std / mean) of spacing and reach at which the score reaches 0. */
+  zigzagIrregularity: number;
+  /** Coil: at least this many loops or arcs. */
+  coilMinLoops: number;
+  /** Coil: between loops the stroke comes back within this fraction of its reach from the line. */
+  coilBack: number;
+  /** Arrow: a barb reaches at most this fraction of the shaft. */
+  arrowHead: number;
+  /** Arrow: a barb points back along the shaft within this angle, radians. */
+  arrowAngle: number;
+  /** Arrow: points within this fraction of the shaft from the tip are the tip. */
+  arrowTipNear: number;
+  /** Arrow: the score of a head with a single barb (two, on both sides, score 1). */
+  arrowOneBarb: number;
 }
 
 /** The defaults: RInk's thresholds where it has them; tune them with the corpus. */
@@ -49,4 +89,24 @@ export const INK_PARAMS: InkParams = {
   bounceTime: 30,
   bounceGap: 16,
   bounceDuration: 20,
+  dotSize: 6,
+  closeGap: 0.2,
+  lineDeviation: 0.12,
+  lineDetour: 0.25,
+  polylineDeviation: 0.1,
+  polylineMaxSegments: 4,
+  ellipseError: 0.15,
+  rectangleTurn: (30 * Math.PI) / 180,
+  rectangleError: 0.06,
+  swingMin: 0.06,
+  swingRetreat: 0.5,
+  peakReach: 0.4,
+  zigzagMinPeaks: 3,
+  zigzagIrregularity: 0.6,
+  coilMinLoops: 3,
+  coilBack: 0.35,
+  arrowHead: 0.6,
+  arrowAngle: (70 * Math.PI) / 180,
+  arrowTipNear: 0.12,
+  arrowOneBarb: 0.6,
 };

@@ -1,7 +1,7 @@
 /**
- * Seeded, noisy strokes for tests: lines, boxes, ellipses and circles, zigzags, coils and
- * scribbles, drawn as a hand would (a slow wobble, jitter, and the pen held still at the end of a
- * closed shape). The same seed gives the same stroke. The closed shapes follow RInk's test helper
+ * Seeded, noisy strokes for tests: lines and polylines, boxes, ellipses and circles, zigzags, coils,
+ * arrows, dots and scribbles, drawn as a hand would (a slow wobble, jitter, and the pen held still
+ * at the end of a closed shape). The same seed gives the same stroke. The closed shapes follow RInk's test helper
  * `hand_drawn` (`shape/tests.rs`); RInk's `synthetic.rs` only makes handwriting.
  */
 
@@ -159,4 +159,45 @@ export function scribble(center: XY, w: number, h: number, reversals: number, ha
     return { x: center.x + x, y: center.y - h / 2 + h * Math.min(Math.max(s, 0), 1) };
   };
   return handDrawn(at, { wobble: 0.5, ...hand });
+}
+
+/** The curve through `points` in straight pieces, s from 0 to 1 spread by length. */
+function through(points: readonly XY[]): (s: number) => XY {
+  const lengths = points.slice(1).map((p, i) => Math.hypot(p.x - points[i].x, p.y - points[i].y));
+  const total = lengths.reduce((s, v) => s + v, 0);
+  return (s) => {
+    let d = Math.min(Math.max(s, 0), 1) * total;
+    let i = 0;
+    while (i < lengths.length - 1 && d > lengths[i]) d -= lengths[i++];
+    const f = lengths[i] ? d / lengths[i] : 0;
+    return { x: points[i].x + (points[i + 1].x - points[i].x) * f, y: points[i].y + (points[i + 1].y - points[i].y) * f };
+  };
+}
+
+/** Straight pieces through `points`, in one stroke: a wire with bends. */
+export const polyline = (points: readonly XY[], hand: Hand): Stroke => handDrawn(through(points), { wobble: 0.5, ...hand });
+
+/** The two barbs of a head at `tip` for a shaft from `tail`, each `size` long and `spread` radians off the shaft. */
+function barbs(tail: XY, tip: XY, size: number, spread: number): [XY, XY] {
+  const angle = Math.atan2(tail.y - tip.y, tail.x - tip.x);
+  const at = (a: number) => ({ x: tip.x + size * Math.cos(a), y: tip.y + size * Math.sin(a) });
+  return [at(angle + spread), at(angle - spread)];
+}
+
+/** An arrow in one stroke: the shaft to `tip`, out along one barb, back to the tip, out along the other. */
+export function arrow(tail: XY, tip: XY, size: number, hand: Hand, spread = Math.PI / 6): Stroke {
+  const [left, right] = barbs(tail, tip, size, spread);
+  return handDrawn(through([tail, tip, left, tip, right]), { wobble: 0.3, ...hand });
+}
+
+/** An arrow's head alone, as a V drawn from one barb through `tip` to the other. */
+export function head(tail: XY, tip: XY, size: number, hand: Hand, spread = Math.PI / 6): Stroke {
+  const [left, right] = barbs(tail, tip, size, spread);
+  return handDrawn(through([left, tip, right]), { wobble: 0.2, ...hand });
+}
+
+/** A dot at `at`: a few samples of a pen that barely moves. */
+export function dot(at: XY, hand: Hand): Stroke {
+  const next = random(hand.seed);
+  return Array.from({ length: 12 }, (_, i) => ({ x: at.x + (next() - 0.5) * 2, y: at.y + (next() - 0.5) * 2, t: 5 * i, p: 0.5 }));
 }
