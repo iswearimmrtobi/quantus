@@ -100,7 +100,7 @@ export function LabelText({ id, lines }: { id?: string; lines: string[] }) {
 
 /** The kit of a mode offering `palette`. */
 export function circuitKit(palette: EditorKind[]): PartKit<EditorElement, EditorKind> {
-  return {
+  const kit: PartKit<EditorElement, EditorKind> = {
     id: 'circuit',
     palette,
     paletteLabel: (kind, t) => t(KIND_LABELS[kind]),
@@ -152,7 +152,6 @@ export function circuitKit(palette: EditorKind[]): PartKit<EditorElement, Editor
         </text>
       ),
     pictureStyle,
-    ink: circuitInk,
     keys: ({ elements, selection, onChange }) => [
       {
         // Shift+R turns each selected resistor by 45° about its middle; other parts stay as they are.
@@ -166,6 +165,7 @@ export function circuitKit(palette: EditorKind[]): PartKit<EditorElement, Editor
       },
     ],
   };
+  return { ...kit, ink: circuitInk(kit) };
 }
 
 /** One period of a sine across the circle of an AC source. */

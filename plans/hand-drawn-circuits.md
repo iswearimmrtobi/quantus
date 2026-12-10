@@ -705,10 +705,14 @@ when the host gives none. Ink uses it:
     `design/ink.md` §4.4.
 
 ### C2 Wires (`circuit/ink.ts`, `schematic/wiring.ts`)
-- [ ] Line and polyline → a grid path. A slanted one → an L through `route`.
-- [ ] Ends snap to pins, wire ends and wire middles within 1 grid step.
-- [ ] `splitWireAt(wire, point)` in `wiring.ts` (new, with tests), used for a dot on a crossing.
-- [ ] Written through `kit.newWire`, `withPath` and `mergedWires`.
+- [x] Line and polyline → a grid path. A slanted one → an L through `route`.
+- [x] Ends snap to pins, wire ends and wire middles within 1 grid step.
+- [x] `splitWireAt(wire, point)` in `wiring.ts` (new, with tests), used for a dot on a crossing.
+- [x] Written through `kit.newWire`, `withPath` and `mergedWires`.
+  - Landed in `schematic/inkWires.ts` (`wireEnd`, `gridPath`, `drawnWire`, `joinedAtCrossing`,
+    `inkWires`) over a `WireKit`, the wire part of `PartKit`; `circuitInk(kit)` is now made by
+    `circuitKit` from itself. A cluster that is not all lines, polylines and dots stays a note. Until
+    D6 a lone letter of straight pieces (U, V, L) may become a short wire. Spec in `design/ink.md` §4.5.
 
 ### C3 Symbols (`ink/symbols.ts`)
 - [ ] A table per kind and style. Each entry lists the primitives it needs and where they sit

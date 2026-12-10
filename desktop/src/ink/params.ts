@@ -74,6 +74,10 @@ export interface InkParams {
   arrowTipNear: number;
   /** Arrow: the score of a head with a single barb (two, on both sides, score 1). */
   arrowOneBarb: number;
+  /** Wires: a piece within this angle (radians) of an axis runs along it; a more slanted one alone becomes an L. */
+  wireAxis: number;
+  /** Wires: a line or polyline scoring less is no wire. */
+  wireMinScore: number;
 }
 
 /** The defaults: RInk's thresholds where it has them; tune them with the corpus. */
@@ -109,4 +113,6 @@ export const INK_PARAMS: InkParams = {
   arrowAngle: (70 * Math.PI) / 180,
   arrowTipNear: 0.12,
   arrowOneBarb: 0.6,
+  wireAxis: (20 * Math.PI) / 180,
+  wireMinScore: 0.3,
 };

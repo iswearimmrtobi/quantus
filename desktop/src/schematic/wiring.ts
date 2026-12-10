@@ -1,4 +1,4 @@
-import { onPath, pinAcrossAt, pointKey, route, simplify, wireEnds, wirePoints, withPath, type Path, type Placeable, type Point } from './geometry';
+import { inside, onPath, pinAcrossAt, pointKey, route, simplify, wireEnds, wirePoints, withPath, type Path, type Placeable, type Point } from './geometry';
 
 /**
  * Wires that keep up with the parts: an end on a pin goes where the pin goes, the wire laid anew
@@ -229,6 +229,24 @@ function nextMerge<E extends Placeable>(elements: E[], pins: (e: E) => Point[], 
       { wire: first.element, end: first.end },
       { wire: second.element, end: second.end },
     ] as const;
+  }
+  return null;
+}
+
+/**
+ * `wire` cut at `at`, a point in the middle of one of its pieces or on a corner: the piece up to
+ * `at` keeps the wire's id, the rest becomes a copy with `id`. Null when `at` is not inside the wire.
+ */
+export function splitWireAt<E extends Placeable>(wire: E, at: Point, id: string): [E, E] | null {
+  const path = wirePoints(wire);
+  if (!onPath(path, at)) return null;
+  const key = pointKey(at);
+  for (let k = 1; k < path.length; k++) {
+    const corner = k < path.length - 1 && pointKey(path[k]) === key;
+    if (!corner && !inside(path[k - 1], path[k], at)) continue;
+    const head = simplify([...path.slice(0, k), at]);
+    const tail = simplify([at, ...path.slice(corner ? k + 1 : k)]);
+    return [withPath(wire, head), withPath({ ...wire, id }, tail)];
   }
   return null;
 }

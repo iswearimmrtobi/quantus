@@ -1,11 +1,12 @@
 import { clusters } from '../ink/batch';
 import type { Stroke } from '../ink/strokes';
+import { inkWires, type WireKit } from '../schematic/inkWires';
 import type { InkAdapter } from '../schematic/kit';
 import { freshId, type EditorElement } from './model';
 
 /**
- * The electronics and Kirchhoff editors' ink (`circuitKit`'s `ink`). Recognition comes in stages
- * C and D; until then every cluster of a batch is kept as an ink note.
+ * The electronics and Kirchhoff editors' ink (`circuitKit`'s `ink`): each cluster of a batch is
+ * read as wires (C2), else kept as an ink note. Parts come in C3 and C4, values in stage D.
  */
 
 const tenth = (value: number) => Math.round(value * 10) / 10;
@@ -30,12 +31,20 @@ export function noteOf(batch: Stroke[], elements: EditorElement[]): EditorElemen
   };
 }
 
-export const circuitInk: InkAdapter<EditorElement> = {
-  read(batch, elements, { zoom }) {
-    let next = elements;
-    for (const cluster of clusters(batch.filter((stroke) => stroke.length), zoom)) next = [...next, noteOf(cluster, next)];
-    return { elements: next, ghosts: [] };
-  },
-  // The eraser comes in E3.
-  erase: () => [],
-};
+/** The ink of a mode whose wires `kit` knows. */
+export function circuitInk(kit: WireKit<EditorElement>): InkAdapter<EditorElement> {
+  return {
+    read(batch, elements, { zoom }) {
+      let next = elements;
+      const ghosts: Stroke[] = [];
+      for (const cluster of clusters(batch.filter((stroke) => stroke.length), zoom)) {
+        const wired = inkWires(cluster, next, kit, zoom);
+        if (wired) ghosts.push(...cluster);
+        next = wired ?? [...next, noteOf(cluster, next)];
+      }
+      return { elements: next, ghosts };
+    },
+    // The eraser end goes through the editor's `tapTarget` (E3).
+    erase: () => [],
+  };
+}

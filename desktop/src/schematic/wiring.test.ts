@@ -3,7 +3,7 @@ import { ends, idealPaths, isIdealWire, toKirchhoffRequest, type EditorElement }
 import { pasteInto } from './clipboard';
 import { drawnPath, longestPiece, movedBy, onPath, rotatedQuarter, route, simplify, wirePoints, withPath, type Point } from './geometry';
 import { joinPoints } from './nets';
-import { attachments, followed, mergedWires, pulledEnd, rerouted, touchesNewWire } from './wiring';
+import { attachments, followed, mergedWires, pulledEnd, rerouted, splitWireAt, touchesNewWire } from './wiring';
 
 const p = (x: number, y: number): Point => ({ x, y });
 const resistor = (id: string, x: number, y: number, rotation = 0): EditorElement => ({ id, kind: 'resistor', x, y, rotation });
@@ -216,5 +216,21 @@ describe('bent wires for the Kirchhoff engine', () => {
       { id: 'W1#b1', kind: 'wire', pa: { x: 2, y: 0 }, pb: { x: 2, y: 2 } },
     ]);
     expect(request.elements[0]).not.toHaveProperty('bends');
+  });
+});
+
+describe('splitWireAt', () => {
+  it('cuts a straight wire in two, the first keeping its id', () => {
+    expect(splitWireAt(wire('W1', p(0, 0), p(100, 0)), p(40, 0), 'W2')).toEqual([wire('W1', p(0, 0), p(40, 0)), wire('W2', p(40, 0), p(100, 0))]);
+  });
+  it('cuts a wire with bends on a piece or on a corner', () => {
+    const w = wire('W1', p(0, 0), p(100, 0), p(100, 100), p(200, 100));
+    expect(splitWireAt(w, p(100, 40), 'W2')).toEqual([wire('W1', p(0, 0), p(100, 0), p(100, 40)), wire('W2', p(100, 40), p(100, 100), p(200, 100))]);
+    expect(splitWireAt(w, p(100, 0), 'W2')).toEqual([wire('W1', p(0, 0), p(100, 0)), wire('W2', p(100, 0), p(100, 100), p(200, 100))]);
+  });
+  it('cuts nothing at an end or off the wire', () => {
+    const w = wire('W1', p(0, 0), p(100, 0));
+    expect(splitWireAt(w, p(0, 0), 'W2')).toBeNull();
+    expect(splitWireAt(w, p(40, 20), 'W2')).toBeNull();
   });
 });

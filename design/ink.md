@@ -310,6 +310,30 @@ dot is nothing else; the others are all kept, since a symbol may want a lower re
   stroke: the wire runs on into one side, and the other three are a U or single lines. Symbols
   (C3) therefore build boxes from straight pieces across strokes, not from `rectangle` alone.
 
+### 4.5 Wires (`src/schematic/inkWires.ts`, `circuitInk`)
+
+A cluster whose every stroke reads first as a line or a polyline (score at least `wireMinScore`,
+0.3), or as a dot, becomes wires; any other cluster stays a note (until symbols, C3 and C4).
+
+- **The ends** (`wireEnd`) snap onto the nearest pin or wire end within one grid step (20 px, in
+  drawing coordinates); else onto the nearest grid point in the middle of a wire that joins, a T;
+  else onto the grid. Each wire is added before the next stroke's ends are snapped, so strokes of
+  one batch meet each other.
+- **The path** (`gridPath`): a piece within `wireAxis` (20°) of an axis runs along it. Runs of
+  pieces the same way lie on the grid line nearest the mean of their points, the first and last
+  through the snapped ends. A single straight piece between ends out of line is laid by `route`;
+  a single slanted one is an L with its corner at the far end, as a wire dragged into the open.
+  A stroke whose ends snap to one point is no wire.
+- **A dot on a crossing** (`joinedAtCrossing`): where an across piece and a down piece of two
+  joining wires cross within one grid step of the dot, the first is cut there (`splitWireAt` in
+  `wiring.ts`), so its two new ends lie in the middle of the other. A dot on no crossing makes the
+  cluster a note.
+- **Tidied** with `mergedWires`, as on pointer-up: a corner drawn as two strokes is one wire.
+- **The ghosts** of a reading are the strokes that became wires (drawn in C5).
+- `circuitInk(kit)` is made by `circuitKit` from itself, so it knows the mode's pins and wires.
+- **Until text (D6)** a letter of straight pieces drawn alone, such as U, V or L, may become a short
+  wire.
+
 ---
 
 ## 5. The capture app and the corpus
