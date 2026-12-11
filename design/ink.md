@@ -460,6 +460,29 @@ potentiometer drawn without its wiper. A whole circuit reads in 4 to 18 ms (on t
 
 The strokes read are the ghosts. Wires meeting end to end merge as on pointer-up.
 
+**Tidied** (`src/circuit/inkTidy.ts`, `tidied`), last: the wires the cluster made, and none other.
+A part sits at its own size on the grid and a wire on the grid line it was drawn along, so a lead
+runs on into a body or steps over to a pin one line off.
+
+1. **Through a part:** a new wire running straight over both pins of a part is cut there, the piece
+   between dropped, as for a part drawn across a wire.
+2. **Ends to pins:** an open end (on no pin and no wire) within `TIDY_REACH` (two grid steps) of a
+   part's body goes to the pin of that part the wire passes nearest, within `TIDY_REACH`; the wire
+   is cut at its nearest point to the pin and turns off there to it. A pin something else holds is
+   taken only where the wire passes it, so a lead drawn into the body from a wired pin goes.
+3. **Merged**, so a step where two wires meet end to end lies in one wire; one that took a new wire
+   in counts as new.
+4. **Straightened:** a piece of at most `TIDY_STEP` (one grid step: two are drawn on purpose, a wire
+   above the pins it runs between) goes where the run on one side of it can move across onto the
+   line of the other side: a Z's step, a hook at an end, the bottom of a U. The shorter such run
+   moves, and only where the wire then has fewer bends and neither it nor the pieces stretched to
+   it are held by another element, run through a body or along another wire, or come onto a pin
+   or wire end the wire did not touch.
+
+Open ends left are not closed or dropped: on the recorded circuits each lies at a part not read, and
+shows it. **Measured** (`circuit/ink.test.ts`, each circuit in its mode, as one batch): 46 bends,
+16 of them the files' corners, and 15 open ends without the pass; 28 and 8 with it.
+
 **The lasso.** A pen loop chooses parts only when one of them lies wholly inside it (its place and
 every pin): a box or circle drawn across a wire or round a wire's end is ink. The rest of the
 arbitration between a loop, a part and text is D6's.

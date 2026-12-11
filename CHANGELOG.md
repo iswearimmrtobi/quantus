@@ -58,6 +58,8 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   a note. A pen loop chooses parts only when one lies wholly inside it. Values and names come later.
   Strokes drawn on within moments of a read and close to it are read again together with it, so a
   part's lead drawn first and read as a wire becomes the part's lead once its body is drawn.
+  Drawn wires are tidied: a lead drawn on into a part ends at its pin, a wire drawn through a part
+  is cut at its pins, and small steps where a wire meets a pin a grid line off are straightened.
 - Circuit and logic editors: pan with one finger, pinch to zoom. One finger on empty canvas moves
   it, and held still for a moment it draws a selection rectangle; on a part it works as the mouse
   does. A part held still and let go without moving is chosen but its inspector stays closed (with

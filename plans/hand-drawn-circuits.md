@@ -793,9 +793,12 @@ wires and parts it made only:
     not touch. The report now reads each circuit in its own mode (the terminal is Kirchhoff's
     only) and counts the files' corners: 46 bends (16 in the files) and 15 open ends without the
     pass, 28 and 8 with it; the open ends left are at parts not read.
-- [ ] Close or drop: an open end within two grid steps of a pin or wire joins it; a short stub
-  still open is dropped.
-- [ ] Spec in `design/ink.md` §4.7, changelog.
+- [x] ~~Close or drop: an open end within two grid steps of a pin or wire joins it; a short stub
+  still open is dropped.~~
+  - Dropped: after the steps above, every open end in the recorded circuits lies at a part not
+    read (the potentiometer, a small box, an AC source). Joining it would make a wrong contact and
+    dropping it would lose a wire drawn; open, it shows where the part is missing.
+- [x] Spec in `design/ink.md` §4.7, changelog.
 
 ### C5 Ghosts
 - [ ] `schematic/`: a ghost layer that fades the recognised ink over 3 s, in drawing coordinates,
