@@ -500,6 +500,54 @@ shows it. **Measured** (`circuit/ink.test.ts`, each circuit in its mode, as one 
 every pin): a box or circle drawn across a wire or round a wire's end is ink. The rest of the
 arbitration between a loop, a part and text is D6's.
 
+### 4.8 Drawing order (C4d)
+
+People draw a circuit in an order the reader leans on:
+
+- **A part read is settled** (`InkReading.settled`): what is drawn next is read into the drawing
+  it made, never again with it. Read again (§4.2) is only for a batch that placed no part: a lead
+  drawn first, a note.
+- **A wire starts at a part or a wire** (§4.5): one end must meet a pin or a wire, so a line on an
+  empty canvas is a note; part, wire, part is the usual order, the far end waiting for the next
+  part (`openEndsToOpenPins` joins it).
+- **Marks come after their body, and change the part** (`marked` in `symbols.ts`, `markedPart` in
+  `circuit/ink.ts`, tried on each cluster before `readCluster`). A cluster wholly within a part a
+  mark changes is read against that part's body as the editor draws it: a resistor's box (out to
+  80 px across, for a wiper drawn on beyond its pin) handed to the box dressing, a circle (out to
+  2.8 radii) as an ellipse piece and its two leads, an AC source with its ~ too, handed to the
+  circle reading. Every stroke must be a mark's; an impedance needs a mark of some size that is no
+  P, a power load a P. Marks are read at `markZoom` (2) times the zoom, as the editor's parts are
+  about half the size hands draw symbols at.
+
+  | Part | Drawn into it | Becomes |
+  |---|---|---|
+  | resistor | a fill (scribble, zigzag, much ink) | inductor |
+  | resistor | a wiper at the middle of a long side, or an arrow across | potentiometer |
+  | resistor | a Z (a mark of some size, no P) | impedance |
+  | resistor | a P | power load |
+  | unfinished source | +/−, or a line along its axis | voltage source |
+  | unfinished source | ~ | AC voltage source |
+  | unfinished source | an arrow, or a line across | current source |
+  | unfinished source | ~ and an arrow beside | AC current source |
+  | AC voltage source | an arrow beside | AC current source |
+  | current source | ~ | AC current source |
+
+  The new part is fresh (no values) at the same place; its turn is the old one, or for a
+  potentiometer and a source the one its wiper, signs or arrow give along the same axis, so the
+  pins stay where they are and its wires stay joined. A wiper drawn out beyond its pin is a wire.
+- **The unfinished source** (kind `source`): a circle with leads on both sides and nothing in it
+  (score 0.7, below every marked reading). It is placed where the mode has a source, drawn as a
+  circle with its leads, offered by no palette, and left out of both requests; while the drawing has
+  one, neither mode solves and `ink.unfinishedSource` stands in the failure's place.
+
+**Measured.** The composed circuits are also drawn in order (`composedInOrder`, read batch by batch
+with `readInOrder`): part by part, each wire from what is there, and with half the seeds a body's
+marks after its wires, drawn into the part read, the writer's body stretched onto the editor's
+(`marksInto`). Every recorded box and circle whose marks are apart is read the same way in
+`capture/marks.test.ts`: james 39 of 41, tobifrosch 44 of 53. Tried and dropped: a wire drawn from
+the drawing taken out of the symbols (it took a part's own lead), and open wire ends as landings in
+`placeOf` (one writer lost nets at every weight).
+
 ## 5. The capture app and the corpus
 
 ### 5.1 The recorder (`src/capture/Recorder.tsx`, `corpus.ts`)

@@ -940,7 +940,9 @@ of this was measured.
     their leads last), so circles' marks are measured too: marks read james 39 of 41, tobifrosch
     44 of 53. Composed in order, now with circles' marks apart: james 156/177 nets, tobifrosch
     151/177 (145 and 112 without the unfinished source). One batch, still circuits unchanged.
-- [ ] Spec in `design/ink.md` §4.8, changelog; **(you)** draw circuits in this order with the pen.
+- [x] Spec in `design/ink.md` §4.8, changelog.
+- [ ] **(you)** Draw circuits in this order with the pen: part, wire, part, marks afterwards (a
+  resistor filled or given an arrow, a bare circle given +/−, ~ or an arrow).
 
 ### C5 Ghosts
 - [ ] `schematic/`: a ghost layer that fades the recognised ink over 3 s, in drawing coordinates,

@@ -58,6 +58,15 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   a note. A pen loop chooses parts only when one lies wholly inside it. Values and names come later.
   Strokes drawn on within moments of a read and close to it are read again together with it, so a
   part's lead drawn first and read as a wire becomes the part's lead once its body is drawn.
+- Electronics, Kirchhoff: drawing into a part changes it. A resistor filled in becomes an inductor,
+  with an arrow a potentiometer, with a Z an impedance, with a P a power load; a circle drawn with
+  two leads and nothing in it is an unfinished source, and +/−, ~ or an arrow drawn into it make it
+  a voltage, AC voltage or current source (an AC source with an arrow beside it, or a current source
+  with a ~, an AC current source). The part stays in its place, its wires joined. While a source is
+  unfinished the circuit is not worked out, and a message says what to draw. A part read is
+  settled: what is drawn next is read against it, not again with it. A line that meets no part and
+  no wire stays a note, as a wire starts at one. A build from before refuses a file holding an
+  unfinished source.
   Drawn wires are tidied: a lead drawn on into a part ends at its pin, a wire drawn through a part
   is cut at its pins, and small steps where a wire meets a pin a grid line off are straightened.
   Drawn ink is not read while the pen is down, and waits longer while the pen hovers over the
