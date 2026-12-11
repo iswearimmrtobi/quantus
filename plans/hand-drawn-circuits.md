@@ -909,9 +909,25 @@ of this was measured.
   - Dropped: a pin near an open end scored a quarter, half or a whole landing, in order james 153
     to 154 or 155 nets, tobifrosch 152 to 149 at each. A part drawn at a wire's open end already
     lands on it where the end is on its grid point, and `openEndsToOpenPins` joins the rest.
-- [ ] Marks change a part (`ink/marks.ts`): the dressing of `symbols.ts` over a given body (a box or
+- [x] Marks change a part (`ink/marks.ts`): the dressing of `symbols.ts` over a given body (a box or
   zigzag: fill, wiper, Z, P; a circle: +/−, line along or across, ~, arrow); a cluster inside a
   part's body is tried on it first; the part swapped for the new kind at the same place.
+  - Landed as `marked` in `symbols.ts` (the placed box handed to `dressed`; a placed circle as an
+    ellipse piece with its two leads, and an AC source's ~, handed to `circles`) and `markedPart`
+    in `circuit/ink.ts`, tried on each cluster before `readCluster`: a cluster wholly within a
+    resistor (out to 80 px across, for a wiper drawn on), an AC voltage source or a current source
+    (2.8 radii). A resistor becomes an inductor, potentiometer, impedance or power load; an AC
+    voltage source with an arrow, or a current source with a ~, an AC current source. The new part
+    is fresh (no values) at the same place and turn, so its wires stay joined; a wiper drawn out
+    beyond its pin is a wire from it. Every stroke must be a mark's; an impedance needs a mark of
+    some size that is no P, a power load a P (a dot is no Z). Marks are read at `markZoom` (2) times
+    the zoom: the editor's parts are about half the size the writers draw symbols at (2.1, 3.2).
+  - Measured on every recorded box and circle whose marks came last (`capture/marks.test.ts`):
+    the body read alone at the editor's size, the marks drawn into the part read, the writer's box
+    stretched onto the editor's. james 18 of 19, tobifrosch 19 of 22 (the rest: an arrow beside an
+    AC source drawn round in one stroke, a body read as a voltage source). The composed circuits
+    in order draw their marks apart the same way: james 278/279 parts, 156/177 nets; tobifrosch
+    276/279, 154/177 (from 276, 153 and 275, 152). One batch and the still circuits unchanged.
 - [ ] The unfinished source: an editor-only kind `source`, a circle with two leads and nothing in
   it, drawn as a plain circle, not in the palette, refused by the solve with a message; marks make
   it a source.

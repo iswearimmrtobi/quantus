@@ -12,11 +12,12 @@
 import { fromFile, isIdealWire, terminals, type EditorElement } from '../circuit/model';
 import type { InkParams } from '../ink/params';
 import { onPath, pointKey, wirePoints, type Point } from '../schematic/geometry';
-import { piecesOf, readSymbols } from '../ink/symbols';
+import { piecesOf, pointsOf, readSymbols } from '../ink/symbols';
 import type { Stroke, XY } from '../ink/strokes';
 import { polyline, random } from '../ink/synthetic';
 import { strokesOf, type CorpusFile } from './corpus';
-import { liveInk, modeOf, netDiff, replayed, scored, type Score } from './live';
+import type { InkAdapter } from '../schematic/kit';
+import { LIVE_START, liveInk, liveRead, modeOf, netDiff, scored, type LiveState, type Score } from './live';
 
 /** A recorded symbol: its kind, drawn along x (0) or y (90), and its strokes. */
 export interface SymbolSample {
@@ -83,6 +84,11 @@ interface DrawnPart {
   /** The strokes drawn into the body after it (a fill, a letter, a wiper, +/−, ~): none where they are not apart. */
   marks: number[];
   pins: string[];
+  /** Its marks as drawn into the part the editor shows (80 px pin to pin): along its axis `u` and across, from its middle. */
+  local?: Stroke[];
+  u?: XY;
+  /** Where its middle was drawn. */
+  centre?: XY;
 }
 
 /** A wire of a composed circuit: its stroke (index) and its path in the file. */
@@ -121,6 +127,64 @@ export function marksOf(sample: SymbolSample): number[] {
     if (ok) return Array.from({ length: n - from }, (_, i) => from + i);
   }
   return [];
+}
+
+/** The editor's body of a box (half its length, half its width) and a circle's radius. */
+const EDITOR_BOX = { half: 20, across: 7 };
+const EDITOR_RADIUS = 14;
+
+/**
+ * The marks of `sample` (`marksOf`) as drawn into the part the editor shows: in the frame of its
+ * body (x along its axis, y across, from the body's middle), the writer's box stretched onto the
+ * editor's, a circle scaled to its; null where its marks are not apart or its body is not found.
+ */
+export function marksInto(sample: SymbolSample): Stroke[] | null {
+  const marks = marksOf(sample);
+  if (!marks.length) return null;
+  const frame = frameOf(sample);
+  const body = sample.strokes.filter((_, i) => !marks.includes(i));
+  const across = perp(frame.axis);
+  let centre: XY;
+  let scale: XY;
+  if (MARKED_BOX.has(sample.kind)) {
+    const box = readSymbols(body).chosen.find((r) => r.kind === 'resistor');
+    if (!box) return null;
+    const pieces = piecesOf(body);
+    const points = box.pieces.flatMap((k) => pointsOf(pieces[k]));
+    centre = box.centre;
+    const half = Math.max(...points.map((p) => Math.abs(dot(sub(p, centre), frame.axis))));
+    // Across from the strokes themselves: a zigzag's piece is its two ends.
+    const own = [...new Set(box.pieces.flatMap((k) => pieces[k].strokes))].flatMap((i) => body[i]).filter((p) => Math.abs(dot(sub(p, centre), frame.axis)) <= half);
+    const side = Math.max(...own.map((p) => Math.abs(dot(sub(p, centre), across))));
+    scale = { x: EDITOR_BOX.half / half, y: EDITOR_BOX.across / side };
+  } else {
+    const ring = piecesOf(body).find((p) => p.type === 'ellipse');
+    if (!ring || ring.type !== 'ellipse') return null;
+    centre = ring.ellipse.center;
+    const r = EDITOR_RADIUS / ((ring.ellipse.rx + ring.ellipse.ry) / 2);
+    scale = { x: r, y: r };
+  }
+  const first = sample.strokes[marks[0]][0].t;
+  return marks.map((i) =>
+    sample.strokes[i].map((p) => {
+      const d = sub(p, centre);
+      return { ...p, x: dot(d, frame.axis) * scale.x, y: dot(d, across) * scale.y, t: p.t - first };
+    }),
+  );
+}
+
+/** `sample`'s body at the editor's size (80 px from lead end to lead end), along x, its middle at `centre`; null where its marks are not apart. */
+export function bodyAlone(sample: SymbolSample, centre: XY): Stroke[] | null {
+  const marks = marksOf(sample);
+  if (!marks.length) return null;
+  const frame = frameOf(sample);
+  const k = 80 / frame.length;
+  return sample.strokes
+    .filter((_, i) => !marks.includes(i))
+    .map((s) => s.map((p) => {
+      const d = sub(p, frame.mid);
+      return { ...p, x: centre.x + dot(d, frame.axis) * k, y: centre.y + dot(d, perp(frame.axis)) * k };
+    }));
 }
 
 /**
@@ -212,6 +276,14 @@ function drawing(target: readonly EditorElement[], samples: readonly SymbolSampl
       return add(centre, times(add(times(u, dot(d, frame.axis)), times(perp(u), flip * dot(d, across0))), f));
     };
     placedSample(sample, map, pins);
+    const drawnPart = parts[parts.length - 1];
+    const local = drawnPart.marks.length ? marksInto(sample) : null;
+    if (local) {
+      // Mirrored where the sample is (a wiper on the file's side).
+      drawnPart.local = local.map((stroke) => stroke.map((p) => ({ ...p, y: flip * p.y })));
+      drawnPart.u = u;
+      drawnPart.centre = centre;
+    }
     drawnPin.set(pointKey(pins.a), map(frame.ends[0]));
     drawnPin.set(pointKey(pins.b), map(frame.ends[1]));
     if (pins.wiper) {
@@ -269,10 +341,20 @@ const reversed = (stroke: Stroke): Stroke => {
   return [...stroke].reverse().map((p) => ({ ...p, t: from + to - p.t }));
 };
 
-/** A composed circuit drawn as a hand draws one, and the batches it is read in (indices into the strokes). */
+/**
+ * Marks drawn into a part already read: in the part's own frame (`DrawnPart.local`), placed into
+ * the part read nearest to `near` when the batch is read, as a hand draws into what it sees.
+ */
+export interface MarksBatch {
+  local: Stroke[];
+  u: XY;
+  near: XY;
+}
+
+/** A composed circuit drawn as a hand draws one, and the batches it is read in (indices into the strokes, or marks). */
 export interface InOrder {
   strokes: Stroke[];
-  batches: number[][];
+  batches: (number[] | MarksBatch)[];
 }
 
 /**
@@ -280,7 +362,7 @@ export interface InOrder {
  * part in the file's order, each a batch; after each part the wires that can be drawn from what is
  * there, each a batch of its own, from its end on a pin or a wire. With half the seeds a wire is
  * drawn once one end is there (part, wire, part), else once both are. With half the seeds a body's
- * marks are drawn after its wires, as a batch of their own.
+ * marks are drawn after its wires, as a batch of their own, into the part read (`MarksBatch`).
  */
 export function composedInOrder(target: readonly EditorElement[], samples: readonly SymbolSample[], seed: number): InOrder | null {
   const drawn = drawing(target, samples, seed);
@@ -288,7 +370,7 @@ export function composedInOrder(target: readonly EditorElement[], samples: reado
   const rnd = random(seed * 7919 + 13);
   const eager = rnd() < 0.5;
   const strokes: Stroke[] = [];
-  const batches: number[][] = [];
+  const batches: (number[] | MarksBatch)[] = [];
   let t0 = 0;
   const emit = (batch: Stroke[]) => {
     if (!batch.length) return;
@@ -318,11 +400,11 @@ export function composedInOrder(target: readonly EditorElement[], samples: reado
     }
   };
   for (const part of drawn.parts) {
-    const apart = part.marks.length > 0 && rnd() < 0.5;
+    const apart = !!part.local && rnd() < 0.5;
     emit(part.strokes.filter((i) => !apart || !part.marks.includes(i)).map((i) => drawn.strokes[i]));
     for (const key of part.pins) pins.add(key);
     wiresNow();
-    if (apart) emit(part.marks.map((i) => drawn.strokes[i]));
+    if (apart) batches.push({ local: part.local!, u: part.u!, near: part.centre! });
   }
   for (const wire of left) emit([drawn.strokes[wire.stroke]]);
   return { strokes, batches };
@@ -356,6 +438,27 @@ export interface ComposedScore {
   misses: ('split' | 'merged' | 'missing')[];
 }
 
+/** `drawn` read batch by batch with `ink`, as the editor reads it; marks drawn into the part read nearest where its body was drawn. */
+export function readInOrder(drawn: InOrder, ink: InkAdapter<EditorElement>): LiveState {
+  const strokes = [...drawn.strokes];
+  let state = LIVE_START;
+  for (const batch of drawn.batches) {
+    let fresh: number[];
+    if (Array.isArray(batch)) fresh = batch;
+    else {
+      const parts = state.elements.filter((e) => e.kind !== 'wire' && e.kind !== 'ink');
+      if (!parts.length) continue;
+      const part = parts.reduce((x, y) => (Math.hypot(y.x - batch.near.x, y.y - batch.near.y) < Math.hypot(x.x - batch.near.x, x.y - batch.near.y) ? y : x));
+      const last = strokes[strokes.length - 1];
+      const t0 = (last?.[last.length - 1]?.t ?? 0) + 1500;
+      const { u } = batch;
+      fresh = batch.local.map((s) => strokes.push(s.map((p) => ({ ...p, x: part.x + u.x * p.x - u.y * p.y, y: part.y + u.y * p.x + u.x * p.y, t: p.t + t0 }))) - 1);
+    }
+    state = liveRead(state, fresh, strokes, ink).state;
+  }
+  return state;
+}
+
 /**
  * Every circuit of `files` composed from `samples` with every seed, read with `params` and scored:
  * as one batch, or `inOrder` batch by batch as the editor reads them (`composedInOrder`).
@@ -369,7 +472,7 @@ export function composedScores(files: readonly NamedCircuit[], samples: readonly
       if (inOrder) {
         const drawn = composedInOrder(elements, samples, seed);
         if (!drawn) continue;
-        got = replayed(drawn.strokes, drawn.batches.map((strokes) => ({ strokes, again: false })), ink).elements;
+        got = readInOrder(drawn, ink).elements;
       } else {
         const strokes = composed(elements, samples, seed);
         if (!strokes) continue;

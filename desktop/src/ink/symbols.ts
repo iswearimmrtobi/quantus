@@ -1010,3 +1010,56 @@ export function readSymbols(strokes: readonly Stroke[], zoom = 1, params: InkPar
   const all = symbols(pieces, zoom, params);
   return { pieces, all, chosen: chosenSymbols(all, params) };
 }
+
+/** A part already placed, as marks drawn into it see it: a box or a circle, its middle, its axis (pin a to pin b) and its size. */
+export interface PlacedBody {
+  shape: 'box' | 'circle';
+  centre: XY;
+  u: XY;
+  /** Half its length along the axis (a circle's radius), and its width across. */
+  half: number;
+  width: number;
+  /** How far out its pins lie from the middle. */
+  reach: number;
+  /** A mark it has already (a circle's ~), read with the new ones. */
+  sine?: boolean;
+}
+
+/**
+ * What `strokes` drawn into a part already placed make of it (C4d): a box with a fill, a wiper, a
+ * Z or a P; a circle with +/−, a line, a ~ or an arrow. The body is the placed part's, so only the
+ * marks are read, by the rules that read them drawn with a body; every stroke must be part of a
+ * mark. Null where they make nothing more of it.
+ */
+export function marked(placed: PlacedBody, strokes: readonly Stroke[], zoom = 1, params: InkParams = INK_PARAMS): SymbolReading | null {
+  const tol = params.joinGap / zoom;
+  const pieces = piecesOf(strokes, zoom, params);
+  if (!pieces.length) return null;
+  const frame: Frame = { c: placed.centre, u: placed.u };
+  let all: Piece[] = pieces;
+  let bodies: Body[];
+  if (placed.shape === 'box') {
+    const body: Body = { kind: 'resistor', style: 'box', frame, half: placed.half, width: placed.width, score: 1, pieces: [] };
+    // A P where one shows, a Z where a mark of some size is no P; a dot is no letter.
+    const letter = letterIn(pieces, pieces.map((_, k) => k));
+    const extent = boxOf(pieces.flatMap((p) => pointsOf(p)));
+    const sized = Math.max(extent.w, extent.h) >= 0.4 * placed.width;
+    bodies = dressed(body, pieces, new Set(), tol).filter((b) => (b.kind !== 'impedance' || (sized && letter !== 'P')) && (b.kind !== 'powerLoad' || letter === 'P'));
+  } else {
+    // The circle and its leads, as pieces of strokes not drawn: the marks read against them.
+    const r = placed.half;
+    const k = pieces.length;
+    const lead = (side: number): Piece => ({ type: 'segment', strokes: [-2 - (side > 0 ? 1 : 0)], a: world(frame, { x: side * r, y: 0 }), b: world(frame, { x: side * placed.reach, y: 0 }) });
+    all = [...pieces, { type: 'ellipse', strokes: [-1], ellipse: { center: placed.centre, rx: r, ry: r, angle: 0 } }, lead(-1), lead(1)];
+    if (placed.sine) {
+      const sine = Array.from({ length: 9 }, (_, i) => ({ x: placed.centre.x + r * (-0.6 + 0.15 * i), y: placed.centre.y - 0.4 * r * Math.sin((Math.PI * i) / 4) }));
+      all.push({ type: 'mark', strokes: [-4], points: sine, scribble: false });
+    }
+    bodies = circles(all, (j) => all[j].strokes, tol, zoom, params).filter((b) => b.pieces.includes(k) && b.kind !== 'terminal');
+  }
+  // Every stroke drawn is the marks': a piece of a head beside the arrow's tip may be left over.
+  const best = bodies
+    .filter((b) => b.kind !== 'resistor' && strokes.every((_, i) => b.pieces.some((k) => all[k].strokes.includes(i))))
+    .sort((x, y) => y.score - x.score)[0];
+  return best ? finished(best, all, new Set(), tol, params) : null;
+}

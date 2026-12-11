@@ -135,6 +135,11 @@ export interface InkParams {
    * lines above the pins it runs between is drawn so.
    */
   tidyStep: number;
+  /**
+   * Marks drawn into a part already placed (C4d) are read at this many times the zoom: the editor's
+   * parts are about half the size hands draw symbols at (the writers' 2 to 3), so the marks too.
+   */
+  markZoom: number;
 }
 
 /** The defaults: RInk's thresholds where it has them; tune them with the corpus. */
@@ -191,4 +196,5 @@ export const INK_PARAMS: InkParams = {
   placeLanding: 40,
   tidyReach: 40,
   tidyStep: 20,
+  markZoom: 2,
 };

@@ -3,13 +3,13 @@ import { clusters } from '../ink/batch';
 import { INK_PARAMS, type InkParams } from '../ink/params';
 import { primitives } from '../ink/primitives';
 import { distance, pathLength, type Stroke, type XY } from '../ink/strokes';
-import { readSymbols, type Piece, type SymbolReading } from '../ink/symbols';
+import { marked, readSymbols, type Piece, type SymbolReading } from '../ink/symbols';
 import { GRID, pointKey, snap, type Point, type Rect } from '../schematic/geometry';
 import { drawnWire, endOn, joinedAtCrossing, wireEnd, wireVertices } from '../schematic/inkWires';
 import type { InkAdapter, PartKit } from '../schematic/kit';
 import { insertedIntoWire, mergedWires } from '../schematic/wiring';
 import { openPinNear, tidied } from './inkTidy';
-import { body, freshId, type EditorElement, type EditorKind } from './model';
+import { body, freshId, HALF, type EditorElement, type EditorKind } from './model';
 
 /**
  * The electronics and Kirchhoff editors' ink (`circuitKit`'s `ink`). Each cluster of a batch is read
@@ -226,6 +226,64 @@ export function readCluster(cluster: Stroke[], elements: EditorElement[], kit: K
   return { elements: tidiedMerged(elements, next, kit, params), read: cluster.filter((_, i) => !rest.includes(i)), parts: chosen.length > 0 };
 }
 
+/** The parts marks drawn into them change (C4d): their shape, and what they may become. */
+const MARKED: Partial<Record<EditorKind, { shape: 'box' | 'circle'; into: EditorKind[] }>> = {
+  resistor: { shape: 'box', into: ['inductor', 'potentiometer', 'impedance', 'powerLoad'] },
+  // An AC source is read with its ~, so an arrow beside it reads as an AC current source.
+  acVoltageSource: { shape: 'circle', into: ['acCurrentSource'] },
+  currentSource: { shape: 'circle', into: ['acCurrentSource'] },
+};
+/** A source that has a mark already, and the kind a second mark reads as alone: what the two make. */
+const SECOND_MARK: Partial<Record<EditorKind, Partial<Record<EditorKind, EditorKind>>>> = {
+  currentSource: { acVoltageSource: 'acCurrentSource' },
+};
+/** Where the marks of a part may be drawn: a box's out across to a wiper drawn on beyond its pin, a circle's out to an arrow beside it (radii). */
+const MARK_REACH = { box: 2 * HALF, circle: 2.8 };
+
+/**
+ * A cluster drawn into a part already placed, read as its marks (`marked`): the drawing with the
+ * part changed into what they make of it, at the same place, so its wires stay joined; a wiper
+ * drawn out beyond its pin a wire from it. Null where the cluster lies in no part a mark changes, or
+ * makes nothing of it.
+ */
+export function markedPart(cluster: Stroke[], elements: EditorElement[], kit: Kit, zoom = 1, params: InkParams = INK_PARAMS): ClusterReading | null {
+  const points = cluster.flat();
+  const candidates = elements.flatMap((part) => {
+    const shape = MARKED[part.kind]?.shape;
+    if (!shape || !Number.isInteger(part.rotation)) return [];
+    const angle = (part.rotation * Math.PI) / 2;
+    const u = { x: Math.round(Math.cos(angle)), y: Math.round(Math.sin(angle)) };
+    const { w, h } = body(part);
+    const [half, width] = part.rotation % 2 ? [h / 2, w] : [w / 2, h];
+    const at = (p: XY) => ({ x: (p.x - part.x) * u.x + (p.y - part.y) * u.y, y: -(p.x - part.x) * u.y + (p.y - part.y) * u.x });
+    const inZone = (p: XY) => {
+      const q = at(p);
+      return shape === 'box' ? Math.abs(q.x) <= half + GRID / 2 && Math.abs(q.y) <= MARK_REACH.box : Math.hypot(q.x, q.y) <= MARK_REACH.circle * half;
+    };
+    if (!points.every(inZone)) return [];
+    return [{ part, shape, u, half, width }];
+  });
+  if (!candidates.length) return null;
+  const { part, shape, u, half, width } = candidates.reduce((x, y) => (Math.hypot(y.part.x - points[0].x, y.part.y - points[0].y) < Math.hypot(x.part.x - points[0].x, x.part.y - points[0].y) ? y : x));
+  const reading = marked({ shape, centre: { x: part.x, y: part.y }, u, half, width, reach: HALF, sine: part.kind === 'acVoltageSource' }, cluster, zoom * params.markZoom, params);
+  if (!reading || reading.score < params.symbolMinScore) return null;
+  const read = reading.kind as EditorKind;
+  const kind = SECOND_MARK[part.kind]?.[read] ?? read;
+  if (!MARKED[part.kind]?.into.includes(kind) || !kit.palette.includes(kind)) return null;
+  // The pins stay where they are: a source's arrow or signs along its axis, either way.
+  const rotation = kind === 'potentiometer' || read === kind ? reading.rotation : part.rotation;
+  if (rotation % 2 !== part.rotation % 2) return null;
+  const rest = elements.filter((e) => e !== part);
+  const changed: EditorElement = { id: freshId(rest, kind), kind, x: part.x, y: part.y, rotation };
+  let next = [...rest, changed];
+  const wiper = kit.pins(changed)[2];
+  if (wiper && reading.wiperEnd && Math.hypot(reading.wiperEnd.x - part.x, reading.wiperEnd.y - part.y) > HALF + GRID / 2) {
+    const drawn = drawnWire([wiper, reading.wiperEnd], next, kit, params);
+    if (drawn) next = [...next, drawn];
+  }
+  return { elements: tidiedMerged(elements, next, kit, params), read: cluster, parts: true };
+}
+
 /** `next`, read from `elements`, with its new wires tidied (`tidied`) and merged as on pointer-up. */
 function tidiedMerged(elements: EditorElement[], next: EditorElement[], kit: Kit, params: InkParams): EditorElement[] {
   const tidy = tidied(elements, next, kit, params);
@@ -241,7 +299,7 @@ export function circuitInk(kit: Kit, params: InkParams = INK_PARAMS): InkAdapter
       let flash: TextKey | undefined;
       let settled = false;
       for (const cluster of clusters(batch.filter((stroke) => stroke.length), zoom, params)) {
-        const reading = readCluster(cluster, next, kit, zoom, params);
+        const reading = markedPart(cluster, next, kit, zoom, params) ?? readCluster(cluster, next, kit, zoom, params);
         next = reading.elements;
         ghosts.push(...reading.read);
         flash = reading.flash ?? flash;

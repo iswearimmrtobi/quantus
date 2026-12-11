@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Stroke } from '../ink/strokes';
-import { box, circle, dot, line, polyline } from '../ink/synthetic';
+import { arrow, box, circle, dot, handDrawn, head, line, polyline, zigzag } from '../ink/synthetic';
 import { strokesOf, type CorpusFile } from '../capture/corpus';
 import { onPath, pointKey, wirePoints, withPath } from '../schematic/geometry';
 import type { PartKit } from '../schematic/kit';
@@ -165,6 +165,69 @@ describe('circuit ink: parts', () => {
     const full = parts.read(ring, [w, terminal('A', 0, 0), terminal('B', 0, 200)], { zoom: 1 });
     expect(full.elements.at(-1)?.kind).toBe('ink');
     expect(full.flash).toBe('ink.twoTerminals');
+  });
+});
+
+describe('circuit ink: marks drawn into a part', () => {
+  const kit = circuitKit(['resistor', 'inductor', 'potentiometer', 'impedance', 'powerLoad', 'acVoltageSource', 'currentSource', 'acCurrentSource']);
+  const marks = circuitInk(kit);
+  const hand = (seed: number) => ({ seed, wobble: 0.6, jitter: 0.25 });
+  const part = (id: string, kind: EditorKind, rotation = 0): EditorElement => ({ id, kind, x: 200, y: 200, rotation });
+  /** A point of a part at (200, 200) turned by `rotation`, from its own coordinates. */
+  const T = (x: number, y: number, rotation = 0) => {
+    const a = (rotation * Math.PI) / 2;
+    return { x: 200 + x * Math.round(Math.cos(a)) - y * Math.round(Math.sin(a)), y: 200 + x * Math.round(Math.sin(a)) + y * Math.round(Math.cos(a)) };
+  };
+  const wired = [part('R1', 'resistor'), { ...withPath({ id: 'W1', kind: 'wire', x: 0, y: 0, rotation: 0 } as EditorElement, [{ x: 100, y: 200 }, { x: 160, y: 200 }]) }];
+  const after = (strokes: Stroke[], elements: EditorElement[] = wired) => marks.read(strokes, elements, { zoom: 1 });
+  const kindsOf = (elements: EditorElement[]) => elements.filter((e) => e.kind !== 'wire').map((e) => e.kind);
+
+  it('makes a resistor filled afterwards an inductor, in its place, its wire still on its pin', () => {
+    const reading = after([zigzag(T(-17, 0), T(17, 0), 9, 5, hand(1))]);
+    expect(kindsOf(reading.elements)).toEqual(['inductor']);
+    const inductor = reading.elements.find((e) => e.kind === 'inductor')!;
+    expect([inductor.x, inductor.y, inductor.rotation]).toEqual([200, 200, 0]);
+    expect(reading.elements.find((e) => e.kind === 'wire')).toBeDefined();
+    expect(reading.settled).toBe(true);
+  });
+
+  it('makes a resistor turned upright and filled an inductor turned the same', () => {
+    const reading = after([zigzag(T(-17, 0, 1), T(17, 0, 1), 9, 5, hand(2))], [part('R1', 'resistor', 1)]);
+    expect(reading.elements.map((e) => [e.kind, e.rotation])).toEqual([['inductor', 1]]);
+  });
+
+  it('makes a resistor with a wiper drawn to it a potentiometer, its wiper drawn on a wire', () => {
+    const reading = after([line(T(0, -75), T(0, -9), hand(3)), later(head(T(0, -75), T(0, -8), 6, hand(4)), 300)]);
+    expect(kindsOf(reading.elements)).toEqual(['potentiometer']);
+    const wire = reading.elements.filter((e) => e.kind === 'wire').map((e) => wirePoints(e));
+    expect(wire).toContainEqual([{ x: 200, y: 160 }, { x: 200, y: 120 }]);
+  });
+
+  it('makes a resistor with a Z in it an impedance, and with a P a power load', () => {
+    const z = polyline([T(-4, -4), T(4, -4), T(-4, 4), T(4, 4)], hand(5));
+    expect(kindsOf(after([z]).elements)).toEqual(['impedance']);
+    // A P's stem drawn down and back up, then its bowl.
+    const stem = polyline([T(-3, -6), T(-3, 6), T(-3, -6)], hand(6));
+    const bowl = handDrawn((t) => ({ x: 197 + 6 * Math.sin(Math.PI * t), y: 194 + 6 * t }), hand(11));
+    expect(kindsOf(after([stem, later(bowl, 300)]).elements)).toEqual(['powerLoad']);
+  });
+
+  it('makes an AC voltage source with an arrow beside it an AC current source', () => {
+    const reading = after([arrow(T(-9, -22), T(9, -22), 5, hand(7))], [part('V1', 'acVoltageSource')]);
+    expect(kindsOf(reading.elements)).toEqual(['acCurrentSource']);
+  });
+
+  it('makes a current source with a ~ in it an AC current source', () => {
+    const sine = handDrawn((t) => ({ x: 191 + 18 * t, y: 200 - 7 * Math.sin(2 * Math.PI * t) }), { ...hand(8), wobble: 0.2 });
+    const reading = after([sine], [part('I1', 'currentSource')]);
+    expect(kindsOf(reading.elements)).toEqual(['acCurrentSource']);
+  });
+
+  it('leaves a part a mark makes nothing of, and a wire drawn from its pin', () => {
+    expect(kindsOf(after([dot(T(0, 0), hand(9))]).elements)).toEqual(['resistor', 'ink']);
+    const reading = after([line(T(42, 0), T(100, 0), hand(10))]);
+    expect(kindsOf(reading.elements)).toEqual(['resistor']);
+    expect(reading.elements.filter((e) => e.kind === 'wire')).toHaveLength(2);
   });
 });
 
