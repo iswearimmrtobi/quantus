@@ -388,7 +388,13 @@ mid-height, stay apart.
   two to five pieces (a V, or a cup drawn round) wholly within 40 % of the shaft of its tip, at the
   body; with a head, the gap is measured from the head's point nearest the body. Or an arrow drawn
   slantwise through the body.
-- **Zigzags and coils:** resistors and inductors, as they are.
+- **Zigzags and coils:** resistors and inductors, as they are, at least `symbolMinSize` long. A
+  coil's arcs are round and a zigzag's teeth sharp (`roundness`: the turn at each top over an eighth
+  of the period, on the side the stroke swings farthest from its ends' line, and at the other
+  turns; only for teeth ten resampling steps apart or more): a zigzag whose tops turn less than
+  `roundTop` (40°) is no zigzag, a coil whose rounder side turns `sharpTooth` (60°) or more is no
+  coil (a zigzag drawn to one side), and past round arcs a coil's cusps may overshoot the line by
+  `coilCusp` (60 % of the reach).
 - **Circles** (an ellipse, `ry/rx` at least 0.55), by what is inside:
 
   | Inside | Part |
@@ -418,18 +424,18 @@ mid-height, stay apart.
 `leadAngle` (30°); a square box or a circle without a drawn axis takes the axis with more leads. The
 rotation comes from the axis (45° only for a resistor), from the wiper (local −y), or from a
 ground's direction to its bars; kinds without polarity are turned by a half turn at most. A reading
-loses up to 40 % off an axis, and gains for each drawn lead.
+loses up to 40 % off an axis (a resistor, which may be turned by 45° and is at most 22.5° off, up to
+20 %: a hand draws 45° shallow or steep), and gains for each drawn lead.
 
 **Measured** (`symbols.test.ts`): every kind and style of the capture script, at every quarter
 turn, three sizes and three seeds (`syntheticSymbols.ts`), a box as the wire running into it and a U,
 resistors at 45°, a coil drawn on in the wire's stroke. On the 8 recorded circuits, which the rules
 were tuned on: 36 of 38 parts, one extra (the coil drawn in two strokes, its first stroke read as a
 zigzag and the L beside it as a wiper); missed are that coil and a small box drawn loosely. On the
-iPad `symbols` sessions (pen, Safari; tuned on too): 103 of 111 of tobifrosch's, and 102 of 111 of
+iPad `symbols` sessions (pen, Safari; tuned on too): 103 of 111 of tobifrosch's, and 106 of 111 of
 James's, the second writer, who draws about two thirds as large (81 unseen, before the flicks, heavy
-bars, hooks, short wipers and shafts through a circle were read). Missed of James's: three
-resistors at 45° (few, uneven teeth), two filled boxes with the wire drawn through them, a coil of
-open arcs (read as a zigzag), a Z read as a P, a sawtooth zigzag with a cupped head, and a
+bars, hooks, short wipers, shafts through a circle, round arcs and shallow 45° were read). Missed
+of James's: two filled boxes with the wire drawn through them, a Z read as a P, a sawtooth zigzag with a cupped head, and a
 potentiometer drawn without its wiper. A whole circuit reads in 4 to 18 ms (on the development machine).
 
 ---

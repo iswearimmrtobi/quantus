@@ -686,7 +686,7 @@ when the host gives none. Ink uses it:
     (100 of 111 read, `design/ink.md` §4.6).
   - A second writer, James (iPad, 2026-12-11): `glyphs`, `labels`, `symbols`. Unseen, the symbol
     rules read 81 of 111 (73 %); `symbols` on the template side to tune them, `glyphs` and `labels` on
-    the test side. Tuned: 102 of his 111, 103 of tobifrosch's (`design/ink.md` §4.6).
+    the test side. Tuned: 106 of his 111, 103 of tobifrosch's (`design/ink.md` §4.6).
 - [ ] `test/ink/split.json`: one Windows and one Linux session for templates, the others for tests.
 - [ ] Commit the JSON (expected size: a few MB, uncompressed).
 - [ ] In `plans/plans.md`, tick stage B.

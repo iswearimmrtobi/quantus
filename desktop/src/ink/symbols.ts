@@ -580,12 +580,13 @@ function letterIn(pieces: readonly Piece[], within: readonly number[]): 'Z' | 'P
   return z === p ? null : z ? 'Z' : 'P';
 }
 
-/** Zigzags and coils: resistors and inductors. */
-function strokeBodies(pieces: readonly Piece[]): Body[] {
+/** Zigzags and coils: resistors and inductors; no shorter than `symbolMinSize` (a letter's squiggle). */
+function strokeBodies(pieces: readonly Piece[], zoom: number, params: InkParams): Body[] {
   const out: Body[] = [];
   pieces.forEach((p, k) => {
     if (p.type !== 'zigzag' && p.type !== 'coil') return;
     const { from, to } = p.fit;
+    if (distance(from, to) < params.symbolMinSize / zoom) return;
     const frame = { c: mid(from, to), u: unit(sub(to, from)) };
     const width = p.type === 'zigzag' ? 2 * p.fit.amplitude : 4 * p.fit.radius;
     const kind = p.type === 'zigzag' ? 'resistor' : 'inductor';
@@ -952,8 +953,10 @@ function finished(body: Body, pieces: readonly Piece[], taken: ReadonlySet<numbe
   }
   // A potentiometer's axis follows its wiper: pin a on the left of the wiper's way out.
   if (body.wiper && dot(perp(body.wiper), u) < 0) swap();
+  // A resistor may be turned by 45° too, so it is at most 22.5° off; a hand draws 45° shallow or
+  // steep, so it loses only half as fast (up to 20 %).
   const step = body.kind === 'resistor' ? Math.PI / 8 : Math.PI / 4;
-  const upright = 1 - (0.4 * Math.min(turned.error, step)) / step;
+  const upright = 1 - (0.4 * Math.min(turned.error, step)) / (Math.PI / 4);
   const leadBonus = body.kind === 'ground' || body.kind === 'terminal' ? 1 : 0.85 + 0.075 * (leads.filter(Boolean).length);
   return {
     kind: body.kind,
@@ -979,7 +982,7 @@ export function symbols(pieces: readonly Piece[], zoom = 1, params: InkParams = 
   const fill = new Set(boxed.filter((b) => b.style === 'filled-box').flatMap((b) => b.pieces));
   const bodies: Body[] = [
     ...boxed,
-    ...strokeBodies(pieces)
+    ...strokeBodies(pieces, zoom, params)
       .filter((b) => !b.pieces.some((k) => fill.has(k)))
       .flatMap((b) => dressed(b, pieces, new Set(), tol)),
     ...circles(pieces, strokes, tol, zoom, params),

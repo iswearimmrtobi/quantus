@@ -49,7 +49,7 @@ that Safari names the iPad in its user agent. Safari sends most points twice and
 
 **The second writer** (`james-2026-12-11-ios-*`, pen, Safari on the iPad): `glyphs`, `labels` and
 `symbols`. Before tuning, the symbol rules read 81 of his 111 symbols (73 %, against 100 of 111 for
-the sessions they were tuned on); his `symbols` then went to the template side for the tuning (102
+the sessions they were tuned on); his `symbols` then went to the template side for the tuning (106
 of 111 after it), his `glyphs` and `labels` to the test side.
 
 ## Format

@@ -66,6 +66,12 @@ export interface InkParams {
   coilMinLoops: number;
   /** Coil: between loops the stroke comes back within this fraction of its reach from the line. */
   coilBack: number;
+  /** Zigzag and coil: tops turning less than this (radians, see `sharpness`) are round, a coil's arcs. */
+  roundTop: number;
+  /** Coil: a row whose rounder side still turns this much (radians) is a zigzag's teeth. */
+  sharpTooth: number;
+  /** Coil: past round arcs, a cusp may overshoot the line by this fraction of the reach. */
+  coilCusp: number;
   /** Arrow: a barb reaches at most this fraction of the shaft. */
   arrowHead: number;
   /** Arrow: a barb points back along the shaft within this angle, radians. */
@@ -129,6 +135,9 @@ export const INK_PARAMS: InkParams = {
   zigzagIrregularity: 0.6,
   coilMinLoops: 3,
   coilBack: 0.35,
+  roundTop: (40 * Math.PI) / 180,
+  sharpTooth: (60 * Math.PI) / 180,
+  coilCusp: 0.6,
   arrowHead: 0.6,
   arrowAngle: (70 * Math.PI) / 180,
   arrowTipNear: 0.12,

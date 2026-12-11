@@ -324,6 +324,45 @@ export function swings(points: readonly XY[], params: InkParams = INK_PARAMS, ce
   return { a, b, length, along, across, extremes };
 }
 
+/**
+ * How sharp the tops of a row are, in radians: the mean turn at each top between the stroke a short
+ * way (an eighth of the period, along the line) before it and after it. A zigzag's teeth turn
+ * nearly all their angle there; a coil's round arcs only a little.
+ */
+export function sharpness(points: readonly XY[], s: Swings, tops: readonly number[]): number {
+  const period = tops.length > 1 ? (s.along[tops[tops.length - 1]] - s.along[tops[0]]) / (tops.length - 1) : s.length;
+  const reach = 0.125 * period;
+  const turns = tops.map((t) => {
+    let [i, j] = [t, t];
+    while (i > 0 && distance(points[i - 1], points[t]) <= reach) i--;
+    while (j < points.length - 1 && distance(points[j + 1], points[t]) <= reach) j++;
+    if (i === t || j === t) return 0;
+    const [u, v] = [sub(points[t], points[i]), sub(points[j], points[t])];
+    return Math.abs(Math.atan2(u.x * v.y - u.y * v.x, u.x * v.x + u.y * v.y));
+  });
+  return mean(turns);
+}
+
+/**
+ * The sharpness (`sharpness`) of the tops on the side the stroke swings farthest from the line
+ * between its ends, and of its other turns: a coil's arcs are round and its cusps sharp, a
+ * zigzag's teeth sharp on both sides. Null without a row of two tops, or when they are closer than
+ * ten resampling steps.
+ */
+export function roundness(points: readonly XY[], params: InkParams = INK_PARAMS): { tops: number; others: number } | null {
+  const s = swings(points, params);
+  if (!s || s.extremes.length < 3) return null;
+  const reach = Math.max(...s.across.map(Math.abs));
+  const big = s.extremes.reduce((b, e) => (Math.abs(s.across[e]) > Math.abs(s.across[b]) ? e : b), s.extremes[0]);
+  const side = Math.sign(s.across[big]);
+  const tops = s.extremes.filter((e) => s.across[e] * side >= params.peakReach * reach);
+  const others = s.extremes.filter((e) => !tops.includes(e));
+  if (tops.length < 2) return null;
+  // Teeth only a few resampled points wide are rounded by the smoothing: too small to tell.
+  if ((s.along[tops[tops.length - 1]] - s.along[tops[0]]) / (tops.length - 1) < 10 * params.spacing) return null;
+  return { tops: sharpness(points, s, tops), others: others.length ? sharpness(points, s, others) : Math.PI };
+}
+
 /** The body of a row of evenly spaced swings at `at` (along the line), half a spacing past each end. */
 function bodyOf(s: Swings, at: readonly number[]): { from: XY; to: XY } {
   const half = at.length > 1 ? (at[at.length - 1] - at[0]) / (at.length - 1) / 2 : 0;
@@ -370,6 +409,9 @@ export function fitZigzag(points: readonly XY[], params: InkParams = INK_PARAMS)
   // A zigzag starts or ends on its middle line (where its leads go on); a coil's arcs, measured
   // from their middle, swing to both sides too, but its ends lie on the baseline, a whole reach off.
   if (Math.min(Math.abs(off(0)), Math.abs(off(s.across.length - 1))) > 0.5 * mean(reaches)) return null;
+  // Round tops on the side it swings farthest to are a coil's arcs, not teeth.
+  const round = roundness(points, params);
+  if (round && round.tops < params.roundTop) return null;
   // Evenness from peak to peak, which does not hang on where the middle line lies.
   const heights = peaks.slice(1).map((p, k) => Math.abs(s.across[p] - s.across[peaks[k]]));
   const score = clamp01(1 - spread(gaps) / params.zigzagIrregularity) * clamp01(1 - spread(heights) / params.zigzagIrregularity);
@@ -391,8 +433,13 @@ export function fitCoil(points: readonly XY[], params: InkParams = INK_PARAMS): 
   const tops = s.extremes.filter((i) => s.across[i] * side >= params.peakReach * reach);
   const others = s.extremes.filter((i) => s.across[i] * side < params.peakReach * reach);
   if (tops.length < params.coilMinLoops) return null;
-  // Between two tops the stroke comes back near the line, and never swings to the other side.
-  if (others.some((i) => s.across[i] * side < -params.coilBack * reach)) return null;
+  // Teeth sharp on both sides are a zigzag's, drawn to one side.
+  const round = roundness(points, params);
+  if (round && Math.min(round.tops, round.others) >= params.sharpTooth) return null;
+  // Between two tops the stroke comes back near the line, and never swings to the other side; past
+  // round arcs, a cusp may overshoot it.
+  const over = round && round.tops < params.roundTop ? params.coilCusp : params.coilBack;
+  if (others.some((i) => s.across[i] * side < -over * reach)) return null;
   if (others.some((i) => s.across[i] * side > params.coilBack * reach)) return null;
   const at = tops.map((i) => s.along[i]);
   const gaps = at.slice(1).map((v, k) => v - at[k]);
