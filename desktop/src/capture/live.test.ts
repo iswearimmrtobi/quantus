@@ -4,10 +4,12 @@ import { drawnSymbol } from '../ink/syntheticSymbols';
 import { line } from '../ink/synthetic';
 import type { Stroke } from '../ink/strokes';
 import { strokesOf, type CorpusFile, type Sample } from './corpus';
-import { isRight, LIVE_START, liveInk, liveRead, modeOf, netsOf, replayed, scored, type Score } from './live';
+import { isRight, LIVE_START, liveInk, liveRead, modeOf, netDiff, netsOf, openPins, replayed, scored, type Score } from './live';
 
 /** The still drawings' score today: parts found and nets matched, never fewer. */
 const [FOUND, MATCHED] = [34, 14];
+/** The still drawings' open pins today, never more. */
+const OPEN = 13;
 
 const FILES = import.meta.glob('../../../test/circuits/*.json', { eager: true, import: 'default' });
 const file = (name: string) => fromFile(Object.entries(FILES).find(([path]) => path.endsWith(`/${name}.json`))![1]);
@@ -28,6 +30,21 @@ describe('scores', () => {
     expect(score).toMatchObject({ parts: 4, found: 3, extra: 1, nets: 3 });
     expect(score.matched).toBeLessThan(3);
     expect(isRight(score)).toBe(false);
+  });
+
+  it('tells where a net was read otherwise, and which pins are open', () => {
+    const divider = file('divider');
+    expect(openPins(divider)).toEqual([]);
+    expect(netDiff(divider, divider)).toEqual({ misses: [], open: [] });
+    // R2 taken out leaves R1's pin b alone; the net of the two resistors misses one, and the
+    // ground's net is read without a resistor, cut from it.
+    const withoutR2 = divider.filter((e) => e.id !== 'R2');
+    const diff = netDiff(withoutR2, divider);
+    expect(diff.open).toEqual(['R1.b']);
+    expect(diff.misses.map((m) => [m.net, m.how])).toEqual([
+      ['ground resistor voltageSource', 'split'],
+      ['resistor resistor', 'missing'],
+    ]);
   });
 
   it('takes the Kirchhoff editor for a circuit with terminals', () => {
@@ -68,6 +85,14 @@ const SESSIONS = Object.values(import.meta.glob<CorpusFile>('../../../test/ink/s
 const sampleTarget = (sample: Sample) => file(sample.prompt.text ?? '');
 const scoreLine = (name: string, score: Score) =>
   `${name}: ${score.found}/${score.parts} parts${score.extra ? `, ${score.extra} extra` : ''}, ${score.matched}/${score.nets} nets${isRight(score) ? ', right' : ''}`;
+/** Under a score: the nets read otherwise and the open pins. */
+const diffLines = (read: readonly EditorElement[], target: readonly EditorElement[]) => {
+  const { misses, open } = netDiff(read, target);
+  return [
+    ...misses.map((m) => `  ${m.how} [${m.net}]${m.read.length ? ` read as ${m.read.map((r) => `[${r}]`).join(' ')}` : ''}`),
+    ...(open.length ? [`  open pins: ${open.join(', ')}`] : []),
+  ].map((line) => `\n${line}`).join('');
+};
 
 describe('the corpus, scored', () => {
   it('reads the still circuit drawings', () => {
@@ -75,15 +100,18 @@ describe('the corpus, scored', () => {
     if (!samples.length) return;
     const scores = samples.map((sample) => {
       const target = sampleTarget(sample);
-      return { name: sample.prompt.text ?? '', score: scored(liveInk(modeOf(target)).read(strokesOf(sample), [], { zoom: 1 }).elements, target) };
+      const read = liveInk(modeOf(target)).read(strokesOf(sample), [], { zoom: 1 }).elements;
+      return { name: sample.prompt.text ?? '', score: scored(read, target), diff: diffLines(read, target), open: openPins(read).length };
     });
     const sum = (key: keyof Score) => scores.reduce((n, s) => n + s.score[key], 0);
+    const open = scores.reduce((n, s) => n + s.open, 0);
     console.log(
-      `still circuits: ${sum('found')}/${sum('parts')} parts, ${sum('extra')} extra, ${sum('matched')}/${sum('nets')} nets, ${scores.filter((s) => isRight(s.score)).length}/${scores.length} right\n` +
-        scores.map((s) => scoreLine(s.name, s.score)).join('\n'),
+      `still circuits: ${sum('found')}/${sum('parts')} parts, ${sum('extra')} extra, ${sum('matched')}/${sum('nets')} nets, ${scores.filter((s) => isRight(s.score)).length}/${scores.length} right, ${open} open pins\n` +
+        scores.map((s) => scoreLine(s.name, s.score) + s.diff).join('\n'),
     );
     expect(sum('found')).toBeGreaterThanOrEqual(FOUND);
     expect(sum('matched')).toBeGreaterThanOrEqual(MATCHED);
+    expect(open).toBeLessThanOrEqual(OPEN);
   });
 
   it('replays the live drawings', () => {
@@ -91,8 +119,9 @@ describe('the corpus, scored', () => {
     if (!samples.length) return;
     const lines = samples.map(({ writer, sample }) => {
       const live = sample.live!;
-      const now = scored(replayed(strokesOf(sample), live.reads, liveInk(live.mode)).elements, sampleTarget(sample));
-      return `${writer} ${scoreLine(sample.prompt.text ?? '', now)} · said ${live.verdict}, then ${live.score.found}/${live.score.parts} parts, ${live.score.matched}/${live.score.nets} nets`;
+      const read = replayed(strokesOf(sample), live.reads, liveInk(live.mode)).elements;
+      const now = scored(read, sampleTarget(sample));
+      return `${writer} ${scoreLine(sample.prompt.text ?? '', now)} · said ${live.verdict}, then ${live.score.found}/${live.score.parts} parts, ${live.score.matched}/${live.score.nets} nets${diffLines(read, sampleTarget(sample))}`;
     });
     console.log(`live circuits:\n${lines.join('\n')}`);
   });

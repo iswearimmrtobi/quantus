@@ -91,25 +91,85 @@ export interface Score {
 
 const isPart = (e: EditorElement) => e.kind !== 'wire' && e.kind !== 'ink';
 
+/** The pins on one net: the part's id and kind, and which of its terminals. */
+interface OnNet {
+  id: string;
+  kind: string;
+  terminal: string;
+}
+
+/** The nets of a circuit with a part on them, each as the pins on it. */
+function netGroups(elements: readonly EditorElement[]): OnNet[][] {
+  // Ideal wires join their ends and what sits on them (the solver keeps them as parts).
+  const paths = idealPaths([...elements]);
+  const points = elements.filter((e) => e.kind !== 'ink').flatMap((e) => Object.values(terminals(e)).filter((p): p is Point => !!p));
+  const root = joinPoints(points, paths, paths);
+  const on = new Map<string, OnNet[]>();
+  for (const element of elements.filter(isPart)) {
+    for (const [terminal, point] of Object.entries(terminals(element))) {
+      if (!point) continue;
+      const key = root(pointKey(point));
+      on.set(key, [...(on.get(key) ?? []), { id: element.id, kind: element.kind, terminal }]);
+    }
+  }
+  return [...on.values()];
+}
+
+const named = (net: readonly OnNet[]) => net.map((p) => p.kind).sort().join(' ');
+
 /**
  * The nets of a circuit, each as the kinds of the parts on it, sorted: a net is the same in two
  * drawings when the same kinds meet on it, whatever their places and names. Nets with no part on
  * them (a wire alone) are left out.
  */
 export function netsOf(elements: readonly EditorElement[]): string[] {
-  // Ideal wires join their ends and what sits on them (the solver keeps them as parts).
-  const paths = idealPaths([...elements]);
-  const points = elements.filter((e) => e.kind !== 'ink').flatMap((e) => Object.values(terminals(e)).filter((p): p is Point => !!p));
-  const root = joinPoints(points, paths, paths);
-  const on = new Map<string, string[]>();
-  for (const element of elements.filter(isPart)) {
-    for (const point of Object.values(terminals(element))) {
-      if (!point) continue;
-      const key = root(pointKey(point));
-      on.set(key, [...(on.get(key) ?? []), element.kind]);
+  return netGroups(elements).map(named).sort();
+}
+
+/**
+ * The pins of a circuit that meet no other pin: `R1.a`. A ground or a terminal alone on its net
+ * counts too.
+ */
+export function openPins(elements: readonly EditorElement[]): string[] {
+  return netGroups(elements)
+    .filter((net) => net.length === 1)
+    .map(([pin]) => `${pin.id}.${pin.terminal}`)
+    .sort();
+}
+
+/** How a target net was read: as it is, cut into several nets, run into another, or with a part missing. */
+export interface NetMiss {
+  /** The target net, as `netsOf` names it. */
+  net: string;
+  how: 'split' | 'merged' | 'missing';
+  /** The nets read that hold its kinds. */
+  read: string[];
+}
+
+/**
+ * Where the nets of `read` differ from `target`'s: each target net not read alike (`scored`'s
+ * matching), with the read nets that hold its parts' kinds, and the open pins of `read`. A net is
+ * `missing` where fewer parts of a kind on it were read than it has, `split` where its kinds lie on several read
+ * nets, else `merged` (one read net holds them with more).
+ */
+export function netDiff(read: readonly EditorElement[], target: readonly EditorElement[]): { misses: NetMiss[]; open: string[] } {
+  const got = netsOf(read);
+  const unmatched = [...got];
+  const count = (kinds: readonly string[], kind: string) => kinds.filter((k) => k === kind).length;
+  const readKinds = read.filter(isPart).map((e) => e.kind as string);
+  const misses: NetMiss[] = [];
+  for (const net of netsOf(target)) {
+    const at = unmatched.indexOf(net);
+    if (at >= 0) {
+      unmatched.splice(at, 1);
+      continue;
     }
+    const kinds = net.split(' ');
+    const holding = got.filter((g) => g.split(' ').some((k) => kinds.includes(k)));
+    const how = kinds.some((k) => count(readKinds, k) < count(kinds, k)) ? 'missing' : holding.some((g) => kinds.every((k) => g.split(' ').includes(k))) ? 'merged' : 'split';
+    misses.push({ net, how, read: holding });
   }
-  return [...on.values()].map((kinds) => kinds.sort().join(' ')).sort();
+  return { misses, open: openPins(read) };
 }
 
 /** `read` scored against `target`. */

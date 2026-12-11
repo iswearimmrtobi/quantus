@@ -823,9 +823,14 @@ wires and parts it made only:
 The still circuits read 34 of 38 parts but only 14 of 25 nets, 3 of 8 circuits right: *parallel*
 reads every part and misses a net. Most of the loss is in how parts and wires join, and the rules are
 tuned by hand on two writers and eight circuits.
-- [ ] Net diff: `netDiff(read, target)` in `capture/live.ts`: each target net not matched, with the
+- [x] Net diff: `netDiff(read, target)` in `capture/live.ts`: each target net not matched, with the
   read nets that hold its kinds (split, merged, a part missing), and the open pins of the circuit
   read. `live.test.ts` prints it under each score and guards the open pins.
+  - 13 open pins in the still circuits. *parallel* is split only by two open pins (R1.b, V1.b);
+    *potentiometer* has five besides the missing potentiometer, *ac-rc-lowpass* and *ac-rlc-series*
+    three each besides their missing AC source and coil; *kirchhoff-bridge* misses a resistor, so
+    two nets run together. Open pins are the lever for the next two boxes; missing parts for the
+    contact bonus.
 - [ ] Parts placed by their pins (`placed`): the grid offsets within `placeReach` of the snapped
   centre scored by the pins that land on pins and wires, and on the drawn leads' and wires' ends,
   less the distance from where it was drawn; a part drawn at the writer's size lands on the wires
