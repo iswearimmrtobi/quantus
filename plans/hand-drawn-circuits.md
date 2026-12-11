@@ -708,8 +708,10 @@ recogniser does in use, not only on still drawings.
   is drawn over them. The writer answers with a verdict (read right, read wrong, drawn badly) in
   place of Next. The sample keeps the reads (which strokes each batch had), the verdict and the
   circuit read. Spec in `design/ink.md` §5 and `test/ink/README.md`.
-- [ ] `capture/live.test.ts` on the corpus: each live sample replayed, batch by batch, with today's
+- [x] `capture/live.test.ts` on the corpus: each live sample replayed, batch by batch, with today's
   recogniser; the score printed next to the verdict and the score at recording.
+  - Also scores the still `circuits` drawings, read as one batch, and guards them: 34 of 38 parts,
+    1 extra, 14 of 25 nets, 3 of 8 circuits right (divider, two sources, current source).
 - [ ] **(you)** Live sessions, two writers at least.
 
 ---

@@ -3,7 +3,11 @@ import { fromFile, type EditorElement } from '../circuit/model';
 import { drawnSymbol } from '../ink/syntheticSymbols';
 import { line } from '../ink/synthetic';
 import type { Stroke } from '../ink/strokes';
-import { isRight, LIVE_START, liveInk, liveRead, modeOf, netsOf, replayed, scored } from './live';
+import { strokesOf, type CorpusFile, type Sample } from './corpus';
+import { isRight, LIVE_START, liveInk, liveRead, modeOf, netsOf, replayed, scored, type Score } from './live';
+
+/** The still drawings' score today: parts found and nets matched, never fewer. */
+const [FOUND, MATCHED] = [34, 14];
 
 const FILES = import.meta.glob('../../../test/circuits/*.json', { eager: true, import: 'default' });
 const file = (name: string) => fromFile(Object.entries(FILES).find(([path]) => path.endsWith(`/${name}.json`))![1]);
@@ -54,5 +58,42 @@ describe('reading live', () => {
   it('replays the reads to the same circuit', () => {
     const live = liveRead(liveRead(LIVE_START, [0], strokes, ink).state, second, strokes, ink).state;
     expect(replayed(strokes, live.reads, ink).elements).toEqual(live.elements);
+  });
+});
+
+// The corpus (B8): every live sample replayed batch by batch with today's recogniser, its score
+// printed next to the writer's verdict and the score at recording. The still `circuits` drawings,
+// read as one batch, give the same score for comparison, and guard it.
+const SESSIONS = Object.values(import.meta.glob<CorpusFile>('../../../test/ink/sessions/*.json', { eager: true, import: 'default' }));
+const sampleTarget = (sample: Sample) => file(sample.prompt.text ?? '');
+const scoreLine = (name: string, score: Score) =>
+  `${name}: ${score.found}/${score.parts} parts${score.extra ? `, ${score.extra} extra` : ''}, ${score.matched}/${score.nets} nets${isRight(score) ? ', right' : ''}`;
+
+describe('the corpus, scored', () => {
+  it('reads the still circuit drawings', () => {
+    const samples = SESSIONS.filter((f) => f.script === 'circuits').flatMap((f) => f.samples.filter((s) => !s.skipped));
+    if (!samples.length) return;
+    const scores = samples.map((sample) => {
+      const target = sampleTarget(sample);
+      return { name: sample.prompt.text ?? '', score: scored(liveInk(modeOf(target)).read(strokesOf(sample), [], { zoom: 1 }).elements, target) };
+    });
+    const sum = (key: keyof Score) => scores.reduce((n, s) => n + s.score[key], 0);
+    console.log(
+      `still circuits: ${sum('found')}/${sum('parts')} parts, ${sum('extra')} extra, ${sum('matched')}/${sum('nets')} nets, ${scores.filter((s) => isRight(s.score)).length}/${scores.length} right\n` +
+        scores.map((s) => scoreLine(s.name, s.score)).join('\n'),
+    );
+    expect(sum('found')).toBeGreaterThanOrEqual(FOUND);
+    expect(sum('matched')).toBeGreaterThanOrEqual(MATCHED);
+  });
+
+  it('replays the live drawings', () => {
+    const samples = SESSIONS.flatMap((f) => f.samples.filter((s) => !s.skipped && s.live).map((s) => ({ writer: f.writer, sample: s })));
+    if (!samples.length) return;
+    const lines = samples.map(({ writer, sample }) => {
+      const live = sample.live!;
+      const now = scored(replayed(strokesOf(sample), live.reads, liveInk(live.mode)).elements, sampleTarget(sample));
+      return `${writer} ${scoreLine(sample.prompt.text ?? '', now)} · said ${live.verdict}, then ${live.score.found}/${live.score.parts} parts, ${live.score.matched}/${live.score.nets} nets`;
+    });
+    console.log(`live circuits:\n${lines.join('\n')}`);
   });
 });
