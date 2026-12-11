@@ -186,12 +186,13 @@ export function fitLine(points: readonly XY[], params: InkParams = INK_PARAMS): 
 
 /**
  * The vertices of the open stroke `points`: RDP, then turns under `cornerMinTurn` dropped and a
- * short hook at either end (under `cornerMerge` of the diagonal) folded into the piece beside it.
+ * short hook at either end (under `cornerMerge` of the diagonal and `hookMax`) folded into the piece
+ * beside it.
  */
 export function vertices(points: readonly XY[], params: InkParams = INK_PARAMS): XY[] {
   const diagonal = diagonalOf(boxOf(points));
   let v: XY[] = simplify(points, params.simplifyEpsilon * diagonal);
-  const short = params.cornerMerge * diagonal;
+  const short = Math.min(params.cornerMerge * diagonal, params.hookMax);
   while (v.length > 2 && distance(v[0], v[1]) < short) v = [v[0], ...v.slice(2)];
   while (v.length > 2 && distance(v[v.length - 1], v[v.length - 2]) < short) v = [...v.slice(0, -2), v[v.length - 1]];
   for (;;) {

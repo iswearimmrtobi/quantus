@@ -112,9 +112,11 @@ interface ClusterReading {
 export function readCluster(cluster: Stroke[], elements: EditorElement[], kit: Kit, zoom = 1): ClusterReading {
   const note = (flash?: TextKey | null): ClusterReading => ({ elements: [...elements, noteOf(cluster, elements)], read: [], ...(flash && { flash }) });
   const { pieces, chosen } = readSymbols(cluster, zoom);
+  // Wires alone may touch nothing, as the mouse draws them; wires with a letter beside them (a
+  // label drawn on before the pause) are read below, each only where it meets a pin or a wire.
   if (!chosen.length) {
     const wired = inkWires(cluster, elements, kit, zoom);
-    return wired ? { elements: wired, read: cluster } : note();
+    if (wired) return { elements: wired, read: cluster };
   }
   let next = elements;
   const used = new Set<number>();

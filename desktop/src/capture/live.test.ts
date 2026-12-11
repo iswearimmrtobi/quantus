@@ -7,9 +7,9 @@ import { strokesOf, type CorpusFile, type Sample } from './corpus';
 import { isRight, LIVE_START, liveInk, liveRead, modeOf, netDiff, netsOf, openPins, replayed, scored, type Score } from './live';
 
 /** The still drawings' score today: parts found and nets matched, never fewer. */
-const [FOUND, MATCHED] = [34, 14];
+const [FOUND, MATCHED] = [34, 15];
 /** The still drawings' open pins today, never more. */
-const OPEN = 13;
+const OPEN = 9;
 
 const FILES = import.meta.glob('../../../test/circuits/*.json', { eager: true, import: 'default' });
 const file = (name: string) => fromFile(Object.entries(FILES).find(([path]) => path.endsWith(`/${name}.json`))![1]);

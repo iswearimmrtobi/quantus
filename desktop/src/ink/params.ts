@@ -15,6 +15,11 @@ export interface InkParams {
    * start–end gap) collapse into one corner: rounded corners, and a stroke's ends around a corner.
    */
   cornerMerge: number;
+  /**
+   * Polyline: a hook at a stroke's end folds into the piece beside it only when shorter than this
+   * too, drawing px: on a long wire a tenth of the diagonal is a real turn to a pin.
+   */
+  hookMax: number;
   /** Corner detection: vertices turning less than this (radians) are not corners. */
   cornerMinTurn: number;
   /** Batches: the batch is read this long after the last pen-up, ms, the pen out of range. */
@@ -117,6 +122,7 @@ export const INK_PARAMS: InkParams = {
   smoothing: 1,
   simplifyEpsilon: 0.04,
   cornerMerge: 0.1,
+  hookMax: 16,
   cornerMinTurn: (30 * Math.PI) / 180,
   pause: 500,
   hoverPause: 1500,

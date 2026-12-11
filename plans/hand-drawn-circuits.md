@@ -831,6 +831,10 @@ tuned by hand on two writers and eight circuits.
     three each besides their missing AC source and coil; *kirchhoff-bridge* misses a resistor, so
     two nets run together. Open pins are the lever for the next two boxes; missing parts for the
     contact bonus.
+- [x] Wires the diff found lost: a cluster with no part (wires with a label drawn beside them) reads
+  its wires as one with parts does, each where it meets a pin or a wire, the rest a note; a hook at
+  a stroke's end folds into the piece beside it only under `hookMax` (16 px) too, so a long wire's
+  turn up to a pin is a turn. 15 of 25 nets, 4 of 8 right (*parallel*), 9 open pins; 35 bends.
 - [ ] Parts placed by their pins (`placed`): the grid offsets within `placeReach` of the snapped
   centre scored by the pins that land on pins and wires, and on the drawn leads' and wires' ends,
   less the distance from where it was drawn; a part drawn at the writer's size lands on the wires
