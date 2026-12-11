@@ -9,11 +9,13 @@
  * draw them.
  */
 
-import { terminals, type EditorElement } from '../circuit/model';
+import { fromFile, isIdealWire, terminals, type EditorElement } from '../circuit/model';
+import type { InkParams } from '../ink/params';
 import { pointKey, wirePoints, type Point } from '../schematic/geometry';
 import type { Stroke, XY } from '../ink/strokes';
 import { polyline, random } from '../ink/synthetic';
 import { strokesOf, type CorpusFile } from './corpus';
+import { liveInk, modeOf, netDiff, scored, type Score } from './live';
 
 /** A recorded symbol: its kind, drawn along x (0) or y (90), and its strokes. */
 export interface SymbolSample {
@@ -197,4 +199,47 @@ export function composed(target: readonly EditorElement[], samples: readonly Sym
     draw(polyline(points, { seed: Math.floor(rnd() * 1e6) }));
   }
   return strokes;
+}
+
+/** A circuit file by name. */
+export interface NamedCircuit {
+  name: string;
+  elements: EditorElement[];
+}
+
+/**
+ * The circuits of a glob of `test/circuits/` a pen can draw: those whose wires have no resistance
+ * (their labels are Later).
+ */
+export function drawableCircuits(files: Record<string, unknown>): NamedCircuit[] {
+  return Object.entries(files)
+    .map(([path, file]) => ({ name: path.replace(/^.*\/(.*)\.json$/, '$1'), elements: fromFile(file) }))
+    .filter(({ elements }) => elements.every((e) => e.kind !== 'wire' || isIdealWire(e)));
+}
+
+/** The seeds each circuit is composed with. */
+export const SEEDS = [1, 2, 3];
+
+/** One composed circuit read: its score, its open pins and why its nets were missed. */
+export interface ComposedScore {
+  name: string;
+  seed: number;
+  score: Score;
+  open: number;
+  misses: ('split' | 'merged' | 'missing')[];
+}
+
+/** Every circuit of `files` composed from `samples` with every seed, read as one batch with `params` and scored. */
+export function composedScores(files: readonly NamedCircuit[], samples: readonly SymbolSample[], params?: InkParams): ComposedScore[] {
+  const scores: ComposedScore[] = [];
+  for (const { name, elements } of files) {
+    for (const seed of SEEDS) {
+      const strokes = composed(elements, samples, seed);
+      if (!strokes) continue;
+      const got = liveInk(modeOf(elements), params).read(strokes, [], { zoom: 1 }).elements;
+      const diff = netDiff(got, elements);
+      scores.push({ name, seed, score: scored(got, elements), open: diff.open.length, misses: diff.misses.map((m) => m.how) });
+    }
+  }
+  return scores;
 }

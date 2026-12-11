@@ -133,6 +133,29 @@ the latest numbers are in [`test/README.md`](https://github.com/iswearimmrtobi/q
 `test/algebra-simplification-cases.md` is a table of 2,500 hand-checked algebra cases. It is not run
 directly; it defines the conventions the generator's algebra cases follow.
 
+## Ink recognition
+
+The pen's recogniser (`desktop/src/ink/`, `desktop/src/circuit/ink.ts`) is tested on the ink corpus
+in `test/ink/` (see its README). Besides the unit tests, these Vitest files score it on recordings
+and print what they read:
+
+- `src/ink/symbols.test.ts`: the symbols sessions and the parts of the still circuit drawings;
+- `src/capture/live.test.ts`: the still circuits and the live sessions, by parts and nets, with
+  the nets read otherwise and the open pins under each;
+- `src/capture/composed.test.ts`: the circuits of `test/circuits/` drawn from each writer's
+  recorded symbols.
+
+Each guards its totals, so a change may not read fewer. The thresholds in `src/ink/params.ts` can
+be searched on one writer and checked on the others:
+
+```sh
+cd desktop && INK_TUNE=1 npx vitest run src/capture/tune.test.ts --pool=forks --poolOptions.forks.singleFork
+```
+
+`INK_TUNE_WRITER` names the writer tuned on (`tobifrosch`) and `INK_TUNE_MINUTES` the time budget
+(10). It prints the changes it found and the scores before and after; take into `params.ts` only
+what holds on the writers it was not tuned on.
+
 ## Before committing
 
 ```sh

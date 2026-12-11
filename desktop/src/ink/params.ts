@@ -118,6 +118,13 @@ export interface InkParams {
   placeReach: number;
   /** Placing a part: what each pin landing on a pin or wire is worth, drawing px of distance from where it was drawn. */
   placeLanding: number;
+  /** Tidying: how far, drawing px, a drawn wire's open end is taken to a pin (two grid steps). */
+  tidyReach: number;
+  /**
+   * Tidying: the longest step, drawing px, taken out of a drawn wire (one grid step); a wire drawn two
+   * lines above the pins it runs between is drawn so.
+   */
+  tidyStep: number;
 }
 
 /** The defaults: RInk's thresholds where it has them; tune them with the corpus. */
@@ -172,4 +179,6 @@ export const INK_PARAMS: InkParams = {
   symbolMinScore: 0.55,
   placeReach: 20,
   placeLanding: 40,
+  tidyReach: 40,
+  tidyStep: 20,
 };

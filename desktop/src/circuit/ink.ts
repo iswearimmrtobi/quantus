@@ -99,7 +99,7 @@ export function placeOf(reading: SymbolReading, elements: readonly EditorElement
  * onto a pin or wire near it) and set into a straight wire under both its pins. Not placed where
  * the mode has no such part, where its body would overlap another part's, or past two terminals.
  */
-export function placed(reading: SymbolReading, elements: EditorElement[], kit: Kit): Placed {
+export function placed(reading: SymbolReading, elements: EditorElement[], kit: Kit, params: InkParams = INK_PARAMS): Placed {
   const kind = reading.kind as EditorKind;
   // C6 names the kind the mode lacks.
   if (!kit.palette.includes(kind)) return { flash: null };
@@ -109,7 +109,7 @@ export function placed(reading: SymbolReading, elements: EditorElement[], kit: K
     part = { ...kit.newPart(elements, kind, wireEnd(reading.centre, elements, kit)), rotation: reading.rotation };
     const room = body(part);
     if (elements.some((e) => e.kind !== 'wire' && e.kind !== 'ink' && overlap(room, body(e)))) part = null;
-  } else part = placeOf(reading, elements, kit);
+  } else part = placeOf(reading, elements, kit, params);
   if (!part) return { flash: 'ink.noRoom' };
   const pins = kit.pins(part);
   const inserted = pins.length >= 2 ? insertedIntoWire(elements, [pins[0], pins[1]], freshId(elements, 'wire')) : null;
@@ -147,21 +147,21 @@ interface ClusterReading {
  * note. A cluster with no part is wires alone or a note, as before. A part that cannot be placed
  * keeps the whole cluster as a note.
  */
-export function readCluster(cluster: Stroke[], elements: EditorElement[], kit: Kit, zoom = 1): ClusterReading {
+export function readCluster(cluster: Stroke[], elements: EditorElement[], kit: Kit, zoom = 1, params: InkParams = INK_PARAMS): ClusterReading {
   const note = (flash?: TextKey | null): ClusterReading => ({ elements: [...elements, noteOf(cluster, elements)], read: [], ...(flash && { flash }) });
-  const { pieces, chosen } = readSymbols(cluster, zoom);
+  const { pieces, chosen } = readSymbols(cluster, zoom, params);
   // Wires alone may touch nothing, as the mouse draws them; wires with a letter beside them (a
   // label drawn on before the pause) are read below, each only where it meets a pin or a wire.
   if (!chosen.length) {
-    const wired = inkWires(cluster, elements, kit, zoom);
-    if (wired) return { elements: tidiedMerged(elements, wired, kit), read: cluster };
+    const wired = inkWires(cluster, elements, kit, zoom, params);
+    if (wired) return { elements: tidiedMerged(elements, wired, kit, params), read: cluster };
   }
   let next = elements;
   const used = new Set<number>();
   /** Wires to draw: their vertices, and whether they must meet something to be drawn. */
   const wires: { vertices: XY[]; stroke: number | null; done?: boolean }[] = [];
   for (const reading of chosen) {
-    const part = placed(reading, next, kit);
+    const part = placed(reading, next, kit, params);
     if ('flash' in part) return note(part.flash);
     next = part.elements;
     for (const k of [...reading.pieces, ...reading.leadPieces]) if (k !== null) used.add(k);
@@ -177,7 +177,7 @@ export function readCluster(cluster: Stroke[], elements: EditorElement[], kit: K
     }
   }
   for (const wire of wires) {
-    const drawn = drawnWire(wire.vertices, next, kit);
+    const drawn = drawnWire(wire.vertices, next, kit, params);
     if (drawn) next = [...next, drawn];
     wire.done = true;
   }
@@ -190,9 +190,9 @@ export function readCluster(cluster: Stroke[], elements: EditorElement[], kit: K
       for (const run of leftOver(pieces, i, used)) wires.push({ vertices: run, stroke: null });
       return;
     }
-    const top = primitives(stroke, zoom)[0];
+    const top = primitives(stroke, zoom, params)[0];
     if (top?.kind === 'dot') return dots.push({ at: top.at, stroke: i });
-    const vertices = wireVertices(stroke, zoom);
+    const vertices = wireVertices(stroke, zoom, params);
     if (vertices) wires.push({ vertices, stroke: i });
     else rest.push(i);
   });
@@ -207,7 +207,7 @@ export function readCluster(cluster: Stroke[], elements: EditorElement[], kit: K
       const v = wire.vertices;
       const meets = (end: XY, inner: XY) => {
         if (endOn(end, next, kit)) return true;
-        const pin = wire.stroke !== null && pathLength(v) >= GRID ? openPinNear(snapped(end), next, kit) : null;
+        const pin = wire.stroke !== null && pathLength(v) >= GRID ? openPinNear(snapped(end), next, kit, params.tidyReach) : null;
         if (!pin || segmentDistanceToLine(inner, end, pin) > GRID / 2 || distance(inner, pin) <= distance(end, pin)) return false;
         // From outside the part: a piece of its own body drawn on is no lead.
         const owner = next.find((e) => e.kind !== 'wire' && e.kind !== 'ink' && kit.pins(e).some((q) => pointKey(q) === pointKey(pin)));
@@ -215,7 +215,7 @@ export function readCluster(cluster: Stroke[], elements: EditorElement[], kit: K
         return !r || !(inner.x > r.x && inner.x < r.x + r.w && inner.y > r.y && inner.y < r.y + r.h);
       };
       if (!meets(a, v[1]) && !meets(b, v[v.length - 2])) continue;
-      const drawn = drawnWire(wire.vertices, next, kit);
+      const drawn = drawnWire(wire.vertices, next, kit, params);
       if (drawn) next = [...next, drawn];
       wire.done = progress = true;
     }
@@ -228,24 +228,24 @@ export function readCluster(cluster: Stroke[], elements: EditorElement[], kit: K
   }
   rest.sort((x, y) => x - y);
   if (rest.length) next = [...next, noteOf(rest.map((i) => cluster[i]), next)];
-  return { elements: tidiedMerged(elements, next, kit), read: cluster.filter((_, i) => !rest.includes(i)) };
+  return { elements: tidiedMerged(elements, next, kit, params), read: cluster.filter((_, i) => !rest.includes(i)) };
 }
 
 /** `next`, read from `elements`, with its new wires tidied (`tidied`) and merged as on pointer-up. */
-function tidiedMerged(elements: EditorElement[], next: EditorElement[], kit: Kit): EditorElement[] {
-  const tidy = tidied(elements, next, kit);
+function tidiedMerged(elements: EditorElement[], next: EditorElement[], kit: Kit, params: InkParams): EditorElement[] {
+  const tidy = tidied(elements, next, kit, params);
   return kit.mergeable ? mergedWires(tidy, kit.pins, kit.joining, kit.mergeable).elements : tidy;
 }
 
-/** The ink of a circuit mode, whose parts and wires `kit` knows. */
-export function circuitInk(kit: Kit): InkAdapter<EditorElement> {
+/** The ink of a circuit mode, whose parts and wires `kit` knows, read with `params`. */
+export function circuitInk(kit: Kit, params: InkParams = INK_PARAMS): InkAdapter<EditorElement> {
   return {
     read(batch, elements, { zoom }) {
       let next = elements;
       const ghosts: Stroke[] = [];
       let flash: TextKey | undefined;
-      for (const cluster of clusters(batch.filter((stroke) => stroke.length), zoom)) {
-        const reading = readCluster(cluster, next, kit, zoom);
+      for (const cluster of clusters(batch.filter((stroke) => stroke.length), zoom, params)) {
+        const reading = readCluster(cluster, next, kit, zoom, params);
         next = reading.elements;
         ghosts.push(...reading.read);
         flash = reading.flash ?? flash;

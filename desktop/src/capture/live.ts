@@ -8,6 +8,7 @@ import { circuitInk } from '../circuit/ink';
 import { circuitKit } from '../circuit/kit';
 import { idealPaths, terminals, type EditorElement, type EditorKind } from '../circuit/model';
 import { continues } from '../ink/batch';
+import type { InkParams } from '../ink/params';
 import type { Stroke } from '../ink/strokes';
 import { pointKey, type Point } from '../schematic/geometry';
 import type { InkAdapter } from '../schematic/kit';
@@ -23,8 +24,8 @@ export type LiveMode = keyof typeof LIVE_MODES;
 /** The mode a circuit is drawn in: Kirchhoff's when it has terminals. */
 export const modeOf = (target: readonly EditorElement[]): LiveMode => (target.some((e) => e.kind === 'terminal') ? 'kirchhoff' : 'electronics');
 
-/** The ink of a mode. */
-export const liveInk = (mode: LiveMode): InkAdapter<EditorElement> => circuitInk(circuitKit(LIVE_MODES[mode]));
+/** The ink of a mode, read with `params` (the defaults where none). */
+export const liveInk = (mode: LiveMode, params?: InkParams): InkAdapter<EditorElement> => circuitInk(circuitKit(LIVE_MODES[mode]), params);
 
 /** What the writer says of the circuit read. */
 export type Verdict = 'right' | 'wrong' | 'drawn-badly';
