@@ -7,6 +7,7 @@ import { GRID, pointKey, snap, type Point, type Rect } from '../schematic/geomet
 import { drawnWire, endOn, inkWires, joinedAtCrossing, wireEnd, wireVertices } from '../schematic/inkWires';
 import type { InkAdapter, PartKit } from '../schematic/kit';
 import { insertedIntoWire, mergedWires } from '../schematic/wiring';
+import { tidied } from './inkTidy';
 import { body, freshId, type EditorElement, type EditorKind } from './model';
 
 /**
@@ -175,6 +176,7 @@ export function readCluster(cluster: Stroke[], elements: EditorElement[], kit: K
   }
   rest.sort((x, y) => x - y);
   if (rest.length) next = [...next, noteOf(rest.map((i) => cluster[i]), next)];
+  next = tidied(elements, next, kit);
   const tidy = kit.mergeable ? mergedWires(next, kit.pins, kit.joining, kit.mergeable).elements : next;
   return { elements: tidy, read: cluster.filter((_, i) => !rest.includes(i)) };
 }

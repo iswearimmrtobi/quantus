@@ -780,8 +780,11 @@ so the wire steps over; a lead drawn into a body ends there, more than a grid st
 part placed at its own size leaves wire ends short of its pins. A pass after each cluster, over the
 wires and parts it made only:
 - [x] Report: bends and open ends on the recorded circuits, printed and guarded against going back.
-- [ ] Ends to pins: an open end in or near a new part's body goes to the pin its wire passes
+- [x] Ends to pins: an open end in or near a new part's body goes to the pin its wire passes
   nearest, the wire cut there; a new wire over both pins of a new part takes the part in.
+  - Landed for any part, older ones too (a part read in an earlier cluster of the batch); only the
+    new wires change. A pin already held is taken only where the wire passes it, so a lead drawn
+    into a body from a wired pin is dropped. 7 open ends left, 6 of them at parts not read.
 - [ ] Straighten: a step of at most two grid lines between two runs the same way (a Z) is taken
   out by moving the run that nothing holds onto the other's line.
 - [ ] Close or drop: an open end within two grid steps of a pin or wire joins it; a short stub

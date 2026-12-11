@@ -180,7 +180,7 @@ describe.skipIf(!CIRCUITS.length)('wires in the recorded circuits', () => {
       lines.push(`${sample.prompt.text}: ${faults.bends} bends, ${faults.open} open`);
     }
     console.log(`wires in the recorded circuits: ${bends} bends, ${open} open ends\n${lines.join('\n')}`);
-    expect(bends).toBeLessThanOrEqual(46);
-    expect(open).toBeLessThanOrEqual(14);
+    expect(bends).toBeLessThanOrEqual(45);
+    expect(open).toBeLessThanOrEqual(7);
   });
 });
