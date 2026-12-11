@@ -819,6 +819,27 @@ wires and parts it made only:
     dropping it would lose a wire drawn; open, it shows where the part is missing.
 - [x] Spec in `design/ink.md` §4.7, changelog.
 
+### C4c Connections and tuning
+The still circuits read 34 of 38 parts but only 14 of 25 nets, 3 of 8 circuits right: *parallel*
+reads every part and misses a net. Most of the loss is in how parts and wires join, and the rules are
+tuned by hand on two writers and eight circuits.
+- [ ] Net diff: `netDiff(read, target)` in `capture/live.ts`: each target net not matched, with the
+  read nets that hold its kinds (split, merged, a part missing), and the open pins of the circuit
+  read. `live.test.ts` prints it under each score and guards the open pins.
+- [ ] Parts placed by their pins (`placed`): the grid offsets within `placeReach` of the snapped
+  centre scored by the pins that land on pins and wires, and on the drawn leads' and wires' ends,
+  less the distance from where it was drawn; a part drawn at the writer's size lands on the wires
+  drawn to it.
+- [ ] Plausibility: a reading whose pins meet the drawing scores higher (`chosenSymbols` takes a
+  bonus from the caller, `contactBonus` up to `contactBonusMax`); an open end of a new wire near an
+  open pin, one nothing holds, joins it (`openEndsToOpenPins`, see C4b's dropped box).
+- [ ] Composed circuits (`capture/composed.ts`): the circuits of `test/circuits/` drawn from each
+  writer's recorded symbols, at the writer's size, with hand-drawn wires whose ends stop short or
+  run on; read, scored and guarded in `composed.test.ts`.
+- [ ] Tuning: `params` passed through `circuitInk`, the tidy reaches into `InkParams`; a coordinate
+  search over the recognition params (`capture/tune.test.ts`, only with `INK_TUNE=1`) on one
+  writer, checked on the other; only what holds on both goes into `params.ts`.
+
 ### C5 Ghosts
 - [ ] `schematic/`: a ghost layer that fades the recognised ink over 3 s, in drawing coordinates,
   next to `DragGhost`.
@@ -830,7 +851,8 @@ wires and parts it made only:
 
 ### C7 Shape report
 - [ ] `ink/corpus.test.ts`: it reads `test/ink/split.json`, runs the test sessions and prints the
-  precision and recall per class. It fails below the targets for symbol, wire and scribble.
+  precision and recall per class. It fails below the targets for symbol, wire and scribble. The
+  composed circuits (C4c) join the report.
 - [ ] Changelog: "Electronics, Kirchhoff: drawn parts and wires are recognised" (done at C4). In
   `plans/plans.md`, tick stage C.
 
