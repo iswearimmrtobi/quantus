@@ -773,6 +773,21 @@ when the host gives none. Ink uses it:
     drawn across a wire is ink (the D6 arbiter decides the rest). A kind outside the palette is a
     note without a message until C6.
 
+### C4b Tidy wires (`circuit/inkTidy.ts`)
+The recorded circuits read with 2 to 10 bends per circuit where the files have none, and up to 4
+open ends. A wire lies on the grid line where it was drawn and a part's pin one or two lines off it,
+so the wire steps over; a lead drawn into a body ends there, more than a grid step from the pin; a
+part placed at its own size leaves wire ends short of its pins. A pass after each cluster, over the
+wires and parts it made only:
+- [ ] Report: bends and open ends on the recorded circuits, printed and guarded against going back.
+- [ ] Ends to pins: an open end in or near a new part's body goes to the pin its wire passes
+  nearest, the wire cut there; a new wire over both pins of a new part takes the part in.
+- [ ] Straighten: a step of at most two grid lines between two runs the same way (a Z) is taken
+  out by moving the run that nothing holds onto the other's line.
+- [ ] Close or drop: an open end within two grid steps of a pin or wire joins it; a short stub
+  still open is dropped.
+- [ ] Spec in `design/ink.md` §4.7, changelog.
+
 ### C5 Ghosts
 - [ ] `schematic/`: a ghost layer that fades the recognised ink over 3 s, in drawing coordinates,
   next to `DragGhost`.
