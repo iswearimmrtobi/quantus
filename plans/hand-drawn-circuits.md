@@ -699,7 +699,7 @@ when the host gives none. Ink uses it:
 ### B8 Live recording (`capture/live.ts`, `Recorder.tsx`)
 Circuits drawn as in the editor, read as they are drawn, and judged by the writer: data on what the
 recogniser does in use, not only on still drawings.
-- [ ] `capture/live.ts`: a batch read as the editor reads it (`circuitInk` of the circuit's mode,
+- [x] `capture/live.ts`: a batch read as the editor reads it (`circuitInk` of the circuit's mode,
   read again with the last batch where it goes on drawing it); a score against the circuit's file:
   the parts found and extra, and the nets matched (each net as the kinds of the parts on it).
   Tests.
