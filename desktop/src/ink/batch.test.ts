@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clusters, InkBatch } from './batch';
+import { clusters, continues, InkBatch } from './batch';
 import { INK_PARAMS } from './params';
 import type { Stroke } from './strokes';
 
@@ -121,5 +121,19 @@ describe('clusters', () => {
     const b = stroke(100, [0, 0]);
     const c = stroke(200, [505, 505]);
     expect(clusters([a, b, c], 1)).toEqual([[a, c], [b]]);
+  });
+});
+
+describe('continues', () => {
+  const lead = stroke(0, [0, 0], [20, 0]);
+  it('when a fresh stroke clusters with one read', () => {
+    expect(continues([lead], [stroke(1500, [25, 0], [40, 0])], 1)).toBe(true);
+  });
+  it('not when it is far off or late', () => {
+    expect(continues([lead], [stroke(1500, [300, 0], [320, 0])], 1)).toBe(false);
+    expect(continues([lead], [stroke(INK_PARAMS.clusterTime + 500, [25, 0], [40, 0])], 1)).toBe(false);
+  });
+  it('not with nothing read', () => {
+    expect(continues([], [lead], 1)).toBe(false);
   });
 });

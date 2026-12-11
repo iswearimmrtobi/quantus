@@ -96,6 +96,13 @@ export function useHistory<T>(value: T, onChange: (next: T) => void, resetKey: u
       set(next);
       bump();
     },
+    /** Changes the drawing in place of the last change, as part of its entry (ink read anew with what came after it). */
+    amend(next: T) {
+      if (same(next, value)) return;
+      history.current = { ...history.current, future: [], group: null };
+      set(next);
+      bump();
+    },
     /** Ends the group of a drag. */
     seal() {
       holding.current = false;

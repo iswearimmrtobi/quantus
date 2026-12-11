@@ -130,3 +130,13 @@ export function clusters(strokes: readonly Stroke[], zoom: number, params: InkPa
   });
   return [...groups.values()];
 }
+
+/**
+ * Whether `fresh` strokes go on drawing what `read` strokes (the last batch read) began: some
+ * cluster of them all holds strokes of both. A part drawn lead first has its lead read as a wire
+ * before the body is drawn; read with the body, the lead is the part's.
+ */
+export function continues(read: readonly Stroke[], fresh: readonly Stroke[], zoom: number, params: InkParams = INK_PARAMS): boolean {
+  if (!read.length || !fresh.length) return false;
+  return clusters([...read, ...fresh], zoom, params).some((c) => c.some((s) => read.includes(s)) && c.some((s) => fresh.includes(s)));
+}

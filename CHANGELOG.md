@@ -56,6 +56,8 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   from it to other parts, become wires. Drawn lines become wires; a dot on a crossing joins the
   two wires. What is not read, and a part with no room or a third terminal (with a message), stays
   a note. A pen loop chooses parts only when one lies wholly inside it. Values and names come later.
+  Strokes drawn on within moments of a read and close to it are read again together with it, so a
+  part's lead drawn first and read as a wire becomes the part's lead once its body is drawn.
 - Circuit and logic editors: pan with one finger, pinch to zoom. One finger on empty canvas moves
   it, and held still for a moment it draws a selection rectangle; on a part it works as the mouse
   does. A part held still and let go without moving is chosen but its inspector stays closed (with

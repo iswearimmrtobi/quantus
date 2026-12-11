@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { useT, type TextKey } from '../i18n';
-import { InkBatch } from '../ink/batch';
+import { continues, InkBatch } from '../ink/batch';
 import { isPen, pointerTool } from '../ink/device';
 import { isScratch } from '../ink/scratch';
 import type { Stroke } from '../ink/strokes';
 import { useSchematicEditing } from './editing';
 import { copyParts, pasteParts } from './clipboard';
-import { useHistory } from './history';
+import { same, useHistory } from './history';
 import { ExportButtons } from './ExportButtons';
 import { boundsOf, connectedPointsOf, freeSpot, GRID, junctionDotsOf, movedBy, nameFree, wirePoints, type Placeable, type Point, type Rect } from './geometry';
 import { InspectorPopover } from './inspector';
@@ -180,10 +180,23 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
    * the batch's timer reads into the drawing as it is then.
    */
   const readInk = useRef((_: Stroke[]) => {});
+  /**
+   * The last batch read, the drawing before and after: strokes that go on drawing it (a part's
+   * body after its lead) are read again with it into the drawing before, in place of its step,
+   * while the drawing is still what it made.
+   */
+  const lastRead = useRef<{ strokes: Stroke[]; before: E[]; after: E[] } | null>(null);
   readInk.current = (strokes) => {
-    const reading = kit.ink?.read(strokes, elements, { zoom: view.zoom });
+    const last = lastRead.current;
+    const again = !!last && same(last.after, elements) && continues(last.strokes, strokes, view.zoom);
+    const all = again ? [...last.strokes, ...strokes] : strokes;
+    const before = again ? last.before : elements;
+    const reading = kit.ink?.read(all, before, { zoom: view.zoom });
     if (!reading) return;
-    if (reading.elements !== elements) history.change(reading.elements);
+    lastRead.current = { strokes: all, before, after: reading.elements };
+    // A read that changed nothing made no step to take the place of.
+    if (again && last.before !== last.after) history.amend(reading.elements);
+    else if (reading.elements !== elements) history.change(reading.elements);
     if (reading.flash) setFlash(reading.flash);
   };
   /** The strokes drawn since the last read, drawn as they are until the batch is read. */
@@ -199,7 +212,10 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
     if (flushes) batch.flush();
   }, [flushes]);
   // A file loaded over pending strokes forgets them; leaving the editor (another mode) reads them.
-  useEffect(() => batch.clear(), [fitKey]);
+  useEffect(() => {
+    batch.clear();
+    lastRead.current = null;
+  }, [fitKey]);
   useEffect(() => () => batch.flush(), []);
   const editing = useSchematicEditing({
     elements,

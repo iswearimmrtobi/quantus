@@ -67,6 +67,10 @@ work: recording, or a check on a device.
   - the file is saved;
   - the mouse or keyboard edits.
 - `Ctrl+Z` while strokes are pending drops the last pending stroke and does not undo history.
+- **Read again:** a batch whose strokes cluster with the last batch read (`continues`), while the
+  drawing is still what that read made, is read together with it into the drawing before it, in
+  place of its history step: a lead drawn first, read as a wire, becomes the part's once the body
+  follows.
 - A batch is clustered by space and time, and each cluster is recognised. All accepted results
   enter in **one history step** (`history.change` called once with the whole new element list).
 - A cluster nothing reads with confidence becomes an **ink note**, so no ink is lost.
