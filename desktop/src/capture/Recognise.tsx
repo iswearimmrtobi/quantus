@@ -3,17 +3,20 @@ import { circuitInk } from '../circuit/ink';
 import { circuitKit } from '../circuit/kit';
 import type { EditorElement, EditorKind } from '../circuit/model';
 import { CircuitPicture } from '../circuit/picture';
-import { clusters, InkBatch } from '../ink/batch';
+import { clusters, continues, InkBatch } from '../ink/batch';
 import { pointerTool } from '../ink/device';
 import { boxOf, isBounce, type Box, type Stroke, type XY } from '../ink/strokes';
 import { pointsOf, readSymbols, type Piece, type SymbolReading } from '../ink/symbols';
-import { GRID } from '../schematic/geometry';
+import { GRID, wirePoints } from '../schematic/geometry';
+import { polylinePoints } from '../schematic/parts';
 
 /**
  * The recognition page: draw freely on the editor's grid at zoom 1, and see what the circuit
  * editors' ink makes of it, layer by layer: the clusters of each batch, their pieces, every reading
- * with its score, the readings chosen, and the circuit placed. A development tool in English only,
- * not part of the app's build.
+ * with its score, the readings chosen, and the circuit placed. The parts and wires read are drawn
+ * on the canvas in place of the ink, as the editor draws them, so what comes next (a wire, a mark
+ * into a part) is drawn against them; batches are read as the editor reads them (again with the
+ * last one where it placed no part). A development tool in English only, not part of the app's build.
  */
 
 const MODES: Record<string, EditorKind[]> = {
@@ -30,12 +33,18 @@ interface ClusterReport {
   chosen: SymbolReading[];
 }
 
-/** One batch read: its clusters and the editor's message. */
+/** One batch read: its clusters, the editor's message, whether it was read again with the one before, and what it changed. */
 interface BatchReport {
   n: number;
   clusters: ClusterReport[];
   flash?: string;
+  again: boolean;
+  added: string[];
+  removed: string[];
 }
+
+/** The parts and wires of `elements` as `id kind`, ink notes left out. */
+const named = (elements: readonly EditorElement[]) => elements.filter((e) => e.kind !== 'ink').map((e) => `${e.id} ${e.kind}`);
 
 const PIECE_COLOURS: Record<Piece['type'], string> = {
   segment: '#7fd1b9',
@@ -67,24 +76,39 @@ export function Recognise() {
   const [reports, setReports] = useState<BatchReport[]>([]);
   const [hover, setHover] = useState<SymbolReading | null>(null);
   const [auto, setAuto] = useState(true);
-  const [show, setShow] = useState({ pieces: true, clusters: true, readings: true, strokes: true });
+  const [show, setShow] = useState({ parts: true, strokes: false, pieces: true, clusters: true, readings: true });
+  /** The drawing before each batch read, to take a batch back. */
+  const [history, setHistory] = useState<EditorElement[][]>([]);
+  /** The last batch read, the drawing before and after it, and whether it placed a part (as `SchematicEditor` keeps it). */
+  const lastRead = useRef<{ strokes: Stroke[]; before: EditorElement[]; after: EditorElement[]; settled?: boolean } | null>(null);
   const [copied, setCopied] = useState(false);
 
   const live = useRef<{ id: number; stroke: Stroke } | null>(null);
   const state = useRef({ elements, ink, auto });
   state.current = { elements, ink, auto };
 
-  const onFlush = useCallback((batch: Stroke[]) => {
-    const { elements: before, ink: adapter } = state.current;
+  const onFlush = useCallback((fresh: Stroke[]) => {
+    const { elements: current, ink: adapter } = state.current;
+    const last = lastRead.current;
+    const again = !!last && !last.settled && last.after === current && continues(last.strokes, fresh, 1);
+    const batch = again ? [...last.strokes, ...fresh] : fresh;
+    const before = again ? last.before : current;
     const reading = adapter.read(batch, before, { zoom: 1 });
+    lastRead.current = { strokes: batch, before, after: reading.elements, settled: reading.settled };
     const parts = clusters(batch.filter((s) => s.length), 1).map((cluster): ClusterReport => {
       const { pieces, all, chosen } = readSymbols(cluster, 1);
       return { box: boxOf(cluster.flat()), strokes: cluster.length, pieces, all, chosen };
     });
+    const [was, now] = [named(current), named(reading.elements)];
     setElements(reading.elements);
-    setGhosts((list) => [...list, ...reading.ghosts]);
-    setNoted((list) => [...list, ...batch.filter((s) => !reading.ghosts.includes(s))]);
-    setReports((list) => [{ n: (list[0]?.n ?? 0) + 1, clusters: parts, ...(reading.flash && { flash: reading.flash }) }, ...list]);
+    // Read again: the batch's strokes and the last one's are sorted anew.
+    setGhosts((list) => [...list.filter((s) => !batch.includes(s)), ...reading.ghosts]);
+    setNoted((list) => [...list.filter((s) => !batch.includes(s)), ...batch.filter((s) => !reading.ghosts.includes(s))]);
+    if (!again) setHistory((list) => [...list, current]);
+    setReports((list) => [
+      { n: (list[0]?.n ?? 0) + 1, clusters: parts, again, added: now.filter((e) => !was.includes(e)), removed: was.filter((e) => !now.includes(e)), ...(reading.flash && { flash: reading.flash }) },
+      ...list,
+    ]);
   }, []);
 
   // A batch that waits for "Read now" while not on auto: a long pause.
@@ -135,10 +159,9 @@ export function Recognise() {
       }
       context.globalAlpha = 1;
     };
-    if (show.strokes) {
-      strokes(ghosts, '#7fd1b9', 0.35);
-      strokes(noted, '#ff9f6c', 0.6);
-    }
+    // The ink read is under the parts it became; shown faint where asked for, or where the parts are hidden.
+    if (show.strokes || !show.parts) strokes(ghosts, '#7fd1b9', 0.35);
+    strokes(noted, '#ff9f6c', 0.6);
     strokes([...pending, ...(live.current ? [live.current.stroke] : [])], '#e8e6f0', 1);
 
     const polyline = (points: readonly XY[], close = false) => {
@@ -271,6 +294,8 @@ export function Recognise() {
 
   const clear = () => {
     batch.clear();
+    lastRead.current = null;
+    setHistory([]);
     setElements([]);
     setGhosts([]);
     setNoted([]);
@@ -304,6 +329,16 @@ export function Recognise() {
     }
   };
 
+  /** Takes the last batch read back: the drawing before it, its ink kept as a note-coloured trace. */
+  const undoBatch = () => {
+    const before = history[history.length - 1];
+    if (!before) return;
+    lastRead.current = null;
+    setHistory((list) => list.slice(0, -1));
+    setElements(before);
+    setReports((list) => list.slice(1));
+  };
+
   const counts = elements.reduce<Record<string, number>>((all, e) => ({ ...all, [e.kind]: (all[e.kind] ?? 0) + 1 }), {});
   const toggle = (key: keyof typeof show) => setShow((s) => ({ ...s, [key]: !s[key] }));
 
@@ -328,22 +363,29 @@ export function Recognise() {
         <button onClick={() => batch.dropLast()} disabled={!pending.length}>
           Undo stroke
         </button>
+        <button onClick={undoBatch} disabled={!history.length}>
+          Undo batch
+        </button>
         <button onClick={clear}>Clear</button>
         <button onClick={copy} disabled={!allStrokes().length}>
           {copied ? 'Copied' : 'Copy strokes'}
         </button>
-        {(['strokes', 'clusters', 'pieces', 'readings'] as const).map((key) => (
+        {(['parts', 'strokes', 'clusters', 'pieces', 'readings'] as const).map((key) => (
           <label key={key}>
             <input type="checkbox" checked={show[key]} onChange={() => toggle(key)} /> {key}
           </label>
         ))}
       </header>
       <p className="spike-hint">
-        Draw at zoom 1 on the editor's grid ({GRID} px). Enter reads now, Ctrl+Z drops the last unread stroke. Green: read as a part or wire; orange: kept as a note. Yellow: the
-        readings chosen; hover a row to see another.
+        Draw at zoom 1 on the editor's grid ({GRID} px). Enter reads now, Ctrl+Z drops the last unread stroke. Blue: the parts and wires read, drawn in place of the ink;
+        draw on from them, or into a part to change it (a fill, an arrow, Z, P; +/−, ~ or an arrow into a bare circle). Green: ink read (with "strokes"); orange: kept as a
+        note. Yellow: the readings chosen; hover a row to see another.
       </p>
       <div className="spike-main">
-        <canvas ref={canvas} className="spike-canvas" />
+        <div className="rg-stage">
+          <canvas ref={canvas} className="spike-canvas" />
+          {show.parts && <PartsOverlay elements={elements} kit={kit} />}
+        </div>
         <div className="spike-side rg-side">
           <section className="rg-result">
             {elements.length ? (
@@ -360,7 +402,15 @@ export function Recognise() {
           {reports.map((report) => (
             <section key={report.n} className="rg-batch">
               <strong>Batch {report.n}</strong>
+              {report.again && <span className="spike-hint"> read again with the one before</span>}
               {report.flash && <span className="rg-flash"> {report.flash}</span>}
+              {(report.added.length > 0 || report.removed.length > 0) && (
+                <div className="spike-hint">
+                  {report.added.length > 0 && <>made: {report.added.join(', ')}</>}
+                  {report.added.length > 0 && report.removed.length > 0 && ' · '}
+                  {report.removed.length > 0 && <>gone: {report.removed.join(', ')}</>}
+                </div>
+              )}
               {report.clusters.map((cluster, c) => (
                 <div key={c}>
                   <div className="spike-hint">
@@ -442,4 +492,28 @@ function drawReading(context: CanvasRenderingContext2D, reading: SymbolReading, 
   }
   context.setLineDash([]);
   label(`${reading.kind} · ${reading.style} · ${reading.score.toFixed(2)}`, { x: centre.x + 6, y: centre.y + 16 }, colour);
+}
+
+/** The parts and wires read, drawn over the canvas at their places as the editor draws them; the pen goes through to the canvas. */
+function PartsOverlay({ elements, kit }: { elements: EditorElement[]; kit: ReturnType<typeof circuitKit> }) {
+  return (
+    <svg className="rg-overlay" fill="none" stroke="#9ecbff" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      {elements.map((element) =>
+        element.kind === 'ink' ? null : element.kind === 'wire' ? (
+          <polyline key={element.id} points={polylinePoints(wirePoints(element))} />
+        ) : (
+          <g key={element.id} transform={`translate(${element.x} ${element.y}) rotate(${element.rotation * 90})`}>
+            {kit.symbol(element)}
+          </g>
+        ),
+      )}
+      {elements
+        .filter((e) => e.kind !== 'ink' && e.kind !== 'wire')
+        .map((e) => (
+          <text key={`${e.id}-name`} x={e.x + 18} y={e.y - 18} fill="#9ecbff" stroke="none" fontSize={11}>
+            {e.id}
+          </text>
+        ))}
+    </svg>
+  );
 }

@@ -55,6 +55,20 @@ body {
   display: flex;
   gap: 8px;
 }
+.rg-stage {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  display: flex;
+}
+.rg-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: hidden;
+}
 .spike-canvas {
   flex: 1;
   min-width: 0;

@@ -941,8 +941,13 @@ of this was measured.
     44 of 53. Composed in order, now with circles' marks apart: james 156/177 nets, tobifrosch
     151/177 (145 and 112 without the unfinished source). One batch, still circuits unchanged.
 - [x] Spec in `design/ink.md` §4.8, changelog.
+- [x] The capture app's recognition page (`#recognise`) draws the parts and wires read in place of
+  the ink, as the editor draws them, so wires and marks are drawn against them; it reads batches as
+  the editor does (again only after a batch that placed no part), says per batch what it made and
+  what went, and takes a batch back.
 - [ ] **(you)** Draw circuits in this order with the pen: part, wire, part, marks afterwards (a
-  resistor filled or given an arrow, a bare circle given +/−, ~ or an arrow).
+  resistor filled or given an arrow, a bare circle given +/−, ~ or an arrow); in the editor, or on
+  the capture app's `#recognise` page.
 
 ### C5 Ghosts
 - [ ] `schematic/`: a ghost layer that fades the recognised ink over 3 s, in drawing coordinates,
