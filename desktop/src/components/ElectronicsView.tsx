@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, ApiError, type CircuitResponse, type Settings, type SweepResponse } from '../api';
-import { foundOf, numberNodes, reverseOf, toRequest, type EditorElement, type Shown } from '../circuit/model';
+import { foundOf, hasUnfinishedSource, numberNodes, reverseOf, toRequest, type EditorElement, type Shown } from '../circuit/model';
 import { circuitPhasors, oneHarmonic } from '../circuit/phasors';
 import { useT } from '../i18n';
 import { CircuitEditor } from '../circuit/CircuitEditor';
@@ -46,6 +46,8 @@ export function ElectronicsView({ elements, onChange, settings, shown, onShownCh
 
   const nodes = useMemo(() => numberNodes(elements), [elements]);
   const plain = useMemo(() => toRequest(elements, nodes), [elements, nodes]);
+  // A source drawn with the pen whose kind is not drawn yet: nothing is worked out until it is.
+  const unfinished = useMemo(() => hasUnfinishedSource(elements), [elements]);
   // A target asks the engine to find the unknown; when there is none to find, the note says why.
   const reverse = useMemo(() => reverseOf(elements), [elements]);
   const request = useMemo(() => (reverse && 'request' in reverse ? { ...plain, reverse: reverse.request } : plain), [plain, reverse]);
@@ -58,7 +60,7 @@ export function ElectronicsView({ elements, onChange, settings, shown, onShownCh
   useEffect(() => {
     let current = true;
     const timer = window.setTimeout(() => {
-      if (request.elements.length === 0) {
+      if (request.elements.length === 0 || unfinished) {
         setResponse(null);
         setFailure(null);
         return;
@@ -80,7 +82,7 @@ export function ElectronicsView({ elements, onChange, settings, shown, onShownCh
       current = false;
       window.clearTimeout(timer);
     };
-  }, [request, language, precision, exactRoots, letterProducts, extraUnitLetters, mode]);
+  }, [request, unfinished, language, precision, exactRoots, letterProducts, extraUnitLetters, mode]);
 
   const voltages = useMemo(
     () =>
@@ -190,7 +192,7 @@ export function ElectronicsView({ elements, onChange, settings, shown, onShownCh
       onChange={onChange}
       results={response?.elements}
       voltages={voltages}
-      failure={failure}
+      failure={unfinished ? t('ink.unfinishedSource') : failure}
       note={reverse && 'reason' in reverse ? t(reverse.reason) : ungrounded ? t('circuit.noGround') : null}
       found={found}
       shown={shown}

@@ -101,8 +101,8 @@ export function placeOf(reading: SymbolReading, elements: readonly EditorElement
  */
 export function placed(reading: SymbolReading, elements: EditorElement[], kit: Kit, params: InkParams = INK_PARAMS): Placed {
   const kind = reading.kind as EditorKind;
-  // C6 names the kind the mode lacks.
-  if (!kit.palette.includes(kind)) return { flash: null };
+  // C6 names the kind the mode lacks. A source whose kind is not drawn yet goes where sources do.
+  if (kind === 'source' ? !kit.palette.some((k) => k === 'voltageSource' || k === 'currentSource') : !kit.palette.includes(kind)) return { flash: null };
   if (kit.canAdd && !kit.canAdd(elements, kind)) return { flash: 'ink.twoTerminals' };
   let part: EditorElement | null;
   if (kind === 'ground' || kind === 'terminal') {
@@ -232,6 +232,7 @@ const MARKED: Partial<Record<EditorKind, { shape: 'box' | 'circle'; into: Editor
   // An AC source is read with its ~, so an arrow beside it reads as an AC current source.
   acVoltageSource: { shape: 'circle', into: ['acCurrentSource'] },
   currentSource: { shape: 'circle', into: ['acCurrentSource'] },
+  source: { shape: 'circle', into: ['voltageSource', 'acVoltageSource', 'currentSource', 'acCurrentSource'] },
 };
 /** A source that has a mark already, and the kind a second mark reads as alone: what the two make. */
 const SECOND_MARK: Partial<Record<EditorKind, Partial<Record<EditorKind, EditorKind>>>> = {

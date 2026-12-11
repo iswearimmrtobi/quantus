@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 import { api, ApiError, type Kirchhoff, type Settings } from '../api';
 import {
   GRID,
+  hasUnfinishedSource,
   IDEAL_FIELDS,
   junctionPoint,
   terminalParts,
@@ -53,6 +54,8 @@ export function KirchhoffView({ elements, onChange, settings, shown, onShownChan
   const request = useMemo(() => toKirchhoffRequest(elements), [elements]);
   /** A is placed but B is not yet, or the other way round. */
   const halfTerminals = useMemo(() => terminalParts(elements).length === 1, [elements]);
+  /** A source drawn with the pen whose kind is not drawn yet. */
+  const unfinished = useMemo(() => hasUnfinishedSource(elements), [elements]);
 
   // As in the electronics mode: every change recalculates after a short debounce, and an answer
   // to an older circuit is dropped. The step settings change the working, so they count too.
@@ -60,7 +63,7 @@ export function KirchhoffView({ elements, onChange, settings, shown, onShownChan
   useEffect(() => {
     let current = true;
     const timer = window.setTimeout(() => {
-      if (request.elements.length === 0 || halfTerminals) {
+      if (request.elements.length === 0 || halfTerminals || unfinished) {
         setSolution(null);
         setFailure(null);
         return;
@@ -82,7 +85,7 @@ export function KirchhoffView({ elements, onChange, settings, shown, onShownChan
       current = false;
       window.clearTimeout(timer);
     };
-  }, [request, halfTerminals, language, precision, exactRoots, letterProducts, extraUnitLetters, stepDetail, cancelMarks, elimination, starDelta]);
+  }, [request, halfTerminals, unfinished, language, precision, exactRoots, letterProducts, extraUnitLetters, stepDetail, cancelMarks, elimination, starDelta]);
 
   // The overlay belongs to the drawing it was solved for; while a change is being solved the
   // parts may have moved, which only shifts the marks until the answer comes.
@@ -135,7 +138,7 @@ export function KirchhoffView({ elements, onChange, settings, shown, onShownChan
   };
 
   // A lone terminal waits for the other one rather than solving the drawing without it.
-  const shownFailure = halfTerminals && request.elements.length > 0 ? t('kirchhoff.terminal.missing') : failure;
+  const shownFailure = unfinished ? t('ink.unfinishedSource') : halfTerminals && request.elements.length > 0 ? t('kirchhoff.terminal.missing') : failure;
 
   const flip = (lead: string) => onChange(elements.map((e) => (e.id === lead ? { ...e, reversed: !e.reversed } : e)));
 

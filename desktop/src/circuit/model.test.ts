@@ -23,6 +23,7 @@ import {
   toFile,
   toKirchhoffRequest,
   toRequest,
+  hasUnfinishedSource,
   type EditorElement,
 } from './model';
 
@@ -126,6 +127,13 @@ describe('nodes', () => {
     expect(request.elements.map((e) => e.id)).toEqual(['V1', 'R1', 'R2', 'W1', 'W2', 'W3', 'W4', 'W5']);
     expect(request.elements[0]).toMatchObject({ kind: 'voltageSource', u: '10V' });
     expect(request.elements[0].b).toBe(0);
+  });
+
+  it('sends no unfinished source, and knows when the drawing has one', () => {
+    const drawn = [...loop, at('source', 'Q1', 200, 200)];
+    expect(toRequest(drawn, numberNodes(drawn)).elements.map((e) => e.id)).not.toContain('Q1');
+    expect(hasUnfinishedSource(drawn)).toBe(true);
+    expect(hasUnfinishedSource(loop)).toBe(false);
   });
 
   it('sends a resistor’s rating, and no blank resistance', () => {

@@ -39,8 +39,13 @@ export { GRID, inside, isDiagonal, pointKey, rotate, snap, type Point };
  * `ground` is the reference potential (node 0); the solver never sees it as an element. A
  * `terminal` is A or B of the Kirchhoff mode's resistance between two points, likewise no part.
  * `ink` is a note written with the pen: strokes, no terminals, nothing for the solver.
+ * `source` is a circle drawn with the pen and nothing in it yet: a source whose kind its marks will
+ * tell (+/−, ~, an arrow); not in any palette, and the circuit is not solved while it has one.
  */
-export type EditorKind = ElementKind | 'ground' | 'terminal' | 'ink';
+export type EditorKind = ElementKind | 'ground' | 'terminal' | 'ink' | 'source';
+
+/** Whether the drawing has a source whose kind is not drawn yet. */
+export const hasUnfinishedSource = (elements: readonly EditorElement[]) => elements.some((e) => e.kind === 'source');
 
 /**
  * `a`, `b` and `wiper` are filled in by [`toRequest`]; what the editor stores is the position.
@@ -91,6 +96,7 @@ const PREFIX: Record<EditorKind, string> = {
   ground: 'GND',
   terminal: 'T',
   ink: 'N',
+  source: 'Q',
 };
 
 export const KIND_LABELS: Record<EditorKind, TextKey> = {
@@ -108,6 +114,7 @@ export const KIND_LABELS: Record<EditorKind, TextKey> = {
   ground: 'kind.ground',
   terminal: 'kind.terminal',
   ink: 'kind.ink',
+  source: 'kind.source',
 };
 
 /** Half the length of a part along its axis, so its terminals are four grid steps apart. */
@@ -127,6 +134,7 @@ const LOCAL_TERMINALS: Record<Exclude<EditorKind, 'wire'>, Partial<Record<Termin
   ground: { ground: { x: 0, y: 0 } },
   terminal: { terminal: { x: 0, y: 0 } },
   ink: {},
+  source: { a: { x: -HALF, y: 0 }, b: { x: HALF, y: 0 } },
 };
 
 /**
@@ -276,7 +284,7 @@ export function toRequest(elements: EditorElement[], nodes: Nodes, precision?: n
   const node = (point: Point | undefined) => (point ? (nodes.byPoint.get(pointKey(point)) ?? 0) : 0);
   const list: CircuitElement[] = [];
   for (const element of elements) {
-    if (element.kind === 'ground' || element.kind === 'terminal' || element.kind === 'ink') continue;
+    if (element.kind === 'ground' || element.kind === 'terminal' || element.kind === 'ink' || element.kind === 'source') continue;
     const places = terminals(element);
     const parameters = parametersOf(element);
     const entry = { ...parameters, kind: element.kind, a: node(places.a), b: node(places.b) } as CircuitElement;
@@ -302,7 +310,7 @@ export function toKirchhoffRequest(elements: EditorElement[]): KirchhoffRequest 
   const list: KirchhoffElement[] = [];
   // The engine's wires are straight.
   for (const element of straightPieces(elements)) {
-    if (element.kind === 'ground' || element.kind === 'terminal' || element.kind === 'ink') continue;
+    if (element.kind === 'ground' || element.kind === 'terminal' || element.kind === 'ink' || element.kind === 'source') continue;
     const { a, b } = terminals(element);
     // Kirchhoff has no reverse solving, so a value marked as the unknown counts as typed.
     const entry = { ...parametersOf(element, true), kind: element.kind, pa: grid(a!), pb: grid(b!) } as KirchhoffElement;
@@ -441,6 +449,7 @@ export const FIELDS: Record<EditorKind, Field[]> = {
   ground: [],
   terminal: [],
   ink: [],
+  source: [],
 };
 
 /** The Kirchhoff mode's wires are ideal, so they have no fields. */
@@ -470,6 +479,7 @@ const BODY: Partial<Record<EditorElement['kind'], { along: number; across: numbe
   impedance: { along: 20, across: 7 },
   acVoltageSource: { along: 14, across: 14 },
   acCurrentSource: { along: 14, across: 14 },
+  source: { along: 14, across: 14 },
 };
 
 /** The box of an ink note's strokes in its own coordinates, unturned; a point for a note without any. */

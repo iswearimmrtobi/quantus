@@ -244,6 +244,14 @@ function Symbol({ kind }: { kind: EditorKind }) {
           <path d="M-8 -8L8 8" />
         </>
       );
+    case 'source':
+      // Drawn with the pen and nothing in it yet: what is drawn into it says which source.
+      return (
+        <>
+          <path d={`M${-HALF} 0H-14M14 0H${HALF}`} />
+          <circle r="14" />
+        </>
+      );
     case 'ground':
       return <path d="M0 0V8M-12 8H12M-8 13H8M-4 18H4" />;
     case 'terminal':

@@ -9,7 +9,7 @@ import type { Stroke } from '../ink/strokes';
 // writer: the parts that became what the sample is, and why the rest did not.
 
 /** Today's count per writer of samples that became their kind; never fewer. */
-const GUARD: Record<string, number> = { james: 18, tobifrosch: 19 };
+const GUARD: Record<string, number> = { james: 39, tobifrosch: 44 };
 
 const SESSIONS = Object.values(import.meta.glob<CorpusFile>('../../../test/ink/sessions/*.json', { eager: true, import: 'default' }));
 const WRITERS = SESSIONS.filter((f) => f.script === 'symbols').map((f) => ({ writer: f.writer, samples: symbolSamples(f) }));

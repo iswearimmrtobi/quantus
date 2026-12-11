@@ -169,7 +169,7 @@ describe('circuit ink: parts', () => {
 });
 
 describe('circuit ink: marks drawn into a part', () => {
-  const kit = circuitKit(['resistor', 'inductor', 'potentiometer', 'impedance', 'powerLoad', 'acVoltageSource', 'currentSource', 'acCurrentSource']);
+  const kit = circuitKit(['resistor', 'inductor', 'potentiometer', 'impedance', 'powerLoad', 'voltageSource', 'acVoltageSource', 'currentSource', 'acCurrentSource']);
   const marks = circuitInk(kit);
   const hand = (seed: number) => ({ seed, wobble: 0.6, jitter: 0.25 });
   const part = (id: string, kind: EditorKind, rotation = 0): EditorElement => ({ id, kind, x: 200, y: 200, rotation });
@@ -221,6 +221,16 @@ describe('circuit ink: marks drawn into a part', () => {
     const sine = handDrawn((t) => ({ x: 191 + 18 * t, y: 200 - 7 * Math.sin(2 * Math.PI * t) }), { ...hand(8), wobble: 0.2 });
     const reading = after([sine], [part('I1', 'currentSource')]);
     expect(kindsOf(reading.elements)).toEqual(['acCurrentSource']);
+  });
+
+  it('reads a circle with two leads and nothing in it as an unfinished source, and + and − drawn into it make it a voltage source', () => {
+    const ring = drawnSymbol('terminal', 'circle', { centre: { x: 200, y: 200 }, rotation: 0, scale: 14 / 8, seed: 12 });
+    const leads = [line(T(-40, 0), T(-14, 0), hand(13)), line(T(14, 0), T(40, 0), hand(14))];
+    const first = marks.read([...leads, ...ring.map((s) => later(s, 600))], [], { zoom: 1 });
+    expect(kindsOf(first.elements)).toEqual(['source']);
+    const signs = [line(T(-10, 0), T(-3, 0), hand(15)), later(line(T(-6.5, -3.5), T(-6.5, 3.5), hand(16)), 200), later(line(T(3, 0), T(10, 0), hand(17)), 400)];
+    const reading = marks.read(signs, first.elements, { zoom: 1 });
+    expect(reading.elements.map((e) => [e.kind, e.x, e.y])).toEqual([['voltageSource', 200, 200]]);
   });
 
   it('leaves a part a mark makes nothing of, and a wire drawn from its pin', () => {

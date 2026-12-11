@@ -109,9 +109,9 @@ const MARKED_BOX = new Set(['inductor', 'potentiometer', 'impedance', 'powerLoad
 const MARKED_CIRCLE = new Set(['voltageSource', 'currentSource', 'acVoltageSource', 'acCurrentSource']);
 
 /**
- * The marks of `sample`: its last strokes that stay off its lead ends (within 0.4 of its length
- * from the middle, along its axis), as many as leave the body before them (a box read as a
- * resistor, or a circle); none where that leaves no body or no mark.
+ * The marks of `sample`: the strokes off its lead ends (within 0.4 of its length from the middle,
+ * along its axis) drawn after its body, as many as leave the body (a box read as a resistor, or a
+ * circle); none where that leaves no body or no mark. A lead drawn after the marks stays the body's.
  */
 export function marksOf(sample: SymbolSample): number[] {
   const box = MARKED_BOX.has(sample.kind);
@@ -119,12 +119,12 @@ export function marksOf(sample: SymbolSample): number[] {
   const frame = frameOf(sample);
   const inner = (stroke: Stroke) => stroke.every((p) => Math.abs(dot(sub(p, frame.mid), frame.axis)) < 0.4 * frame.length);
   const n = sample.strokes.length;
-  let from = n;
-  while (from > 1 && inner(sample.strokes[from - 1])) from--;
-  for (; from < n; from++) {
-    const body = sample.strokes.slice(0, from);
+  for (let from = 1; from < n; from++) {
+    const marks = sample.strokes.map((_, i) => i).filter((i) => i >= from && inner(sample.strokes[i]));
+    if (!marks.length) continue;
+    const body = sample.strokes.filter((_, i) => !marks.includes(i));
     const ok = box ? readSymbols(body).chosen.some((r) => r.kind === 'resistor') : piecesOf(body).some((p) => p.type === 'ellipse');
-    if (ok) return Array.from({ length: n - from }, (_, i) => from + i);
+    if (ok) return marks;
   }
   return [];
 }

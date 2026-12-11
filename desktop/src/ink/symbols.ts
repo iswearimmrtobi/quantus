@@ -28,7 +28,8 @@ export type SymbolKind =
   | 'acCurrentSource'
   | 'powerLoad'
   | 'ground'
-  | 'terminal';
+  | 'terminal'
+  | 'source';
 
 /** A piece of a stroke, or of two (an arrow with its head drawn apart). */
 export type Piece = { strokes: number[] } & (
@@ -813,6 +814,8 @@ function circles(pieces: readonly Piece[], strokes: (k: number) => number[], tol
       return;
     }
     if (!within.length && leads.length <= 1) out.push({ kind: 'terminal', style: 'circle', frame: at({ x: 1, y: 0 }), ...base, score: 0.8 });
+    // Leads on both sides and nothing in it: a source, its kind drawn into it next (C4d).
+    else if (!within.length && leadAxis && leads.length >= 2) out.push({ kind: 'source', style: 'circle', frame: at(leadAxis), ...base, score: 0.7 });
     // Leads on both sides and signs not read: a source all the same, its polarity unknown.
     else if (within.length && leadAxis && leads.length >= 2) out.push({ kind: 'voltageSource', style: 'circle-plus-minus', frame: at(leadAxis), ...base, score: 0.6, pieces: [k, ...within] });
   });

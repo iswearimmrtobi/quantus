@@ -928,9 +928,18 @@ of this was measured.
     AC source drawn round in one stroke, a body read as a voltage source). The composed circuits
     in order draw their marks apart the same way: james 278/279 parts, 156/177 nets; tobifrosch
     276/279, 154/177 (from 276, 153 and 275, 152). One batch and the still circuits unchanged.
-- [ ] The unfinished source: an editor-only kind `source`, a circle with two leads and nothing in
+- [x] The unfinished source: an editor-only kind `source`, a circle with two leads and nothing in
   it, drawn as a plain circle, not in the palette, refused by the solve with a message; marks make
   it a source.
+  - Landed: `symbols.ts` reads a circle with leads on both sides and nothing in it as `source`
+    (0.7, below every marked reading); it is placed where the mode has a source, drawn as a circle
+    with its leads, left out of both requests, and while there is one neither mode solves and the
+    message `ink.unfinishedSource` stands in the failure's place. +/−, a line, ~ or an arrow drawn
+    into it make it a voltage, AC voltage, current or AC current source, turned by its signs or
+    arrow. `marksOf` now takes the marks drawn after the body wherever they fall (the samples draw
+    their leads last), so circles' marks are measured too: marks read james 39 of 41, tobifrosch
+    44 of 53. Composed in order, now with circles' marks apart: james 156/177 nets, tobifrosch
+    151/177 (145 and 112 without the unfinished source). One batch, still circuits unchanged.
 - [ ] Spec in `design/ink.md` §4.8, changelog; **(you)** draw circuits in this order with the pen.
 
 ### C5 Ghosts
