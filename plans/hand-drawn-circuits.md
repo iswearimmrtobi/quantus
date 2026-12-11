@@ -904,8 +904,11 @@ of this was measured.
   - Wires first dropped: taking a stroke that starts on the drawing out of the symbols lost parts
     in order (james 153 to 145 nets, parts missed 8 to 16) and added bends (34 to 37): a part's
     own lead drawn from an open wire end is taken from it.
-- [ ] Part, wire, part: an older wire's open end within `tidyReach` counts as a landing in
-  `placeOf`; kept only if the in-order scores gain on both writers.
+- [x] ~~Part, wire, part: an older wire's open end within `tidyReach` counts as a landing in
+  `placeOf`; kept only if the in-order scores gain on both writers.~~
+  - Dropped: a pin near an open end scored a quarter, half or a whole landing, in order james 153
+    to 154 or 155 nets, tobifrosch 152 to 149 at each. A part drawn at a wire's open end already
+    lands on it where the end is on its grid point, and `openEndsToOpenPins` joins the rest.
 - [ ] Marks change a part (`ink/marks.ts`): the dressing of `symbols.ts` over a given body (a box or
   zigzag: fill, wiper, Z, P; a circle: +/−, line along or across, ~, arrow); a cluster inside a
   part's body is tried on it first; the part swapped for the new kind at the same place.
