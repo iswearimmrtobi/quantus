@@ -50,7 +50,7 @@ export interface LiveSample {
 /** The drawing so far: the circuit read, the last batch read (to read again), and every read. */
 export interface LiveState {
   elements: EditorElement[];
-  last: { strokes: number[]; before: EditorElement[]; after: EditorElement[] } | null;
+  last: { strokes: number[]; before: EditorElement[]; after: EditorElement[]; settled?: boolean } | null;
   reads: LiveRead[];
 }
 
@@ -59,17 +59,17 @@ export const LIVE_START: LiveState = { elements: [], last: null, reads: [] };
 /**
  * `state` with the strokes `fresh` (indices into `strokes`) read as one batch, as `SchematicEditor`
  * reads a batch: together with the last batch, into the drawing before it, where they go on drawing
- * it and the drawing is still what it made.
+ * it, the drawing is still what it made and it made no part.
  */
 export function liveRead(state: LiveState, fresh: number[], strokes: readonly Stroke[], ink: InkAdapter<EditorElement>, zoom = 1): { state: LiveState; flash?: string } {
   const last = state.last;
   const of = (indices: number[]) => indices.map((i) => strokes[i]);
-  const again = !!last && last.after === state.elements && continues(of(last.strokes), of(fresh), zoom);
+  const again = !!last && !last.settled && last.after === state.elements && continues(of(last.strokes), of(fresh), zoom);
   const all = again ? [...last.strokes, ...fresh] : fresh;
   const before = again ? last.before : state.elements;
   const reading = ink.read(of(all), before, { zoom });
   return {
-    state: { elements: reading.elements, last: { strokes: all, before, after: reading.elements }, reads: [...state.reads, { strokes: fresh, again }] },
+    state: { elements: reading.elements, last: { strokes: all, before, after: reading.elements, ...(reading.settled && { settled: true }) }, reads: [...state.reads, { strokes: fresh, again }] },
     ...(reading.flash && { flash: reading.flash }),
   };
 }

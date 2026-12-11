@@ -133,11 +133,12 @@ function leftOver(pieces: readonly Piece[], stroke: number, used: ReadonlySet<nu
   return runs;
 }
 
-/** What one cluster became: the drawing afterwards, the strokes read (the ghosts), a message. */
+/** What one cluster became: the drawing afterwards, the strokes read (the ghosts), a message, whether it placed a part. */
 interface ClusterReading {
   elements: EditorElement[];
   read: Stroke[];
   flash?: TextKey;
+  parts?: boolean;
 }
 
 /**
@@ -228,7 +229,7 @@ export function readCluster(cluster: Stroke[], elements: EditorElement[], kit: K
   }
   rest.sort((x, y) => x - y);
   if (rest.length) next = [...next, noteOf(rest.map((i) => cluster[i]), next)];
-  return { elements: tidiedMerged(elements, next, kit, params), read: cluster.filter((_, i) => !rest.includes(i)) };
+  return { elements: tidiedMerged(elements, next, kit, params), read: cluster.filter((_, i) => !rest.includes(i)), parts: chosen.length > 0 };
 }
 
 /** `next`, read from `elements`, with its new wires tidied (`tidied`) and merged as on pointer-up. */
@@ -244,13 +245,15 @@ export function circuitInk(kit: Kit, params: InkParams = INK_PARAMS): InkAdapter
       let next = elements;
       const ghosts: Stroke[] = [];
       let flash: TextKey | undefined;
+      let settled = false;
       for (const cluster of clusters(batch.filter((stroke) => stroke.length), zoom, params)) {
         const reading = readCluster(cluster, next, kit, zoom, params);
         next = reading.elements;
         ghosts.push(...reading.read);
         flash = reading.flash ?? flash;
+        settled ||= !!reading.parts;
       }
-      return { elements: next, ghosts, ...(flash && { flash }) };
+      return { elements: next, ghosts, ...(flash && { flash }), ...(settled && { settled }) };
     },
     // The eraser end goes through the editor's `tapTarget` (E3).
     erase: () => [],

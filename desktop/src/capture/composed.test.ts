@@ -4,12 +4,13 @@ import { composedScores, drawableCircuits, symbolSamples } from './composed';
 import { isRight, type Score } from './live';
 
 // The circuits of test/circuits/ composed from each writer's recorded symbols (C4c), read as one
-// batch and scored; the totals are printed per writer and guarded.
+// batch, and drawn in order and read batch by batch (C4d); scored, the totals printed per writer
+// and guarded.
 
-/** Today's totals per writer: parts found, nets matched; never fewer. */
-const GUARD: Record<string, { found: number; matched: number }> = {
-  james: { found: 278, matched: 149 },
-  tobifrosch: { found: 276, matched: 150 },
+/** Today's totals per writer and way: parts found, nets matched; never fewer. */
+const GUARD: Record<string, Record<'batch' | 'order', { found: number; matched: number }>> = {
+  james: { batch: { found: 278, matched: 149 }, order: { found: 276, matched: 153 } },
+  tobifrosch: { batch: { found: 276, matched: 150 }, order: { found: 275, matched: 152 } },
 };
 
 const FILES = drawableCircuits(import.meta.glob('../../../test/circuits/*.json', { eager: true, import: 'default' }));
@@ -17,11 +18,11 @@ const SESSIONS = Object.values(import.meta.glob<CorpusFile>('../../../test/ink/s
 const WRITERS = SESSIONS.filter((f) => f.script === 'symbols').map((f) => ({ writer: f.writer, samples: symbolSamples(f) }));
 
 describe.skipIf(!WRITERS.length)('composed circuits', () => {
-  it('reads the circuits drawn from each writer’s symbols', () => {
+  it.each(['batch', 'order'] as const)('reads the circuits drawn from each writer’s symbols (%s)', (way) => {
     const lines: string[] = [];
     const totals: { writer: string; found: number; matched: number }[] = [];
     for (const { writer, samples } of WRITERS) {
-      const scores = composedScores(FILES, samples);
+      const scores = composedScores(FILES, samples, undefined, way === 'order');
       const sum = (key: keyof Score) => scores.reduce((n, s) => n + s.score[key], 0);
       const open = scores.reduce((n, s) => n + s.open, 0);
       const right = scores.filter((s) => isRight(s.score)).length;
@@ -31,9 +32,9 @@ describe.skipIf(!WRITERS.length)('composed circuits', () => {
       for (const s of worst) lines.push(`  ${s.name} #${s.seed}: ${s.score.found}/${s.score.parts} parts, ${s.score.extra} extra, ${s.score.matched}/${s.score.nets} nets, ${s.open} open`);
       totals.push({ writer, found: sum('found'), matched: sum('matched') });
     }
-    console.log(`composed circuits:\n${lines.join('\n')}`);
+    console.log(`composed circuits, ${way === 'order' ? 'in order' : 'one batch'}:\n${lines.join('\n')}`);
     for (const { writer, found, matched } of totals) {
-      const guard = GUARD[writer];
+      const guard = GUARD[writer]?.[way];
       if (!guard) continue;
       expect(found).toBeGreaterThanOrEqual(guard.found);
       expect(matched).toBeGreaterThanOrEqual(guard.matched);

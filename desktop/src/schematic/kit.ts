@@ -26,6 +26,11 @@ export interface InkReading<E> {
   flash?: TextKey;
   /** The strokes that became parts or values, shown faded for a moment. */
   ghosts: Stroke[];
+  /**
+   * Whether the strokes became parts: strokes drawn next are read into the drawing they made (a
+   * wire from a part, a mark into it), not again with them.
+   */
+  settled?: boolean;
 }
 
 /** How a mode reads pen strokes (`kit.ink`); a mode without one takes no ink. */

@@ -183,17 +183,17 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
   /**
    * The last batch read, the drawing before and after: strokes that go on drawing it (a part's
    * body after its lead) are read again with it into the drawing before, in place of its step,
-   * while the drawing is still what it made.
+   * while the drawing is still what it made and it made no part (a part read is settled).
    */
-  const lastRead = useRef<{ strokes: Stroke[]; before: E[]; after: E[] } | null>(null);
+  const lastRead = useRef<{ strokes: Stroke[]; before: E[]; after: E[]; settled?: boolean } | null>(null);
   readInk.current = (strokes) => {
     const last = lastRead.current;
-    const again = !!last && same(last.after, elements) && continues(last.strokes, strokes, view.zoom);
+    const again = !!last && !last.settled && same(last.after, elements) && continues(last.strokes, strokes, view.zoom);
     const all = again ? [...last.strokes, ...strokes] : strokes;
     const before = again ? last.before : elements;
     const reading = kit.ink?.read(all, before, { zoom: view.zoom });
     if (!reading) return;
-    lastRead.current = { strokes: all, before, after: reading.elements };
+    lastRead.current = { strokes: all, before, after: reading.elements, settled: reading.settled };
     // A read that changed nothing made no step to take the place of.
     if (again && last.before !== last.after) history.amend(reading.elements);
     else if (reading.elements !== elements) history.change(reading.elements);

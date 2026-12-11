@@ -874,6 +874,38 @@ tuned by hand on two writers and eight circuits.
     `cornerMinTurn`: composed nets james 141 to 149, tobifrosch 139 to 150 (parts 278 and 276 of
     279); still circuits unchanged, 34 bends; text read as a part unchanged (141 of 855, for D6).
 
+### C4d Drawing order
+People draw a circuit in an order the reader can lean on: a part read is replaced by the editor's
+own, so what is drawn next is drawn against it; a wire starts at a part or a wire and never comes
+first (part, wire, part: its far end may wait for the next part); marks (a fill, an arrow, Z, P,
++/−, ~) come after their body; and drawing into a part changes it (a resistor filled is an
+inductor, with an arrow a potentiometer, with Z an impedance, with P a power load; a bare circle
+becomes a source by what is drawn into it). The composed circuits were read as one batch, so none
+of this was measured.
+- [x] Composed circuits drawn in order (`composedInOrder`): part by part, each a batch; after each
+  part the wires that can be drawn from what is there, each its own batch from its end on a pin or
+  a wire (with half the seeds once one end is there, else once both are); with half the seeds a
+  box's or circle's marks (`marksOf`) drawn after its wires. Read batch by batch through
+  `replayed`; `composed.test.ts` prints and guards both ways.
+  - Read again first lost parts: a terminal, then a wire from it, were read again together, into
+    a note. A read that placed a part is now settled (`InkReading.settled`): what is drawn next is
+    read into the drawing it made, never again with it (the editor and `liveRead`). In order,
+    marks never apart: james 157/177 nets (149 as one batch). With marks apart: james 276/279
+    parts, 153/177 nets, 38/57 right; tobifrosch 275/279, 152/177, 41/57; the parts missed are
+    mostly bodies whose marks came later. One batch and the still circuits unchanged.
+- [ ] Wires start somewhere: a wire needs one end on a pin or a wire (a stroke that meets nothing is
+  a note, so nothing on an empty canvas is a wire); a wire-like stroke that starts on a pin or wire
+  end there before the batch is taken out before the symbols are read.
+- [ ] Part, wire, part: an older wire's open end within `tidyReach` counts as a landing in
+  `placeOf`; kept only if the in-order scores gain on both writers.
+- [ ] Marks change a part (`ink/marks.ts`): the dressing of `symbols.ts` over a given body (a box or
+  zigzag: fill, wiper, Z, P; a circle: +/−, line along or across, ~, arrow); a cluster inside a
+  part's body is tried on it first; the part swapped for the new kind at the same place.
+- [ ] The unfinished source: an editor-only kind `source`, a circle with two leads and nothing in
+  it, drawn as a plain circle, not in the palette, refused by the solve with a message; marks make
+  it a source.
+- [ ] Spec in `design/ink.md` §4.8, changelog; **(you)** draw circuits in this order with the pen.
+
 ### C5 Ghosts
 - [ ] `schematic/`: a ghost layer that fades the recognised ink over 3 s, in drawing coordinates,
   next to `DragGhost`.

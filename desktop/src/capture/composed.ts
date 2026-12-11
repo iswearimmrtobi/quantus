@@ -11,11 +11,12 @@
 
 import { fromFile, isIdealWire, terminals, type EditorElement } from '../circuit/model';
 import type { InkParams } from '../ink/params';
-import { pointKey, wirePoints, type Point } from '../schematic/geometry';
+import { onPath, pointKey, wirePoints, type Point } from '../schematic/geometry';
+import { piecesOf, readSymbols } from '../ink/symbols';
 import type { Stroke, XY } from '../ink/strokes';
 import { polyline, random } from '../ink/synthetic';
 import { strokesOf, type CorpusFile } from './corpus';
-import { liveInk, modeOf, netDiff, scored, type Score } from './live';
+import { liveInk, modeOf, netDiff, replayed, scored, type Score } from './live';
 
 /** A recorded symbol: its kind, drawn along x (0) or y (90), and its strokes. */
 export interface SymbolSample {
@@ -76,13 +77,68 @@ export function writerScale(samples: readonly SymbolSample[]): number {
   return lengths.length ? lengths[Math.floor(lengths.length / 2)] / 80 : 1;
 }
 
+/** A part of a composed circuit: its strokes (indices), the marks among them, and its pins (keys in the file). */
+interface DrawnPart {
+  strokes: number[];
+  /** The strokes drawn into the body after it (a fill, a letter, a wiper, +/−, ~): none where they are not apart. */
+  marks: number[];
+  pins: string[];
+}
+
+/** A wire of a composed circuit: its stroke (index) and its path in the file. */
+interface DrawnWire {
+  stroke: number;
+  path: Point[];
+}
+
+/** A composed circuit: the strokes as drawn in one go, and what each part and wire drew. */
+interface Drawing {
+  strokes: Stroke[];
+  parts: DrawnPart[];
+  wires: DrawnWire[];
+}
+
+/** The kinds whose marks may be drawn into the body afterwards. */
+const MARKED_BOX = new Set(['inductor', 'potentiometer', 'impedance', 'powerLoad']);
+const MARKED_CIRCLE = new Set(['voltageSource', 'currentSource', 'acVoltageSource', 'acCurrentSource']);
+
+/**
+ * The marks of `sample`: its last strokes that stay off its lead ends (within 0.4 of its length
+ * from the middle, along its axis), as many as leave the body before them (a box read as a
+ * resistor, or a circle); none where that leaves no body or no mark.
+ */
+export function marksOf(sample: SymbolSample): number[] {
+  const box = MARKED_BOX.has(sample.kind);
+  if (!box && !MARKED_CIRCLE.has(sample.kind)) return [];
+  const frame = frameOf(sample);
+  const inner = (stroke: Stroke) => stroke.every((p) => Math.abs(dot(sub(p, frame.mid), frame.axis)) < 0.4 * frame.length);
+  const n = sample.strokes.length;
+  let from = n;
+  while (from > 1 && inner(sample.strokes[from - 1])) from--;
+  for (; from < n; from++) {
+    const body = sample.strokes.slice(0, from);
+    const ok = box ? readSymbols(body).chosen.some((r) => r.kind === 'resistor') : piecesOf(body).some((p) => p.type === 'ellipse');
+    if (ok) return Array.from({ length: n - from }, (_, i) => from + i);
+  }
+  return [];
+}
+
 /**
  * The strokes of circuit `target` drawn from `samples` (one writer's), seeded by `seed`: parts first,
  * in the file's order, then the wires; each stroke a moment after the last. Null where a kind of the
  * circuit has no sample.
  */
 export function composed(target: readonly EditorElement[], samples: readonly SymbolSample[], seed: number): Stroke[] | null {
+  return drawing(target, samples, seed)?.strokes ?? null;
+}
+
+/** `composed`, with what each part and wire drew. */
+function drawing(target: readonly EditorElement[], samples: readonly SymbolSample[], seed: number): Drawing | null {
   const rnd = random(seed);
+  const parts: DrawnPart[] = [];
+  const wires: DrawnWire[] = [];
+  /** The part each pin (by its key) was drawn by. */
+  const owner = new Map<string, DrawnPart>();
   const k = writerScale(samples);
   const scaled = (p: XY): XY => times(p, k);
   /** Where each pin of the file (by its key) was drawn: the sample's lead end. */
@@ -93,9 +149,12 @@ export function composed(target: readonly EditorElement[], samples: readonly Sym
     strokes.push(stroke.map((p) => ({ ...p, t: p.t - stroke[0].t + t0 })));
     t0 += stroke[stroke.length - 1].t - stroke[0].t + 200 + 300 * rnd();
   };
-  const placedSample = (sample: SymbolSample, map: (p: XY) => XY) => {
+  const placedSample = (sample: SymbolSample, map: (p: XY) => XY, pins: Partial<Record<string, Point>>) => {
     const first = sample.strokes[0]?.[0]?.t ?? 0;
     const start = t0;
+    const part: DrawnPart = { strokes: sample.strokes.map((_, i) => strokes.length + i), marks: marksOf(sample).map((i) => strokes.length + i), pins: Object.values(pins).map((p) => pointKey(p!)) };
+    parts.push(part);
+    for (const key of part.pins) owner.set(key, part);
     for (const stroke of sample.strokes) {
       strokes.push(stroke.map((p) => ({ ...map(p), t: p.t - first + start, p: p.p })));
       t0 = Math.max(t0, start + (stroke[stroke.length - 1].t - first));
@@ -125,7 +184,7 @@ export function composed(target: readonly EditorElement[], samples: readonly Sym
       placedSample(sample, (p) => {
         const d = sub(p, anchor);
         return add(pin, { x: d.x * cos - d.y * sin, y: d.x * sin + d.y * cos });
-      });
+      }, pins);
       drawnPin.set(pointKey(Object.values(pins)[0]!), pin);
       continue;
     }
@@ -152,7 +211,7 @@ export function composed(target: readonly EditorElement[], samples: readonly Sym
       const d = sub(p, frame.mid);
       return add(centre, times(add(times(u, dot(d, frame.axis)), times(perp(u), flip * dot(d, across0))), f));
     };
-    placedSample(sample, map);
+    placedSample(sample, map, pins);
     drawnPin.set(pointKey(pins.a), map(frame.ends[0]));
     drawnPin.set(pointKey(pins.b), map(frame.ends[1]));
     if (pins.wiper) {
@@ -172,7 +231,9 @@ export function composed(target: readonly EditorElement[], samples: readonly Sym
     if (wireEnds.has(key)) continue;
     const [x, y] = key.split(',').map(Number);
     const to = scaled({ x, y });
-    if (Math.hypot(to.x - drawn.x, to.y - drawn.y) > 4) draw(polyline([drawn, to], { seed: Math.floor(rnd() * 1e6) }));
+    if (Math.hypot(to.x - drawn.x, to.y - drawn.y) <= 4) continue;
+    owner.get(key)?.strokes.push(strokes.length);
+    draw(polyline([drawn, to], { seed: Math.floor(rnd() * 1e6) }));
   }
 
   for (const wire of target) {
@@ -196,9 +257,75 @@ export function composed(target: readonly EditorElement[], samples: readonly Sym
       }
       points[end] = moved;
     }
+    wires.push({ stroke: strokes.length, path });
     draw(polyline(points, { seed: Math.floor(rnd() * 1e6) }));
   }
-  return strokes;
+  return { strokes, parts, wires };
+}
+
+/** `stroke` drawn the other way, in the same time. */
+const reversed = (stroke: Stroke): Stroke => {
+  const [from, to] = [stroke[0].t, stroke[stroke.length - 1].t];
+  return [...stroke].reverse().map((p) => ({ ...p, t: from + to - p.t }));
+};
+
+/** A composed circuit drawn as a hand draws one, and the batches it is read in (indices into the strokes). */
+export interface InOrder {
+  strokes: Stroke[];
+  batches: number[][];
+}
+
+/**
+ * Circuit `target` composed from `samples` (as `composed`), drawn in the order hands draw: part by
+ * part in the file's order, each a batch; after each part the wires that can be drawn from what is
+ * there, each a batch of its own, from its end on a pin or a wire. With half the seeds a wire is
+ * drawn once one end is there (part, wire, part), else once both are. With half the seeds a body's
+ * marks are drawn after its wires, as a batch of their own.
+ */
+export function composedInOrder(target: readonly EditorElement[], samples: readonly SymbolSample[], seed: number): InOrder | null {
+  const drawn = drawing(target, samples, seed);
+  if (!drawn) return null;
+  const rnd = random(seed * 7919 + 13);
+  const eager = rnd() < 0.5;
+  const strokes: Stroke[] = [];
+  const batches: number[][] = [];
+  let t0 = 0;
+  const emit = (batch: Stroke[]) => {
+    if (!batch.length) return;
+    const first = batch[0][0].t;
+    batches.push(batch.map((stroke) => {
+      strokes.push(stroke.map((p) => ({ ...p, t: p.t - first + t0 })));
+      return strokes.length - 1;
+    }));
+    t0 += batch[batch.length - 1][batch[batch.length - 1].length - 1].t - first + 1000 + 1000 * rnd();
+  };
+  const pins = new Set<string>();
+  const paths: Point[][] = [];
+  const there = (p: Point) => pins.has(pointKey(p)) || paths.some((path) => pointKey(path[0]) === pointKey(p) || pointKey(path[path.length - 1]) === pointKey(p) || onPath(path, p));
+  const left = [...drawn.wires];
+  const wiresNow = () => {
+    for (let progress = true; progress; ) {
+      progress = false;
+      for (const wire of [...left]) {
+        const [a, b] = [there(wire.path[0]), there(wire.path[wire.path.length - 1])];
+        if (eager ? !a && !b : !a || !b) continue;
+        left.splice(left.indexOf(wire), 1);
+        const stroke = drawn.strokes[wire.stroke];
+        emit([a ? stroke : reversed(stroke)]);
+        paths.push(wire.path);
+        progress = true;
+      }
+    }
+  };
+  for (const part of drawn.parts) {
+    const apart = part.marks.length > 0 && rnd() < 0.5;
+    emit(part.strokes.filter((i) => !apart || !part.marks.includes(i)).map((i) => drawn.strokes[i]));
+    for (const key of part.pins) pins.add(key);
+    wiresNow();
+    if (apart) emit(part.marks.map((i) => drawn.strokes[i]));
+  }
+  for (const wire of left) emit([drawn.strokes[wire.stroke]]);
+  return { strokes, batches };
 }
 
 /** A circuit file by name. */
@@ -229,14 +356,25 @@ export interface ComposedScore {
   misses: ('split' | 'merged' | 'missing')[];
 }
 
-/** Every circuit of `files` composed from `samples` with every seed, read as one batch with `params` and scored. */
-export function composedScores(files: readonly NamedCircuit[], samples: readonly SymbolSample[], params?: InkParams): ComposedScore[] {
+/**
+ * Every circuit of `files` composed from `samples` with every seed, read with `params` and scored:
+ * as one batch, or `inOrder` batch by batch as the editor reads them (`composedInOrder`).
+ */
+export function composedScores(files: readonly NamedCircuit[], samples: readonly SymbolSample[], params?: InkParams, inOrder = false): ComposedScore[] {
   const scores: ComposedScore[] = [];
   for (const { name, elements } of files) {
     for (const seed of SEEDS) {
-      const strokes = composed(elements, samples, seed);
-      if (!strokes) continue;
-      const got = liveInk(modeOf(elements), params).read(strokes, [], { zoom: 1 }).elements;
+      const ink = liveInk(modeOf(elements), params);
+      let got: EditorElement[];
+      if (inOrder) {
+        const drawn = composedInOrder(elements, samples, seed);
+        if (!drawn) continue;
+        got = replayed(drawn.strokes, drawn.batches.map((strokes) => ({ strokes, again: false })), ink).elements;
+      } else {
+        const strokes = composed(elements, samples, seed);
+        if (!strokes) continue;
+        got = ink.read(strokes, [], { zoom: 1 }).elements;
+      }
       const diff = netDiff(got, elements);
       scores.push({ name, seed, score: scored(got, elements), open: diff.open.length, misses: diff.misses.map((m) => m.how) });
     }
