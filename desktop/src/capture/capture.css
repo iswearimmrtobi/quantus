@@ -331,8 +331,17 @@ body {
   --text-muted: #5fa892;
   --text-faint: #4d8a78;
 }
+/* Stretched by the stage and the canvas laid over it, never sized by a percentage of a height:
+   Safari takes such a height as unresolved, and the canvas would then grow with its own pixels. */
 .rec-live {
   position: relative;
+  flex: 1;
+  align-self: stretch;
+  min-width: 0;
+}
+.rec-live > .rec-box {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
 }
@@ -343,4 +352,13 @@ body {
 }
 .rec-live-note {
   text-align: center;
+}
+.rec-crash {
+  margin: 24px;
+  padding: 16px;
+  border-radius: 8px;
+  background: #3a1f2a;
+  color: #ffd0d8;
+  white-space: pre-wrap;
+  font: 13px/1.4 ui-monospace, monospace;
 }
