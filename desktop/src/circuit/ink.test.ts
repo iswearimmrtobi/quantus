@@ -211,8 +211,9 @@ describe.skipIf(!CIRCUITS.length)('wires in the recorded circuits', () => {
     }
     console.log(`wires in the recorded circuits: ${bends} bends (${wanted} in the files), ${open} open ends\n${lines.join('\n')}`);
     // 28 until the wires beside a label and the long ones with a turn at an end were read (C4c):
-    // the wires they make bring their own bends; 37 once V1 of the potentiometer sat on its leads.
-    expect(bends).toBeLessThanOrEqual(37);
+    // the wires they make bring their own bends; 37 once V1 of the potentiometer sat on its leads,
+    // 34 with the tuned corners and clusters.
+    expect(bends).toBeLessThanOrEqual(34);
     expect(open).toBeLessThanOrEqual(8);
   });
 });

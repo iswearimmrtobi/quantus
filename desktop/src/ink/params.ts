@@ -6,7 +6,10 @@
 export interface InkParams {
   /** Resampling: the distance between two points of a resampled stroke, drawing px. */
   spacing: number;
-  /** Smoothing: passes of the `[¼, ½, ¼]` kernel; 0 turns it off. */
+  /**
+   * Smoothing: passes of the `[¼, ½, ¼]` kernel; 0 turns it off. The search of C4c chose 2, which
+   * blunts the synthetic arrows and letters inside circles and boxes: left at 1.
+   */
   smoothing: number;
   /** Corner detection: RDP epsilon, as a fraction of the box's diagonal. */
   simplifyEpsilon: number;
@@ -20,7 +23,10 @@ export interface InkParams {
    * too, drawing px: on a long wire a tenth of the diagonal is a real turn to a pin.
    */
   hookMax: number;
-  /** Corner detection: vertices turning less than this (radians) are not corners. */
+  /**
+   * Corner detection: vertices turning less than this (radians) are not corners. 37.5° since the
+   * search of C4c (30° before): found on tobifrosch's data, it holds on james's.
+   */
   cornerMinTurn: number;
   /** Batches: the batch is read this long after the last pen-up, ms, the pen out of range. */
   pause: number;
@@ -29,7 +35,11 @@ export interface InkParams {
    * drawing, perhaps between the strokes of one part.
    */
   hoverPause: number;
-  /** Clusters: strokes this close (screen px) may belong together. */
+  /**
+   * Clusters: strokes this close (screen px) may belong together. 50 since the search of C4c (40
+   * before): a lead drawn a little apart from its part is read with it; most of what the search
+   * found, on tobifrosch's data and on james's.
+   */
   clusterGap: number;
   /** Clusters: strokes drawn more than this apart (ms, the end of one to the start of the next) do not. */
   clusterTime: number;
@@ -134,10 +144,10 @@ export const INK_PARAMS: InkParams = {
   simplifyEpsilon: 0.04,
   cornerMerge: 0.1,
   hookMax: 16,
-  cornerMinTurn: (30 * Math.PI) / 180,
+  cornerMinTurn: (37.5 * Math.PI) / 180,
   pause: 500,
   hoverPause: 1500,
-  clusterGap: 40,
+  clusterGap: 50,
   clusterTime: 3000,
   bounceTime: 30,
   bounceGap: 16,

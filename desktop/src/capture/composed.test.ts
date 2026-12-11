@@ -8,8 +8,8 @@ import { isRight, type Score } from './live';
 
 /** Today's totals per writer: parts found, nets matched; never fewer. */
 const GUARD: Record<string, { found: number; matched: number }> = {
-  james: { found: 274, matched: 141 },
-  tobifrosch: { found: 269, matched: 139 },
+  james: { found: 278, matched: 149 },
+  tobifrosch: { found: 276, matched: 150 },
 };
 
 const FILES = drawableCircuits(import.meta.glob('../../../test/circuits/*.json', { eager: true, import: 'default' }));

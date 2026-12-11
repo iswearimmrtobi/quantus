@@ -863,9 +863,16 @@ tuned by hand on two writers and eight circuits.
     right, 65 open pins; tobifrosch 269/279, 5 extra, 124/177, 22/57, 51. Seen failing: a lead
     drawn as a stroke of its own between a box and a wire is kept as a note; a capacitor whose
     leads run on as wires is not read.
-- [ ] Tuning: `params` passed through `circuitInk`, the tidy reaches into `InkParams`; a coordinate
+- [x] Tuning: `params` passed through `circuitInk`, the tidy reaches into `InkParams`; a coordinate
   search over the recognition params (`capture/tune.test.ts`, only with `INK_TUNE=1`) on one
   writer, checked on the other; only what holds on both goes into `params.ts`.
+  - One pass on tobifrosch (3 min) changed 11 params: 554 to 588 on his data, 519 to 534 on
+    james's. Taken one by one on james, only `clusterGap` (40 to 50, +13), `smoothing` (+2) and
+    `cornerMinTurn` (30° to 37.5°, +1) hold; the rest gain nothing there, and together raise the
+    glyphs and labels read as a part from 141 to 189 of 855. Smoothing 2 breaks synthetic arrows
+    and letters inside bodies and adds open ends: left out. Adopted `clusterGap` and
+    `cornerMinTurn`: composed nets james 141 to 149, tobifrosch 139 to 150 (parts 278 and 276 of
+    279); still circuits unchanged, 34 bends; text read as a part unchanged (141 of 855, for D6).
 
 ### C5 Ghosts
 - [ ] `schematic/`: a ghost layer that fades the recognised ink over 3 s, in drawing coordinates,
