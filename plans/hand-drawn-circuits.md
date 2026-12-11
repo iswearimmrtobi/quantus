@@ -843,13 +843,18 @@ tuned by hand on two writers and eight circuits.
     neighbour's pin); across its axis a part goes halfway between its body and its drawn leads.
     The still circuits do not show it (V1 of *potentiometer* now sits on its leads, but the
     potentiometer is missing); 37 bends. The composed circuits are to measure it.
-- [ ] Plausibility: a reading whose pins meet the drawing scores higher (`chosenSymbols` takes a
-  bonus from the caller, `contactBonus` up to `contactBonusMax`); an open end of a new wire near an
+- [x] Plausibility: ~~a reading whose pins meet the drawing scores higher (`chosenSymbols` takes a
+  bonus from the caller, `contactBonus` up to `contactBonusMax`);~~ an open end of a new wire near an
   open pin, one nothing holds, joins it (`openEndsToOpenPins`, see C4b's dropped box).
   - The open-pin half landed first: an older wire's end also joins a new part's open pin, and a
     cluster of wires alone is tidied too; a stroke counts as meeting an open pin where its end
     piece runs at it from outside the body. Composed: james 123 to 141 of 177 nets (19 to 31 of
     57 right), tobifrosch 124 to 139 (22 to 34); the still circuits unchanged.
+  - The contact bonus dropped: no part missed has a reading to raise. In the composed circuits
+    the parts missed (13 of 558) have none, or lose to a reading with the same pins (a capacitor
+    read as a battery); in the still circuits the resistor, coil, AC source and potentiometer
+    missed have no reading at all. The composed report now counts the nets missed by a part
+    missing, split and merged (james 13, 6, 17; tobifrosch 19, 0, 19): merged nets lead.
 - [x] Composed circuits (`capture/composed.ts`): the circuits of `test/circuits/` drawn from each
   writer's recorded symbols, at the writer's size, with hand-drawn wires whose ends stop short or
   run on; read, scored and guarded in `composed.test.ts`.
