@@ -458,13 +458,16 @@ potentiometer drawn without its wiper. A whole circuit reads in 4 to 18 ms (on t
    drawn on, become wires from the pin, snapped at the far end as §4.5.
 3. **Wires.** The straight runs left in the parts' strokes and the other strokes that read as
    lines become wires, each only where an end meets a pin or a wire, drawn before or in this
-   cluster (so a letter's strokes do not); a dot on a crossing joins the two wires.
+   cluster (so a letter's strokes do not); a dot on a crossing joins the two wires. A stroke at
+   least a grid step long whose end piece runs at an open pin within `TIDY_REACH`, from outside
+   that part's body, meets it too: a lead drawn as a stroke of its own, stopping short.
 4. **Notes.** What is left is one note. A cluster with no part is wires alone (§4.5); failing
    that (a label drawn beside the wires), its strokes are read as in 3, and the rest is a note.
 
 The strokes read are the ghosts. Wires meeting end to end merge as on pointer-up.
 
-**Tidied** (`src/circuit/inkTidy.ts`, `tidied`), last: the wires the cluster made, and none other.
+**Tidied** (`src/circuit/inkTidy.ts`, `tidied`), last, also after a cluster of wires alone: the
+wires the cluster made, and none other but in 3.
 A part sits at its own size on the grid and a wire on the grid line it was drawn along, so a lead
 runs on into a body or steps over to a pin one line off.
 
@@ -474,9 +477,13 @@ runs on into a body or steps over to a pin one line off.
    part's body goes to the pin of that part the wire passes nearest, within `TIDY_REACH`; the wire
    is cut at its nearest point to the pin and turns off there to it. A pin something else holds is
    taken only where the wire passes it, so a lead drawn into the body from a wired pin goes.
-3. **Merged**, so a step where two wires meet end to end lies in one wire; one that took a new wire
+3. **Open ends to open pins** (`openEndsToOpenPins`): an open end within `TIDY_REACH` of an open
+   pin (one nothing else holds) goes on to it, square; an older wire's end only to a new part's pin
+   (the wire was read before the part at its end). Pins something holds are not joined, which could
+   make a wrong contact.
+4. **Merged**, so a step where two wires meet end to end lies in one wire; one that took a new wire
    in counts as new.
-4. **Straightened:** a piece of at most `TIDY_STEP` (one grid step: two are drawn on purpose, a wire
+5. **Straightened:** a piece of at most `TIDY_STEP` (one grid step: two are drawn on purpose, a wire
    above the pins it runs between) goes where the run on one side of it can move across onto the
    line of the other side: a Z's step, a hook at an end, the bottom of a U. The shorter such run
    moves, and only where the wire then has fewer bends and neither it nor the pieces stretched to

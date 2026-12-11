@@ -119,6 +119,48 @@ export function endsToPins(before: ReadonlySet<string>, elements: EditorElement[
   return next;
 }
 
+/**
+ * The open pin (one nothing else holds: no pin, wire end or wire on it) of `elements` nearest to
+ * `p` within `reach`, or null.
+ */
+export function openPinNear(p: Point, elements: readonly EditorElement[], kit: Kit, reach = TIDY_REACH, of: (part: EditorElement) => boolean = () => true): Point | null {
+  let best: { pin: Point; d: number } | null = null;
+  for (const part of elements) {
+    if (!isPart(part) || !of(part)) continue;
+    for (const pin of kit.pins(part)) {
+      const d = distance(pin, p);
+      if (d <= reach && (!best || d < best.d) && !isMet(pin, elements, kit, part)) best = { pin, d };
+    }
+  }
+  return best?.pin ?? null;
+}
+
+/**
+ * `elements` with each open end of a new wire within `TIDY_REACH` of an open pin (`openPinNear`)
+ * taken on to it, square: a wire drawn to a part whose pin lies short of where its lead was drawn.
+ * An older wire's open end only to a new part's pin: the wire was read before the part drawn at
+ * its end. Only open pins: a pin or wire something holds is not joined, as that may be a wrong
+ * contact.
+ */
+export function openEndsToOpenPins(before: ReadonlySet<string>, elements: EditorElement[], kit: Kit): EditorElement[] {
+  let next = elements;
+  for (const id of elements.filter((e) => e.kind === 'wire').map((e) => e.id)) {
+    const of = before.has(id) ? (part: EditorElement) => !before.has(part.id) : undefined;
+    for (const end of ['a', 'b'] as const) {
+      const wire = next.find((e) => e.id === id);
+      if (!wire) break;
+      const path = wirePoints(wire);
+      const point = end === 'a' ? path[0] : path[path.length - 1];
+      if (isMet(point, next, kit, wire)) continue;
+      const pin = openPinNear(point, next, kit, TIDY_REACH, of);
+      if (!pin) continue;
+      const way = end === 'a' ? cutTo(path, 'a', 1, point, pin) : cutTo(path, 'b', path.length - 1, point, pin);
+      if (pointKey(way[0]) !== pointKey(way[way.length - 1])) next = next.map((e) => (e === wire ? withPath(wire, way) : e));
+    }
+  }
+  return next;
+}
+
 const length = (a: Point, b: Point) => Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
 const isAcross = (a: Point, b: Point) => a.y === b.y;
 
@@ -216,7 +258,7 @@ export function straightened(before: ReadonlySet<string>, elements: EditorElemen
 /** The wires and parts of `elements` not in `before` tidied (see the file's head). */
 export function tidied(before: readonly EditorElement[], elements: EditorElement[], kit: Kit): EditorElement[] {
   const old = new Set(before.map((e) => e.id));
-  let next = endsToPins(old, partsTakenIn(old, elements, kit), kit);
+  let next = openEndsToOpenPins(old, endsToPins(old, partsTakenIn(old, elements, kit), kit), kit);
   if (!kit.mergeable) return straightened(old, next, kit);
   // Merged first, so a step where two wires meet end to end is in one wire; a wire that took a new
   // one in is new.

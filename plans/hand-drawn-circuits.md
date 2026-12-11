@@ -813,7 +813,7 @@ wires and parts it made only:
     only) and counts the files' corners: 46 bends (16 in the files) and 15 open ends without the
     pass, 28 and 8 with it; the open ends left are at parts not read.
 - [x] ~~Close or drop: an open end within two grid steps of a pin or wire joins it; a short stub
-  still open is dropped.~~
+  still open is dropped.~~ (Open ends to open pins only came in C4c.)
   - Dropped: after the steps above, every open end in the recorded circuits lies at a part not
     read (the potentiometer, a small box, an AC source). Joining it would make a wrong contact and
     dropping it would lose a wire drawn; open, it shows where the part is missing.
@@ -846,6 +846,10 @@ tuned by hand on two writers and eight circuits.
 - [ ] Plausibility: a reading whose pins meet the drawing scores higher (`chosenSymbols` takes a
   bonus from the caller, `contactBonus` up to `contactBonusMax`); an open end of a new wire near an
   open pin, one nothing holds, joins it (`openEndsToOpenPins`, see C4b's dropped box).
+  - The open-pin half landed first: an older wire's end also joins a new part's open pin, and a
+    cluster of wires alone is tidied too; a stroke counts as meeting an open pin where its end
+    piece runs at it from outside the body. Composed: james 123 to 141 of 177 nets (19 to 31 of
+    57 right), tobifrosch 124 to 139 (22 to 34); the still circuits unchanged.
 - [x] Composed circuits (`capture/composed.ts`): the circuits of `test/circuits/` drawn from each
   writer's recorded symbols, at the writer's size, with hand-drawn wires whose ends stop short or
   run on; read, scored and guarded in `composed.test.ts`.

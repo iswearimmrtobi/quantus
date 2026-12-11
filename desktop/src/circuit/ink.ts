@@ -2,13 +2,13 @@ import type { TextKey } from '../i18n';
 import { clusters } from '../ink/batch';
 import { INK_PARAMS, type InkParams } from '../ink/params';
 import { primitives } from '../ink/primitives';
-import type { Stroke, XY } from '../ink/strokes';
+import { distance, pathLength, type Stroke, type XY } from '../ink/strokes';
 import { readSymbols, type Piece, type SymbolReading } from '../ink/symbols';
 import { GRID, pointKey, snap, type Point, type Rect } from '../schematic/geometry';
 import { drawnWire, endOn, inkWires, joinedAtCrossing, wireEnd, wireVertices } from '../schematic/inkWires';
 import type { InkAdapter, PartKit } from '../schematic/kit';
 import { insertedIntoWire, mergedWires } from '../schematic/wiring';
-import { tidied } from './inkTidy';
+import { openPinNear, tidied } from './inkTidy';
 import { body, freshId, type EditorElement, type EditorKind } from './model';
 
 /**
@@ -20,6 +20,12 @@ import { body, freshId, type EditorElement, type EditorKind } from './model';
 type Kit = PartKit<EditorElement, EditorKind>;
 
 const tenth = (value: number) => Math.round(value * 10) / 10;
+const snapped = (p: XY): Point => ({ x: snap(p.x), y: snap(p.y) });
+/** How far `p` lies from the line through `a` and `b`. */
+const segmentDistanceToLine = (a: XY, b: XY, p: XY) => {
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  return Math.abs(dx * (p.y - a.y) - dy * (p.x - a.x)) / (Math.hypot(dx, dy) || 1);
+};
 
 /**
  * `batch` as a new ink note among `elements`: placed at the middle of the strokes' box, with each
@@ -148,7 +154,7 @@ export function readCluster(cluster: Stroke[], elements: EditorElement[], kit: K
   // label drawn on before the pause) are read below, each only where it meets a pin or a wire.
   if (!chosen.length) {
     const wired = inkWires(cluster, elements, kit, zoom);
-    if (wired) return { elements: wired, read: cluster };
+    if (wired) return { elements: tidiedMerged(elements, wired, kit), read: cluster };
   }
   let next = elements;
   const used = new Set<number>();
@@ -196,7 +202,19 @@ export function readCluster(cluster: Stroke[], elements: EditorElement[], kit: K
     for (const wire of wires) {
       if (wire.done) continue;
       const [a, b] = [wire.vertices[0], wire.vertices[wire.vertices.length - 1]];
-      if (!endOn(a, next, kit) && !endOn(b, next, kit)) continue;
+      // An open pin a little farther off counts where the stroke runs at it: a lead drawn on to
+      // it, short of where the part was placed (a letter's stroke beside a pin does not).
+      const v = wire.vertices;
+      const meets = (end: XY, inner: XY) => {
+        if (endOn(end, next, kit)) return true;
+        const pin = wire.stroke !== null && pathLength(v) >= GRID ? openPinNear(snapped(end), next, kit) : null;
+        if (!pin || segmentDistanceToLine(inner, end, pin) > GRID / 2 || distance(inner, pin) <= distance(end, pin)) return false;
+        // From outside the part: a piece of its own body drawn on is no lead.
+        const owner = next.find((e) => e.kind !== 'wire' && e.kind !== 'ink' && kit.pins(e).some((q) => pointKey(q) === pointKey(pin)));
+        const r = owner && body(owner);
+        return !r || !(inner.x > r.x && inner.x < r.x + r.w && inner.y > r.y && inner.y < r.y + r.h);
+      };
+      if (!meets(a, v[1]) && !meets(b, v[v.length - 2])) continue;
       const drawn = drawnWire(wire.vertices, next, kit);
       if (drawn) next = [...next, drawn];
       wire.done = progress = true;
@@ -210,9 +228,13 @@ export function readCluster(cluster: Stroke[], elements: EditorElement[], kit: K
   }
   rest.sort((x, y) => x - y);
   if (rest.length) next = [...next, noteOf(rest.map((i) => cluster[i]), next)];
-  next = tidied(elements, next, kit);
-  const tidy = kit.mergeable ? mergedWires(next, kit.pins, kit.joining, kit.mergeable).elements : next;
-  return { elements: tidy, read: cluster.filter((_, i) => !rest.includes(i)) };
+  return { elements: tidiedMerged(elements, next, kit), read: cluster.filter((_, i) => !rest.includes(i)) };
+}
+
+/** `next`, read from `elements`, with its new wires tidied (`tidied`) and merged as on pointer-up. */
+function tidiedMerged(elements: EditorElement[], next: EditorElement[], kit: Kit): EditorElement[] {
+  const tidy = tidied(elements, next, kit);
+  return kit.mergeable ? mergedWires(tidy, kit.pins, kit.joining, kit.mergeable).elements : tidy;
 }
 
 /** The ink of a circuit mode, whose parts and wires `kit` knows. */

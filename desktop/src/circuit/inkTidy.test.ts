@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { wirePoints, withPath, type Point } from '../schematic/geometry';
-import { endsToPins, partsTakenIn, straightened, tidied } from './inkTidy';
+import { endsToPins, openEndsToOpenPins, partsTakenIn, straightened, tidied } from './inkTidy';
 import { circuitKit } from './kit';
 import type { EditorElement } from './model';
 
@@ -26,6 +26,25 @@ describe('ends to pins', () => {
   it('leaves the wires that were there, and ends far from a part', () => {
     const elements = [R1, wire('W1', [100, 100], [220, 100]), wire('W2', [100, 300], [300, 300])];
     expect(endsToPins(new Set(['R1', 'W1']), elements, kit)).toEqual(elements);
+  });
+});
+
+describe('open ends to open pins', () => {
+  // R1's pin a at (160, 100); the ends below lie outside its body, as a wire drawn to it stopping short.
+  it('takes the open end of a new wire on to an open pin near it', () => {
+    const out = openEndsToOpenPins(new Set(['R1']), [R1, wire('W1', [40, 120], [140, 120])], kit);
+    expect(paths(out)).toEqual([xy([40, 120], [140, 120], [140, 100], [160, 100])]);
+  });
+
+  it('takes the end of an older wire only on to the pin of a new part', () => {
+    const elements = [R1, wire('W1', [40, 100], [120, 100])];
+    expect(paths(openEndsToOpenPins(new Set(['W1']), elements, kit))).toEqual([xy([40, 100], [160, 100])]);
+    expect(openEndsToOpenPins(new Set(['W1', 'R1']), elements, kit)).toEqual(elements);
+  });
+
+  it('joins no pin something holds', () => {
+    const elements = [R1, wire('W0', [160, 100], [160, 40]), wire('W1', [40, 100], [120, 100])];
+    expect(openEndsToOpenPins(new Set(['R1', 'W0']), elements, kit)).toEqual(elements);
   });
 });
 

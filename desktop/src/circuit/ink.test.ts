@@ -117,6 +117,14 @@ describe('circuit ink: parts', () => {
     expect(reading.elements[1]).toMatchObject({ kind: 'resistor', x: 220, y: 100 });
   });
 
+  it('draws a line that stops short of an open pin, running at it, on to it; a short stroke beside it is no wire', () => {
+    const r1 = resistor('R1', 200, 100);
+    const lead = parts.read([line({ x: 60, y: 101 }, { x: 130, y: 99 }, { seed: 5 })], [r1], { zoom: 1 });
+    expect(lead.elements.filter((e) => e.kind === 'wire').map(wirePoints)).toEqual([[{ x: 60, y: 100 }, { x: 160, y: 100 }]]);
+    const letter = parts.read([line({ x: 135, y: 70 }, { x: 137, y: 82 }, { seed: 6 })], [r1], { zoom: 1 });
+    expect(kinds(letter.elements)).toEqual(['ink', 'resistor']);
+  });
+
   it('places a part across its axis halfway between its body and its drawn leads', () => {
     // The box sits low (its middle snaps to 120), its leads run on the line above: the wires go on
     // from the leads.

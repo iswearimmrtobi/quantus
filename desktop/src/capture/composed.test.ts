@@ -9,8 +9,8 @@ import { isRight, liveInk, modeOf, openPins, scored, type Score } from './live';
 
 /** Today's totals per writer: parts found, nets matched; never fewer. */
 const GUARD: Record<string, { found: number; matched: number }> = {
-  james: { found: 274, matched: 123 },
-  tobifrosch: { found: 269, matched: 124 },
+  james: { found: 274, matched: 141 },
+  tobifrosch: { found: 269, matched: 139 },
 };
 
 // Wires with a resistance are drawn by no pen yet (their labels are Later).
@@ -38,6 +38,7 @@ export function composedScores(samples: readonly SymbolSample[], read = (target:
 describe.skipIf(!WRITERS.length)('composed circuits', () => {
   it('reads the circuits drawn from each writer’s symbols', () => {
     const lines: string[] = [];
+    const totals: { writer: string; found: number; matched: number }[] = [];
     for (const { writer, samples } of WRITERS) {
       const scores = composedScores(samples);
       const sum = (key: keyof Score) => scores.reduce((n, s) => n + s.score[key], 0);
@@ -46,12 +47,14 @@ describe.skipIf(!WRITERS.length)('composed circuits', () => {
       lines.push(`${writer}: ${sum('found')}/${sum('parts')} parts, ${sum('extra')} extra, ${sum('matched')}/${sum('nets')} nets, ${right}/${scores.length} right, ${open} open pins`);
       const worst = [...scores].sort((x, y) => x.score.matched / x.score.nets - y.score.matched / y.score.nets).slice(0, 5);
       for (const s of worst) lines.push(`  ${s.name} #${s.seed}: ${s.score.found}/${s.score.parts} parts, ${s.score.extra} extra, ${s.score.matched}/${s.score.nets} nets, ${s.open} open`);
-      const guard = GUARD[writer];
-      if (guard) {
-        expect(sum('found')).toBeGreaterThanOrEqual(guard.found);
-        expect(sum('matched')).toBeGreaterThanOrEqual(guard.matched);
-      }
+      totals.push({ writer, found: sum('found'), matched: sum('matched') });
     }
     console.log(`composed circuits:\n${lines.join('\n')}`);
+    for (const { writer, found, matched } of totals) {
+      const guard = GUARD[writer];
+      if (!guard) continue;
+      expect(found).toBeGreaterThanOrEqual(guard.found);
+      expect(matched).toBeGreaterThanOrEqual(guard.matched);
+    }
   });
 });

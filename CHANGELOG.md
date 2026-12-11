@@ -64,7 +64,8 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   drawing, so a part drawn slowly or with a pause is no longer read half-drawn. Wires drawn with a
   label beside them, and long wires with a turn at an end, are read as wires instead of kept as
   a note. A part drawn a little off the line of its leads is placed on that line, so the wires
-  drawn on from it meet its pins.
+  drawn on from it meet its pins. A wire or lead drawn to a part's free pin and stopping a little
+  short of it, also one drawn before the part, is taken on to the pin.
 - Circuit and logic editors: pan with one finger, pinch to zoom. One finger on empty canvas moves
   it, and held still for a moment it draws a selection rectangle; on a part it works as the mouse
   does. A part held still and let go without moving is chosen but its inspector stays closed (with
