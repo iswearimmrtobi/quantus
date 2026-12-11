@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Stroke } from '../ink/strokes';
 import { circle, dot, line, polyline } from '../ink/synthetic';
-import { wirePoints, withPath } from '../schematic/geometry';
+import { strokesOf, type CorpusFile } from '../capture/corpus';
+import { onPath, pointKey, wirePoints, withPath } from '../schematic/geometry';
+import type { PartKit } from '../schematic/kit';
 import { circuitInk, noteOf } from './ink';
 import { drawnSymbol } from '../ink/syntheticSymbols';
 import { circuitKit } from './kit';
-import type { EditorElement } from './model';
+import type { EditorElement, EditorKind } from './model';
 
 const stroke = (...xy: [number, number][]): Stroke => xy.map(([x, y], t) => ({ x, y, t, p: 0.5 }));
 const ink = circuitInk(circuitKit(['resistor', 'voltageSource', 'ground']));
@@ -135,5 +137,50 @@ describe('circuit ink: parts', () => {
     const full = parts.read(ring, [w, terminal('A', 0, 0), terminal('B', 0, 200)], { zoom: 1 });
     expect(full.elements.at(-1)?.kind).toBe('ink');
     expect(full.flash).toBe('ink.twoTerminals');
+  });
+});
+
+// The recorded circuits (B7's `circuits` session) read as drawn, against their files in
+// `test/circuits/`, which have no bends and no open ends (C4b). The wires were tidied on these
+// drawings, so this guards against going back; it does not measure.
+const SESSIONS = Object.values(import.meta.glob<CorpusFile>('../../../test/ink/sessions/*.json', { eager: true, import: 'default' }));
+const CIRCUITS = SESSIONS.filter((file) => file.script === 'circuits').flatMap((file) => file.samples.filter((s) => !s.skipped));
+
+/** The bends of the wires in `elements`, and their ends on no pin and no other wire. */
+function wireFaults(elements: EditorElement[], kit: PartKit<EditorElement, EditorKind>): { bends: number; open: number } {
+  const wires = elements.filter((e) => e.kind === 'wire');
+  const pins = new Set(elements.filter((e) => e.kind !== 'wire' && e.kind !== 'ink').flatMap((e) => kit.pins(e).map(pointKey)));
+  let [bends, open] = [0, 0];
+  for (const wire of wires) {
+    const path = wirePoints(wire);
+    bends += path.length - 2;
+    for (const end of [path[0], path[path.length - 1]]) {
+      const met = wires.some((other) => {
+        if (other === wire) return false;
+        const way = wirePoints(other);
+        return onPath(way, end) || pointKey(way[0]) === pointKey(end) || pointKey(way[way.length - 1]) === pointKey(end);
+      });
+      if (!pins.has(pointKey(end)) && !met) open++;
+    }
+  }
+  return { bends, open };
+}
+
+describe.skipIf(!CIRCUITS.length)('wires in the recorded circuits', () => {
+  it('has few bends and few open ends', () => {
+    // The electronics palette, and the terminals of Kirchhoff's.
+    const kit = circuitKit(['voltageSource', 'currentSource', 'acVoltageSource', 'acCurrentSource', 'resistor', 'capacitor', 'inductor', 'impedance', 'potentiometer', 'powerLoad', 'wire', 'ground', 'terminal']);
+    const ink = circuitInk(kit);
+    let [bends, open] = [0, 0];
+    const lines: string[] = [];
+    for (const sample of CIRCUITS) {
+      const faults = wireFaults(ink.read(strokesOf(sample), [], { zoom: 1 }).elements, kit);
+      bends += faults.bends;
+      open += faults.open;
+      lines.push(`${sample.prompt.text}: ${faults.bends} bends, ${faults.open} open`);
+    }
+    console.log(`wires in the recorded circuits: ${bends} bends, ${open} open ends\n${lines.join('\n')}`);
+    expect(bends).toBeLessThanOrEqual(46);
+    expect(open).toBeLessThanOrEqual(14);
   });
 });

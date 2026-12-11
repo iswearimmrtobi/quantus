@@ -779,7 +779,7 @@ open ends. A wire lies on the grid line where it was drawn and a part's pin one 
 so the wire steps over; a lead drawn into a body ends there, more than a grid step from the pin; a
 part placed at its own size leaves wire ends short of its pins. A pass after each cluster, over the
 wires and parts it made only:
-- [ ] Report: bends and open ends on the recorded circuits, printed and guarded against going back.
+- [x] Report: bends and open ends on the recorded circuits, printed and guarded against going back.
 - [ ] Ends to pins: an open end in or near a new part's body goes to the pin its wire passes
   nearest, the wire cut there; a new wire over both pins of a new part takes the part in.
 - [ ] Straighten: a step of at most two grid lines between two runs the same way (a Z) is taken
