@@ -62,8 +62,9 @@ describe('reading live', () => {
   const second = box.map((_, i) => i + 1);
 
   it('reads a batch that goes on drawing the last one again with it', () => {
+    // The lead meets nothing: a note, until the body follows.
     const first = liveRead(LIVE_START, [0], strokes, ink).state;
-    expect(first.elements.map((e) => e.kind)).toEqual(['wire']);
+    expect(first.elements.map((e) => e.kind)).toEqual(['ink']);
     const both = liveRead(first, second, strokes, ink).state;
     expect(both.reads).toEqual([
       { strokes: [0], again: false },

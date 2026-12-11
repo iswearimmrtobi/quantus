@@ -151,7 +151,8 @@ The editor adapter is `desktop/src/circuit/ink.ts`. Thresholds are kept in one `
   middle snaps to the nearest grid point on it: a T, as `joining`/`onPath` already connect.
 - **A dot** drawn on a wire crossing joins the two wires: one is split at the point, so the end lies
   on the other.
-- A wire that touches nothing is still made, as the mouse would make it.
+- A wire starts at a part or a wire: one end must meet a pin or a wire; a line that meets nothing
+  is a note (C4d).
 - Written through `kit.newWire` and `withPath`, and tidied with `mergedWires` as on pointer-up.
 
 ### Labels
@@ -893,9 +894,16 @@ of this was measured.
     marks never apart: james 157/177 nets (149 as one batch). With marks apart: james 276/279
     parts, 153/177 nets, 38/57 right; tobifrosch 275/279, 152/177, 41/57; the parts missed are
     mostly bodies whose marks came later. One batch and the still circuits unchanged.
-- [ ] Wires start somewhere: a wire needs one end on a pin or a wire (a stroke that meets nothing is
+- [x] Wires start somewhere: a wire needs one end on a pin or a wire (a stroke that meets nothing is
   a note, so nothing on an empty canvas is a wire); a wire-like stroke that starts on a pin or wire
   end there before the batch is taken out before the symbols are read.
+  - Landed as the end of the shortcut for a cluster with no part (`inkWires`, removed): every
+    cluster's wires are drawn only where they meet something, as with parts. A lead drawn first is
+    a note until its body follows (read again). One batch: james 149 to 156 nets, tobifrosch 150
+    to 149; in order unchanged (153, 152); the still circuits unchanged.
+  - Wires first dropped: taking a stroke that starts on the drawing out of the symbols lost parts
+    in order (james 153 to 145 nets, parts missed 8 to 16) and added bends (34 to 37): a part's
+    own lead drawn from an open wire end is taken from it.
 - [ ] Part, wire, part: an older wire's open end within `tidyReach` counts as a landing in
   `placeOf`; kept only if the in-order scores gain on both writers.
 - [ ] Marks change a part (`ink/marks.ts`): the dressing of `symbols.ts` over a given body (a box or

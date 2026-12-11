@@ -313,8 +313,10 @@ dot is nothing else; the others are all kept, since a symbol may want a lower re
 
 ### 4.5 Wires (`src/schematic/inkWires.ts`, `circuitInk`)
 
-A cluster whose every stroke reads first as a line or a polyline (score at least `wireMinScore`,
-0.3), or as a dot, becomes wires; any other cluster stays a note (until symbols, C3 and C4).
+A stroke that reads first as a line or a polyline (score at least `wireMinScore`, 0.3) becomes a
+wire where one of its ends meets a pin or a wire, of the drawing or of a wire drawn before it in
+the cluster (C4d: a wire starts at a part or a wire; a line that meets nothing stays a note, so on
+an empty canvas nothing is a wire). A dot becomes a junction on a crossing.
 
 - **The ends** (`wireEnd`) snap onto the nearest pin or wire end within one grid step (20 px, in
   drawing coordinates); else onto the nearest grid point in the middle of a wire that joins, a T;
@@ -332,8 +334,8 @@ A cluster whose every stroke reads first as a line or a polyline (score at least
 - **Tidied** with `mergedWires`, as on pointer-up: a corner drawn as two strokes is one wire.
 - **The ghosts** of a reading are the strokes that became wires (drawn in C5).
 - `circuitInk(kit)` is made by `circuitKit` from itself, so it knows the mode's pins and wires.
-- **Until text (D6)** a letter of straight pieces drawn alone, such as U, V or L, may become a short
-  wire.
+- **Until text (D6)** a letter of straight pieces drawn at a pin, such as U, V or L, may become a
+  short wire.
 
 ### 4.6 Symbols (`src/ink/symbols.ts`)
 

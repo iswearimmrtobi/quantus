@@ -5,7 +5,7 @@ import { primitives } from '../ink/primitives';
 import { distance, pathLength, type Stroke, type XY } from '../ink/strokes';
 import { readSymbols, type Piece, type SymbolReading } from '../ink/symbols';
 import { GRID, pointKey, snap, type Point, type Rect } from '../schematic/geometry';
-import { drawnWire, endOn, inkWires, joinedAtCrossing, wireEnd, wireVertices } from '../schematic/inkWires';
+import { drawnWire, endOn, joinedAtCrossing, wireEnd, wireVertices } from '../schematic/inkWires';
 import type { InkAdapter, PartKit } from '../schematic/kit';
 import { insertedIntoWire, mergedWires } from '../schematic/wiring';
 import { openPinNear, tidied } from './inkTidy';
@@ -144,19 +144,13 @@ interface ClusterReading {
 /**
  * One cluster read into `elements`. Parts first: each placed with its leads beyond its pins drawn
  * as wires; then the rest of their strokes and the other strokes that read as wires, each only
- * where it meets a pin or a wire (a letter does not); dots on crossings join; what is left is a
- * note. A cluster with no part is wires alone or a note, as before. A part that cannot be placed
- * keeps the whole cluster as a note.
+ * where it meets a pin or a wire (a wire starts at a part or a wire, a letter meets nothing); dots
+ * on crossings join; what is left is a note. A part that cannot be placed keeps the whole cluster
+ * as a note.
  */
 export function readCluster(cluster: Stroke[], elements: EditorElement[], kit: Kit, zoom = 1, params: InkParams = INK_PARAMS): ClusterReading {
   const note = (flash?: TextKey | null): ClusterReading => ({ elements: [...elements, noteOf(cluster, elements)], read: [], ...(flash && { flash }) });
   const { pieces, chosen } = readSymbols(cluster, zoom, params);
-  // Wires alone may touch nothing, as the mouse draws them; wires with a letter beside them (a
-  // label drawn on before the pause) are read below, each only where it meets a pin or a wire.
-  if (!chosen.length) {
-    const wired = inkWires(cluster, elements, kit, zoom, params);
-    if (wired) return { elements: tidiedMerged(elements, wired, kit, params), read: cluster };
-  }
   let next = elements;
   const used = new Set<number>();
   /** Wires to draw: their vertices, and whether they must meet something to be drawn. */

@@ -2,7 +2,7 @@ import { INK_PARAMS, type InkParams } from '../ink/params';
 import { primitives } from '../ink/primitives';
 import type { Stroke, XY } from '../ink/strokes';
 import { corner, GRID, inside, pointKey, route, simplify, snap, wirePoints, withPath, type Path, type Placeable, type Point } from './geometry';
-import { mergedWires, splitWireAt } from './wiring';
+import { splitWireAt } from './wiring';
 
 /**
  * Drawn wires (plans/hand-drawn-circuits.md, C2): a stroke that reads as a line or a polyline
@@ -146,32 +146,4 @@ export function joinedAtCrossing<E extends Placeable>(p: XY, elements: E[], kit:
   if (!split) return null;
   const at = elements.indexOf(best.wire);
   return [...elements.slice(0, at), split[0], ...elements.slice(at + 1), split[1]];
-}
-
-/**
- * The strokes of one cluster read as wires into `elements`: each line or polyline a wire, each dot
- * on a crossing a junction, and wires that now meet end to end merged. Null when a stroke is
- * neither: then the cluster is something else.
- */
-export function inkWires<E extends Placeable>(strokes: readonly Stroke[], elements: E[], kit: WireKit<E>, zoom = 1, params: InkParams = INK_PARAMS): E[] | null {
-  let next = elements;
-  const dots: XY[] = [];
-  for (const stroke of strokes) {
-    const read = primitives(stroke, zoom, params)[0];
-    if (read?.kind === 'dot') {
-      dots.push(read.at);
-      continue;
-    }
-    const vertices = wireVertices(stroke, zoom, params);
-    const wire = vertices && drawnWire(vertices, next, kit, params);
-    if (!wire) return null;
-    next = [...next, wire];
-  }
-  // The dots after the wires, so a dot drawn before the second wire of a crossing joins it too.
-  for (const dot of dots) {
-    const joined = joinedAtCrossing(dot, next, kit);
-    if (!joined) return null;
-    next = joined;
-  }
-  return kit.mergeable ? mergedWires(next, kit.pins, kit.joining, kit.mergeable).elements : next;
 }

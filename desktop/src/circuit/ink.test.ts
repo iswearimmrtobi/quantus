@@ -55,10 +55,16 @@ describe('circuit ink', () => {
     expect(reading.ghosts).toEqual([drawn]);
   });
 
-  it('reads an L drawn in one stroke as a wire with its corner on the grid', () => {
+  it('keeps a line that meets no pin and no wire as a note: a wire starts at a part or a wire', () => {
     const reading = ink.read([polyline([{ x: 2, y: 1 }, { x: 118, y: -3 }, { x: 122, y: 78 }], { seed: 2 })], [], { zoom: 1 });
-    expect(reading.elements).toHaveLength(1);
-    expect(wirePoints(reading.elements[0])).toEqual([
+    expect(reading.elements.map((e) => e.kind)).toEqual(['ink']);
+  });
+
+  it('reads an L drawn in one stroke as a wire with its corner on the grid', () => {
+    // From R1's pin b at (0, 0).
+    const reading = ink.read([polyline([{ x: 2, y: 1 }, { x: 118, y: -3 }, { x: 122, y: 78 }], { seed: 2 })], [resistor('R1', -40, 0)], { zoom: 1 });
+    expect(reading.elements).toHaveLength(2);
+    expect(wirePoints(reading.elements[1])).toEqual([
       { x: 0, y: 0 },
       { x: 120, y: 0 },
       { x: 120, y: 80 },
@@ -66,9 +72,9 @@ describe('circuit ink', () => {
   });
 
   it('merges a corner drawn in two strokes into one wire', () => {
-    const reading = ink.read([line({ x: 0, y: 0 }, { x: 100, y: 2 }, { seed: 1 }), later(line({ x: 103, y: 5 }, { x: 98, y: 100 }, { seed: 2 }), 300)], [], { zoom: 1 });
-    expect(reading.elements).toHaveLength(1);
-    expect(wirePoints(reading.elements[0])).toEqual([
+    const reading = ink.read([line({ x: 0, y: 0 }, { x: 100, y: 2 }, { seed: 1 }), later(line({ x: 103, y: 5 }, { x: 98, y: 100 }, { seed: 2 }), 300)], [resistor('R1', -40, 0)], { zoom: 1 });
+    expect(reading.elements).toHaveLength(2);
+    expect(wirePoints(reading.elements[1])).toEqual([
       { x: 0, y: 0 },
       { x: 100, y: 0 },
       { x: 100, y: 100 },
@@ -77,7 +83,8 @@ describe('circuit ink', () => {
 
   it('joins two crossing wires where a dot is drawn on the crossing', () => {
     const strokes = [line({ x: 0, y: 100 }, { x: 200, y: 100 }, { seed: 1 }), later(line({ x: 100, y: 0 }, { x: 100, y: 200 }, { seed: 2 }), 300), later(dot({ x: 103, y: 98 }, { seed: 3 }), 600)];
-    const reading = ink.read(strokes, [], { zoom: 1 });
+    // From R1's pin b at (0, 100) and R2's pin b at (100, 0).
+    const reading = ink.read(strokes, [resistor('R1', -40, 100), resistor('R2', 100, -40, 1)], { zoom: 1 });
     expect(reading.elements.filter((e) => e.kind === 'wire')).toHaveLength(3);
     // The first wire is cut at the crossing: both halves end there, in the middle of the second.
     const ends = reading.elements.flatMap((e) => [wirePoints(e)[0], wirePoints(e).at(-1)]);
