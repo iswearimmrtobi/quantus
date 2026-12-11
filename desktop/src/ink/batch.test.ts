@@ -32,6 +32,32 @@ describe('the batch', () => {
     expect(changes).toEqual([1, 2, 0]);
   });
 
+  it('waits while the pen is down, longer while it hovers, and the pause once it is away', () => {
+    const flushed: Stroke[][] = [];
+    const batch = new InkBatch({ flush: (s) => flushed.push(s) }, 500, 1500);
+    batch.add(stroke(0, [0, 0], [1, 1]));
+    // The next stroke takes long to draw: nothing is read under it.
+    batch.pen('down');
+    vi.advanceTimersByTime(2000);
+    expect(flushed).toEqual([]);
+    batch.pen('away');
+    batch.add(stroke(2000, [5, 5], [6, 6]));
+    batch.pen('hovering');
+    vi.advanceTimersByTime(1400);
+    expect(flushed).toEqual([]);
+    vi.advanceTimersByTime(100);
+    expect(flushed).toHaveLength(1);
+    expect(flushed[0]).toHaveLength(2);
+    // Hovering, then taken away: the pause from then.
+    batch.add(stroke(5000, [9, 9]));
+    vi.advanceTimersByTime(1000);
+    batch.pen('away');
+    vi.advanceTimersByTime(400);
+    expect(flushed).toHaveLength(1);
+    vi.advanceTimersByTime(100);
+    expect(flushed).toHaveLength(2);
+  });
+
   it('is read at once when flushed, and not again by the timer', () => {
     const { batch, flushed } = make();
     batch.add(stroke(0, [0, 0]));

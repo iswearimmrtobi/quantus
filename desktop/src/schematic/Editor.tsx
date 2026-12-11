@@ -317,16 +317,25 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
   const penSeen = useRef(-Infinity);
   const palm = (event: ReactPointerEvent) =>
     event.pointerType === 'touch' && (penHovering.current || event.timeStamp - penSeen.current < PALM || [...pointers.current.values()].some((p) => p.type === 'pen'));
+  /** The batch waits while the pen is down on the canvas, and longer while it hovers (§4.2). */
   const seePen = (event: ReactPointerEvent) => {
     if (!isPen(event)) return;
     penSeen.current = event.timeStamp;
-    if (event.type === 'pointermove') penHovering.current = event.buttons === 0;
-    else if (event.type === 'pointerleave' || event.type === 'pointerup' || event.type === 'pointercancel') penHovering.current = false;
+    if (event.type === 'pointerdown') batch.pen('down');
+    else if (event.type === 'pointermove') {
+      penHovering.current = event.buttons === 0;
+      batch.pen(event.buttons === 0 ? 'hovering' : 'down');
+    } else if (event.type === 'pointerleave' || event.type === 'pointerup' || event.type === 'pointercancel') {
+      penHovering.current = false;
+      batch.pen('away');
+    }
   };
   // On Linux the page sees no event when the pen leaves its range; the shell says so instead.
   useEffect(() => {
     const changed = () => {
-      if (window.__quantusPointerTool === 'mouse') penHovering.current = false;
+      if (window.__quantusPointerTool !== 'mouse') return;
+      penHovering.current = false;
+      batch.pen('away');
     };
     window.addEventListener('quantus-pointer-tool', changed);
     return () => window.removeEventListener('quantus-pointer-tool', changed);

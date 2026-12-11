@@ -1,8 +1,9 @@
 /**
  * Batches of strokes (plans/hand-drawn-circuits.md, "Live recognition"): the strokes drawn since the
- * last read are pending; the batch is read `pause` ms after the last pen-up, or at once when the
- * editor flushes it (a mode or file change, saving, an edit with the mouse or the keys). A batch is
- * then clustered by space and time, and each cluster read on its own.
+ * last read are pending; the batch is read `pause` ms after the last pen-up (`hoverPause` while the
+ * pen hovers over the canvas, never while it is down), or at once when the editor flushes it (a mode
+ * or file change, saving, an edit with the mouse or the keys). A batch is then clustered by space
+ * and time, and each cluster read on its own.
  */
 
 import { INK_PARAMS, type InkParams } from './params';
@@ -16,15 +17,31 @@ export interface BatchEvents {
   change?(pending: readonly Stroke[]): void;
 }
 
+/** Where the pen is, as the batch's timer heeds it. */
+export type PenState = 'down' | 'hovering' | 'away';
+
 /** The pending strokes of one editor and the timer that reads them. */
 export class InkBatch {
   private strokes: Stroke[] = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private penState: PenState = 'away';
 
   constructor(
     private readonly events: BatchEvents,
     private readonly pause = INK_PARAMS.pause,
+    private readonly hoverPause = INK_PARAMS.hoverPause,
   ) {}
+
+  /**
+   * The pen went down, hovers or went away: down, the batch waits (a stroke is being drawn); then
+   * its timer starts again, `hoverPause` while the pen hovers, else `pause`.
+   */
+  pen(state: PenState) {
+    if (state === this.penState) return;
+    this.penState = state;
+    if (state === 'down') this.stop();
+    else if (this.strokes.length) this.restart();
+  }
 
   /** The strokes not read yet, oldest first. */
   get pending(): readonly Stroke[] {
@@ -80,7 +97,8 @@ export class InkBatch {
 
   private restart() {
     this.stop();
-    this.timer = setTimeout(() => this.flush(), this.pause);
+    if (this.penState === 'down') return;
+    this.timer = setTimeout(() => this.flush(), this.penState === 'hovering' ? this.hoverPause : this.pause);
   }
 
   private stop() {

@@ -17,8 +17,13 @@ export interface InkParams {
   cornerMerge: number;
   /** Corner detection: vertices turning less than this (radians) are not corners. */
   cornerMinTurn: number;
-  /** Batches: the batch is read this long after the last pen-up, ms. */
+  /** Batches: the batch is read this long after the last pen-up, ms, the pen out of range. */
   pause: number;
+  /**
+   * Batches: this long instead while the pen hovers over the canvas, ms: the hand is still at the
+   * drawing, perhaps between the strokes of one part.
+   */
+  hoverPause: number;
   /** Clusters: strokes this close (screen px) may belong together. */
   clusterGap: number;
   /** Clusters: strokes drawn more than this apart (ms, the end of one to the start of the next) do not. */
@@ -114,6 +119,7 @@ export const INK_PARAMS: InkParams = {
   cornerMerge: 0.1,
   cornerMinTurn: (30 * Math.PI) / 180,
   pause: 500,
+  hoverPause: 1500,
   clusterGap: 40,
   clusterTime: 3000,
   bounceTime: 30,

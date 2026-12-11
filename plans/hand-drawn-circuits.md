@@ -62,7 +62,8 @@ work: recording, or a check on a device.
 
 - Strokes drawn since the last read are **pending**. They are drawn in the ink colour and are not
   yet elements or history.
-- The batch is read 500 ms (`InkParams.pause`) after the last pen-up, and at once when:
+- The batch is read 500 ms (`InkParams.pause`) after the last pen-up, 1.5 s (`hoverPause`) while
+  the pen hovers over the canvas and never while it is down, and at once when:
   - the mode or the file changes;
   - the file is saved;
   - the mouse or keyboard edits.

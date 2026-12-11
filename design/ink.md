@@ -244,7 +244,7 @@ element, not in the history. `InkBatch` holds the pending strokes of one editor.
 
 | When | Then |
 |---|---|
-| `pause` (500 ms) after the last pen-up | the batch is read |
+| `pause` (500 ms) after the last pen-up, the pen out of range; `hoverPause` (1.5 s) while it hovers over the canvas; never while it is down | the batch is read; a stroke taking longer than the pause is not read under the pen, and a pause between two strokes of one part with the pen held over the drawing does not read the first alone (`InkBatch.pen`, fed by the editor's pen tracking, and on Linux by the shell's tool) |
 | The mouse, a finger, or the pen off the canvas presses anywhere in the editor | the batch is read after that press's own change |
 | A key other than `Ctrl+Z` (and the modifiers alone) | the same |
 | `Ctrl+Z`, or the undo button, with strokes pending | the last pending stroke is dropped; the history is untouched |
