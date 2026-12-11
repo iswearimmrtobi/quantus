@@ -444,10 +444,13 @@ potentiometer drawn without its wiper. A whole circuit reads in 4 to 18 ms (on t
 
 `readCluster(cluster, elements, kit, zoom)` turns one cluster into elements, in this order:
 
-1. **Parts.** Each chosen reading (§4.6) is placed (`placed`): the kit's new part of its kind,
-   turned as read, its middle on the grid; a ground's or a terminal's point snaps onto a pin or wire
-   like a wire end. Then the part moves by up to a grid step so that a pin lands on the nearest pin
-   or wire. Where both pins lie on one straight piece of a wire, the wire is cut there and the piece
+1. **Parts.** Each chosen reading (§4.6) is placed (`placed`, `placeOf`): the kit's new part of
+   its kind, turned as read; a ground's or a terminal's point snaps onto a pin or wire like a wire
+   end. Other parts go to the grid point within `placeReach` (one grid step) of their snapped middle
+   whose pins land on the most pins and wires (`placeLanding`, 40 px, each), then nearest to where
+   they were drawn: along the axis at the body, across it halfway between the body and the mean of
+   its drawn leads, since the wires run on from the leads (a lead's end may lie at a wire's corner,
+   so the body counts too). Where both pins lie on one straight piece of a wire, the wire is cut there and the piece
    between the pins dropped (`insertedIntoWire`). A part is not placed where its body overlaps
    another part's (`ink.noRoom`), past two terminals (`canAdd`, `ink.twoTerminals`), or where the
    mode has no such kind (C6); then the whole cluster stays a note, with the message.
@@ -456,7 +459,8 @@ potentiometer drawn without its wiper. A whole circuit reads in 4 to 18 ms (on t
 3. **Wires.** The straight runs left in the parts' strokes and the other strokes that read as
    lines become wires, each only where an end meets a pin or a wire, drawn before or in this
    cluster (so a letter's strokes do not); a dot on a crossing joins the two wires.
-4. **Notes.** What is left is one note. A cluster with no part is wires alone (§4.5) or a note.
+4. **Notes.** What is left is one note. A cluster with no part is wires alone (§4.5); failing
+   that (a label drawn beside the wires), its strokes are read as in 3, and the rest is a note.
 
 The strokes read are the ghosts. Wires meeting end to end merge as on pointer-up.
 

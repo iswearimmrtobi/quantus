@@ -1,5 +1,6 @@
 import type { TextKey } from '../i18n';
 import { clusters } from '../ink/batch';
+import { INK_PARAMS, type InkParams } from '../ink/params';
 import { primitives } from '../ink/primitives';
 import type { Stroke, XY } from '../ink/strokes';
 import { readSymbols, type Piece, type SymbolReading } from '../ink/symbols';
@@ -47,9 +48,49 @@ const overlap = (a: Rect, b: Rect) => a.x + 1 < b.x + b.w && b.x + 1 < a.x + a.w
 type Placed = { elements: EditorElement[]; part: EditorElement; pins: Point[] } | { flash: TextKey | null };
 
 /**
- * The part `reading` reads, placed into `elements`: turned as drawn, its middle on the grid (a
- * ground's or a terminal's point onto a pin or wire near it), then moved by up to a grid step so a
- * pin lands on a pin or wire near it; set into a straight wire under both its pins. Not placed where
+ * Where the part `reading` reads goes, turned as drawn: of the grid points within `placeReach` of
+ * its snapped middle, the one whose pins land on the most pins and wires of `elements`, then the
+ * nearest to where it was drawn, across its axis halfway between the body and its drawn leads (what
+ * the wires run on from), along it at the body; never where its body would overlap another part's.
+ * Null where it would at its snapped middle: it was drawn onto that part.
+ */
+export function placeOf(reading: SymbolReading, elements: readonly EditorElement[], kit: Kit, params: InkParams = INK_PARAMS): EditorElement | null {
+  const kind = reading.kind as EditorKind;
+  const angle = (reading.rotation * Math.PI) / 2;
+  const axis = { x: Math.cos(angle), y: Math.sin(angle) };
+  const across = { x: -axis.y, y: axis.x };
+  const leads = reading.leads.filter((l): l is XY => !!l);
+  const along = (p: XY) => p.x * axis.x + p.y * axis.y;
+  const side = (p: XY) => p.x * across.x + p.y * across.y;
+  const drawnAlong = along(reading.centre);
+  // A lead's end may lie at the corner where the wire it runs into turns, so the body counts too.
+  const drawnSide = leads.length ? (side(reading.centre) + leads.reduce((sum, l) => sum + side(l), 0) / leads.length) / 2 : side(reading.centre);
+  const parts = elements.filter((e) => e.kind !== 'wire' && e.kind !== 'ink');
+  const base = { x: snap(reading.centre.x), y: snap(reading.centre.y) };
+  const steps = Math.floor(params.placeReach / GRID);
+  const fits = (part: EditorElement) => !parts.some((e) => overlap(body(part), body(e)));
+  // Drawn onto another part, it has no room, wherever it might fit.
+  if (!fits({ ...kit.newPart([...elements], kind, base), rotation: reading.rotation })) return null;
+  let best: { part: EditorElement; cost: number } | null = null;
+  for (let i = -steps; i <= steps; i++) {
+    for (let j = -steps; j <= steps; j++) {
+      const at = { x: base.x + i * GRID, y: base.y + j * GRID };
+      const part: EditorElement = { ...kit.newPart([...elements], kind, at), rotation: reading.rotation };
+      if (!fits(part)) continue;
+      const landed = kit.pins(part).filter((pin) => {
+        const onto = endOn(pin, elements, kit);
+        return onto && pointKey(onto) === pointKey(pin);
+      }).length;
+      const cost = Math.abs(side(at) - drawnSide) + Math.abs(along(at) - drawnAlong) / 2 - landed * params.placeLanding;
+      if (!best || cost < best.cost - 1e-9) best = { part, cost };
+    }
+  }
+  return best?.part ?? null;
+}
+
+/**
+ * The part `reading` reads, placed into `elements` (`placeOf`; a ground's or a terminal's point
+ * onto a pin or wire near it) and set into a straight wire under both its pins. Not placed where
  * the mode has no such part, where its body would overlap another part's, or past two terminals.
  */
 export function placed(reading: SymbolReading, elements: EditorElement[], kit: Kit): Placed {
@@ -57,22 +98,13 @@ export function placed(reading: SymbolReading, elements: EditorElement[], kit: K
   // C6 names the kind the mode lacks.
   if (!kit.palette.includes(kind)) return { flash: null };
   if (kit.canAdd && !kit.canAdd(elements, kind)) return { flash: 'ink.twoTerminals' };
-  const point = kind === 'ground' || kind === 'terminal';
-  const at = point ? wireEnd(reading.centre, elements, kit) : { x: snap(reading.centre.x), y: snap(reading.centre.y) };
-  let part: EditorElement = { ...kit.newPart(elements, kind, at), rotation: reading.rotation };
-  if (!point) {
-    // The nearest pin or wire within a grid step that a pin of the part can land on.
-    let best: Point | null = null;
-    for (const pin of kit.pins(part)) {
-      const onto = endOn(pin, elements, kit);
-      if (!onto || pointKey(onto) === pointKey(pin)) continue;
-      const d = { x: onto.x - pin.x, y: onto.y - pin.y };
-      if (Math.abs(d.x) <= GRID && Math.abs(d.y) <= GRID && (!best || Math.hypot(d.x, d.y) < Math.hypot(best.x, best.y))) best = d;
-    }
-    if (best) part = { ...part, x: part.x + best.x, y: part.y + best.y };
-  }
-  const room = body(part);
-  if (elements.some((e) => e.kind !== 'wire' && e.kind !== 'ink' && overlap(room, body(e)))) return { flash: 'ink.noRoom' };
+  let part: EditorElement | null;
+  if (kind === 'ground' || kind === 'terminal') {
+    part = { ...kit.newPart(elements, kind, wireEnd(reading.centre, elements, kit)), rotation: reading.rotation };
+    const room = body(part);
+    if (elements.some((e) => e.kind !== 'wire' && e.kind !== 'ink' && overlap(room, body(e)))) part = null;
+  } else part = placeOf(reading, elements, kit);
+  if (!part) return { flash: 'ink.noRoom' };
   const pins = kit.pins(part);
   const inserted = pins.length >= 2 ? insertedIntoWire(elements, [pins[0], pins[1]], freshId(elements, 'wire')) : null;
   return { elements: [...(inserted ?? elements), part], part, pins };

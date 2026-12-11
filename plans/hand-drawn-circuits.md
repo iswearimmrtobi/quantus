@@ -835,10 +835,14 @@ tuned by hand on two writers and eight circuits.
   its wires as one with parts does, each where it meets a pin or a wire, the rest a note; a hook at
   a stroke's end folds into the piece beside it only under `hookMax` (16 px) too, so a long wire's
   turn up to a pin is a turn. 15 of 25 nets, 4 of 8 right (*parallel*), 9 open pins; 35 bends.
-- [ ] Parts placed by their pins (`placed`): the grid offsets within `placeReach` of the snapped
+- [x] Parts placed by their pins (`placed`): the grid offsets within `placeReach` of the snapped
   centre scored by the pins that land on pins and wires, and on the drawn leads' and wires' ends,
   less the distance from where it was drawn; a part drawn at the writer's size lands on the wires
   drawn to it.
+  - Landed as `placeOf`: the reach stays one grid step (two pulled a part drawn 80 px off onto a
+    neighbour's pin); across its axis a part goes halfway between its body and its drawn leads.
+    The still circuits do not show it (V1 of *potentiometer* now sits on its leads, but the
+    potentiometer is missing); 37 bends. The composed circuits are to measure it.
 - [ ] Plausibility: a reading whose pins meet the drawing scores higher (`chosenSymbols` takes a
   bonus from the caller, `contactBonus` up to `contactBonusMax`); an open end of a new wire near an
   open pin, one nothing holds, joins it (`openEndsToOpenPins`, see C4b's dropped box).

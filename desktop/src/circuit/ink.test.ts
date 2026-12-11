@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Stroke } from '../ink/strokes';
-import { circle, dot, line, polyline } from '../ink/synthetic';
+import { box, circle, dot, line, polyline } from '../ink/synthetic';
 import { strokesOf, type CorpusFile } from '../capture/corpus';
 import { onPath, pointKey, wirePoints, withPath } from '../schematic/geometry';
 import type { PartKit } from '../schematic/kit';
@@ -117,6 +117,18 @@ describe('circuit ink: parts', () => {
     expect(reading.elements[1]).toMatchObject({ kind: 'resistor', x: 220, y: 100 });
   });
 
+  it('places a part across its axis halfway between its body and its drawn leads', () => {
+    // The box sits low (its middle snaps to 120), its leads run on the line above: the wires go on
+    // from the leads.
+    const strokes = [
+      line({ x: 40, y: 104 }, { x: 80, y: 104 }, { seed: 1 }),
+      later(box({ x: 100, y: 112 }, 40, 24, 0, { seed: 2 }), 300),
+      later(line({ x: 120, y: 104 }, { x: 160, y: 104 }, { seed: 3 }), 900),
+    ];
+    const reading = parts.read(strokes, [], { zoom: 1 });
+    expect(reading.elements.find((e) => e.kind === 'resistor')).toMatchObject({ x: 100, y: 100 });
+  });
+
   it('draws a line from a part to a pin as a wire, and keeps a line that meets nothing as a note', () => {
     const strokes = [...drawn('resistor', 'box', 260, 100), later(line({ x: 142, y: 101 }, { x: 219, y: 99 }, { seed: 4 }), 3000)];
     const reading = parts.read(strokes, [resistor('R1', 100, 100)], { zoom: 1 });
@@ -191,8 +203,8 @@ describe.skipIf(!CIRCUITS.length)('wires in the recorded circuits', () => {
     }
     console.log(`wires in the recorded circuits: ${bends} bends (${wanted} in the files), ${open} open ends\n${lines.join('\n')}`);
     // 28 until the wires beside a label and the long ones with a turn at an end were read (C4c):
-    // the wires they make bring their own bends.
-    expect(bends).toBeLessThanOrEqual(35);
+    // the wires they make bring their own bends; 37 once V1 of the potentiometer sat on its leads.
+    expect(bends).toBeLessThanOrEqual(37);
     expect(open).toBeLessThanOrEqual(8);
   });
 });

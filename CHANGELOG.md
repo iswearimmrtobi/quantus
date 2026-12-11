@@ -63,7 +63,8 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   Drawn ink is not read while the pen is down, and waits longer while the pen hovers over the
   drawing, so a part drawn slowly or with a pause is no longer read half-drawn. Wires drawn with a
   label beside them, and long wires with a turn at an end, are read as wires instead of kept as
-  a note.
+  a note. A part drawn a little off the line of its leads is placed on that line, so the wires
+  drawn on from it meet its pins.
 - Circuit and logic editors: pan with one finger, pinch to zoom. One finger on empty canvas moves
   it, and held still for a moment it draws a selection rectangle; on a part it works as the mouse
   does. A part held still and let go without moving is chosen but its inspector stays closed (with

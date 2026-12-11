@@ -114,6 +114,10 @@ export interface InkParams {
   symbolMinSize: number;
   /** Symbols: a reading scoring less is not taken. */
   symbolMinScore: number;
+  /** Placing a part: how far from its snapped middle it may go, drawing px, to put its pins on the drawing. */
+  placeReach: number;
+  /** Placing a part: what each pin landing on a pin or wire is worth, drawing px of distance from where it was drawn. */
+  placeLanding: number;
 }
 
 /** The defaults: RInk's thresholds where it has them; tune them with the corpus. */
@@ -166,4 +170,6 @@ export const INK_PARAMS: InkParams = {
   leadAngle: (30 * Math.PI) / 180,
   symbolMinSize: 10,
   symbolMinScore: 0.55,
+  placeReach: 20,
+  placeLanding: 40,
 };
