@@ -349,13 +349,16 @@ the wire's stroke. So each stroke is cut into pieces first:
 
 | Stroke reads as | Pieces |
 |---|---|
-| dot, ellipse, arrow, scribble | that, whole |
+| dot, ellipse, arrow | that, whole |
+| scribble | a heavy bar (a straight piece end to end) when drawn back and forth along a line, at most a quarter as thick as long (a battery's short plate); else a mark |
 | zigzag, coil | that, and its leads drawn on as straight pieces |
 | else, with a zigzag or coil in one run between its big corners (RDP at 8, 12, 16 % of the diagonal), or once long straight leads at its ends are cut off (RDP at 2 %, end pieces of 15 % of the diagonal or more) | that, its leads, and the runs before and after as straight pieces |
-| else | its straight pieces (`straightPieces`: RDP at most `pieceEpsilon`, 4 screen px, weak turns dropped; a closed stroke's first and last piece joined when they run on), or one mark when it is curvy (more than `pieceMaxSegments`, 12, or shorter than `pieceMinLength`, 6 px, on average) |
+| else | its straight pieces (`straightPieces`: RDP at most `pieceEpsilon`, 4 screen px, weak turns dropped; an end piece shorter than the join gap and a fifth of the next one, a flick as the pen lands or lifts, dropped; a closed stroke's first and last piece joined when they run on), or one mark when it is curvy (more than `pieceMaxSegments`, 12, or shorter than `pieceMinLength`, 6 px, on average) |
 
 A stroke of one piece and a stroke of two or three (a V, with a tick at its point) near one of its
-ends join into an arrow (`headedArrow`; the point within `arrowHeadGap`, 30 % of the shaft).
+ends join into an arrow (`headedArrow`; the point within `arrowHeadGap`, 30 % of the shaft; the arms
+may reach 80 % of a short shaft). An arrow in one stroke with a single barb shorter than a quarter of
+its shaft is a hook (a plate's end), not an arrow.
 
 **Lines.** Collinear straight pieces that meet or overlap join into lines, across a gap of up to
 30 % of the shorter; they may lie off each other by half the join gap (`joinGap`, 8 screen px) and a
@@ -380,8 +383,8 @@ mid-height, stay apart.
   else a square box a power load and a long one an impedance, which text (D) decides; nothing a
   resistor.
 - **A wiper**, at a box or a zigzag that is not square: a piece across the body ending at the middle
-  of a long side (within two join gaps, three with a head drawn at its end) and running out at least
-  1.5 widths; a piece of a longer stroke (a letter's, a wire's) only with a head, another stroke of
+  of a long side (within two join gaps, three with a head drawn at its end or an arrow) and running
+  out at least 1.5 widths, 0.6 with a head or as an arrow; a piece of a longer stroke (a letter's, a wire's) only with a head, another stroke of
   two to five pieces (a V, or a cup drawn round) wholly within 40 % of the shaft of its tip, at the
   body; with a head, the gap is measured from the head's point nearest the body. Or an arrow drawn
   slantwise through the body.
@@ -390,7 +393,8 @@ mid-height, stay apart.
 
   | Inside | Part |
   |---|---|
-  | a straight piece through the middle, reaching beyond the circle | voltage source, `circle-line` |
+  | a straight piece through the middle (at least 1.25 radii long), reaching beyond the circle | voltage source, `circle-line` |
+  | such a piece inside with an arrow's head drawn apart at one end, or an arrow inside beside it | current source, its axis the shaft's |
   | such a piece inside | the leads decide: along it a voltage source, across it a current source (`circle-line-across`); without leads both, low |
   | a sine (a stroke that is not one straight piece), and an arrow beside the circle | AC current source, its axis the arrow's |
   | a sine, and beside the circle a straight stroke of at most three pieces running round it (along the leads) with a barb, hook or tick at one end reaching back at most 75 % of it (a U's second stem reaches farther) | AC current source, its tip at that end |
@@ -403,9 +407,10 @@ mid-height, stay apart.
 
 - **Plates:** two parallel lines with free ends (no line across meets an end), apart 10 % to 75 % of
   the longer, centred on each other: a capacitor when nearly equal, a battery (the long plate pin a)
-  when one is shorter.
+  when one is shorter or heavy (a heavy bar, the other not).
 - **Grounds:** a bar with free ends and two or more shorter bars (or dots) on one side, centred
-  under it; a short bar may lean as far as half the join gap over its length. A stem from the
+  under it; a dot on another bar (within half the join gap and a tenth of the bar) is where its pen
+  landed, not a bar; a short bar may lean as far as half the join gap over its length. A stem from the
   other side to its middle raises the score. Its centre is the pin: the stem's end, or a third of
   the top bar above it.
 
@@ -420,12 +425,12 @@ turn, three sizes and three seeds (`syntheticSymbols.ts`), a box as the wire run
 resistors at 45°, a coil drawn on in the wire's stroke. On the 8 recorded circuits, which the rules
 were tuned on: 36 of 38 parts, one extra (the coil drawn in two strokes, its first stroke read as a
 zigzag and the L beside it as a wiper); missed are that coil and a small box drawn loosely. On the
-iPad `symbols` session (pen, Safari; tuned on too): 100 of 111 symbols as their kind. Missed are
-three capacitors (a plate's pen-down hook makes it a box's side; a hook on a plate makes a
-battery), two coils (one loose enough to be a zigzag, one of uneven arcs), two zigzags with a wiper
-(one with round teeth read as a mark, the other's wiper not found), a filled box whose top and side, one stroke, read as an
-arrow, a current source whose arrow is a squiggle, one with the line across and one AC current
-source. A whole circuit reads in 4 to 18 ms (on the development machine).
+iPad `symbols` sessions (pen, Safari; tuned on too): 103 of 111 of tobifrosch's, and 102 of 111 of
+James's, the second writer, who draws about two thirds as large (81 unseen, before the flicks, heavy
+bars, hooks, short wipers and shafts through a circle were read). Missed of James's: three
+resistors at 45° (few, uneven teeth), two filled boxes with the wire drawn through them, a coil of
+open arcs (read as a zigzag), a Z read as a P, a sawtooth zigzag with a cupped head, and a
+potentiometer drawn without its wiper. A whole circuit reads in 4 to 18 ms (on the development machine).
 
 ---
 

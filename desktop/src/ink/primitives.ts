@@ -439,12 +439,16 @@ export function fitArrow(points: readonly XY[], params: InkParams = INK_PARAMS):
     const shaft = distance(tail, tip);
     const sides: number[] = [];
     let ok = true;
+    let reach = 0;
     for (const p of head) {
       if (distance(p, tip) < params.arrowTipNear * shaft) continue;
       const side = barb(tail, tip, p, params);
       if (!side) ok = false;
       else sides.push(side);
+      reach = Math.max(reach, distance(p, tip));
     }
+    // One short barb is a hook as the pen lifts (a plate's end), not a head.
+    if (new Set(sides).size === 1 && reach < 2 * params.arrowTipNear * shaft) ok = false;
     const score = ok ? headScore(sides, params) : 0;
     if (score > (best?.score ?? 0)) best = { kind: 'arrow', score, tail, tip };
   }
@@ -464,7 +468,8 @@ export function headedArrow(shaft: LinePrimitive, head: readonly XY[], params: I
   const [point, arms] = [v[1], [v[0], v[2]]];
   const [tail, tip] = distance(point, shaft.b) <= distance(point, shaft.a) ? [shaft.a, shaft.b] : [shaft.b, shaft.a];
   if (distance(point, tip) > params.arrowHeadGap * length) return null;
-  const sides = arms.map((arm) => barb(tail, point, arm, params));
+  // A head drawn on its own is plainly one: its arms may reach farther along a short shaft.
+  const sides = arms.map((arm) => barb(tail, point, arm, { ...params, arrowHead: Math.max(params.arrowHead, 0.8) }));
   if (sides.some((s) => !s)) return null;
   const score = shaft.score * headScore(sides, params);
   return score > 0 ? { kind: 'arrow', score, tail, tip: point } : null;

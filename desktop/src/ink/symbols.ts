@@ -32,7 +32,7 @@ export type SymbolKind =
 
 /** A piece of a stroke, or of two (an arrow with its head drawn apart). */
 export type Piece = { strokes: number[] } & (
-  | { type: 'segment'; a: XY; b: XY }
+  | { type: 'segment'; a: XY; b: XY; heavy?: true }
   | { type: 'ellipse'; ellipse: EllipseFit }
   | { type: 'zigzag'; fit: ZigzagPrimitive }
   | { type: 'coil'; fit: CoilPrimitive }
@@ -135,6 +135,10 @@ export function straightPieces(points: readonly XY[], zoom = 1, params: InkParam
     v = [...v.slice(0, weakest), ...v.slice(weakest + 1)];
   }
   let pieces = v.slice(1).map((p, i): [XY, XY] => [v[i], p]);
+  // A flick as the pen lands or lifts: an end piece of a few px, much shorter than the next one.
+  const flick = (end: [XY, XY], next: [XY, XY]) => distance(...end) < params.joinGap / zoom && distance(...end) < 0.2 * distance(...next);
+  if (pieces.length >= 2 && flick(pieces[pieces.length - 1], pieces[pieces.length - 2])) pieces = pieces.slice(0, -1);
+  if (pieces.length >= 2 && flick(pieces[0], pieces[1])) pieces = pieces.slice(1);
   if (pieces.length >= 3 && isClosed(points, params)) {
     const [first, last] = [pieces[0], pieces[pieces.length - 1]];
     if (Math.abs(turn(sub(last[1], last[0]), sub(first[1], first[0]))) < params.cornerMinTurn) pieces = [[last[0], first[1]], ...pieces.slice(1, -1)];
@@ -182,6 +186,26 @@ function embedded(points: readonly InkPoint[], params: InkParams): { fit: Zigzag
   return null;
 }
 
+/**
+ * A scribble drawn back and forth along one line, thin beside its length: the line's two ends, or
+ * null. A fill, which covers an area, is wider.
+ */
+function heavyBar(points: readonly XY[], zoom: number, params: InkParams): [XY, XY] | null {
+  const c = points.reduce((s, p) => add(s, scaled(p, 1 / points.length)), { x: 0, y: 0 });
+  // The principal axis of the points.
+  let [xx, xy, yy] = [0, 0, 0];
+  for (const p of points) [xx, xy, yy] = [xx + (p.x - c.x) ** 2, xy + (p.x - c.x) * (p.y - c.y), yy + (p.y - c.y) ** 2];
+  const angle = Math.atan2(2 * xy, xx - yy) / 2;
+  const u = { x: Math.cos(angle), y: Math.sin(angle) };
+  const along = points.map((p) => dot(sub(p, c), u));
+  const across = points.map((p) => dot(sub(p, c), perp(u)));
+  const [lo, hi] = [Math.min(...along), Math.max(...along)];
+  const length = hi - lo;
+  const thick = Math.max(...across) - Math.min(...across);
+  if (length < params.symbolMinSize / zoom || thick > 0.25 * length) return null;
+  return [add(c, scaled(u, lo)), add(c, scaled(u, hi))];
+}
+
 /** The strokes of a cluster cut into pieces (see `Piece`). */
 export function piecesOf(strokes: readonly Stroke[], zoom = 1, params: InkParams = INK_PARAMS): Piece[] {
   const out: Piece[] = [];
@@ -211,9 +235,12 @@ export function piecesOf(strokes: readonly Stroke[], zoom = 1, params: InkParams
       case 'arrow':
         out.push({ type: 'arrow', strokes: at, tail: top.tail, tip: top.tip });
         return;
-      case 'scribble':
-        out.push({ type: 'mark', strokes: at, points, scribble: true });
+      case 'scribble': {
+        // Drawn back and forth along a line: a heavy bar (a battery's short plate).
+        const bar = heavyBar(points, zoom, params);
+        out.push(bar ? { type: 'segment', strokes: at, a: bar[0], b: bar[1], heavy: true } : { type: 'mark', strokes: at, points, scribble: true });
         return;
+      }
     }
     const inner = embedded(points, params);
     if (inner) {
@@ -485,11 +512,13 @@ function wiperOf(body: Body, pieces: readonly Piece[], skip: ReadonlySet<number>
       const b = local(f, farEnd);
       // With a head, from its point nearest the body.
       const a = [nearEnd, ...(head ?? []).flatMap((j) => pointsOf(pieces[j]))].map((q) => local(f, q)).reduce((x, y) => (Math.abs(y.y) < Math.abs(x.y) && Math.sign(y.y) === Math.sign(b.y) ? y : x));
-      // With a head drawn in between, it may stop farther from the body.
-      const gap = (head ? 3 : 2) * tol;
+      // With a head (drawn in between, or an arrow's), it may stop farther from the body.
+      const gap = (head || p.type === 'arrow' ? 3 : 2) * tol;
       const atSide = Math.abs(a.x) <= 0.35 * 2 * body.half && Math.abs(a.y) >= body.width / 2 - tol && Math.abs(a.y) <= body.width / 2 + gap;
       // It runs out at least 1.5 widths: a stroke inside (a P's stem) or a letter's stem is no wiper.
-      const out = Math.sign(b.y) === Math.sign(a.y) && Math.abs(b.y) >= Math.abs(a.y) + 1.5 * body.width && lineAngle(sub(b, a), { x: 0, y: 1 }) <= Math.PI / 6;
+      // With a head drawn on it, it is one at any length past half a width.
+      const reach = p.type === 'arrow' || head ? 0.6 : 1.5;
+      const out = Math.sign(b.y) === Math.sign(a.y) && Math.abs(b.y) >= Math.abs(a.y) + reach * body.width && lineAngle(sub(b, a), { x: 0, y: 1 }) <= Math.PI / 6;
       if (atSide && out) return { dir: scaled(n, Math.sign(b.y)), end: farEnd, pieces: [k, ...(head ?? [])] };
     }
     if (p.type === 'arrow') {
@@ -693,7 +722,7 @@ function circles(pieces: readonly Piece[], strokes: (k: number) => number[], tol
     const leadAxis = leads.length ? unit(leads.length > 1 ? sub(leads[1].dir, leads[0].dir) : leads[0].dir) : null;
     const within = pieces.map((_, i) => i).filter((i) => !skip.has(i) && pointsOf(pieces[i]).every((p) => distance(p, c) <= 1.3 * r));
     // A straight piece through the middle.
-    const through = pieces.findIndex((p, i) => !skip.has(i) && p.type === 'segment' && distance(p.a, p.b) >= 1.5 * r && segmentDistance(p.a, p.b, c) <= 0.3 * r);
+    const through = pieces.findIndex((p, i) => !skip.has(i) && p.type === 'segment' && distance(p.a, p.b) >= 1.25 * r && segmentDistance(p.a, p.b, c) <= 0.3 * r);
     // An arrow inside, or beside the circle (AC current source).
     const arrowIn = within.find((i) => pieces[i].type === 'arrow');
     const arrowBy = pieces.findIndex((p, i) => {
@@ -711,13 +740,19 @@ function circles(pieces: readonly Piece[], strokes: (k: number) => number[], tol
     });
     const sine = curvy.length && boxOf(curvy.flatMap((i) => pointsOf(pieces[i]))).w >= 0.6 * r ? curvy : null;
 
-    if (through >= 0) {
-      const p = pieces[through] as Extract<Piece, { type: 'segment' }>;
+    const throughSeg = through >= 0 ? (pieces[through] as Extract<Piece, { type: 'segment' }>) : null;
+    const beyond = !!throughSeg && Math.min(distance(throughSeg.a, c), distance(throughSeg.b, c)) >= 1.3 * r;
+    // Inside the circle, with an arrow's head drawn on beside it, it is the arrow's shaft (below).
+    if (throughSeg && (beyond || arrowIn === undefined)) {
+      const p = throughSeg;
       const d = unit(sub(p.b, p.a));
-      const beyond = Math.min(distance(p.a, c), distance(p.b, c)) >= 1.3 * r;
       const across = leadAxis && lineAngle(leadAxis, d) > Math.PI / 4;
       const pieces2 = [k, through];
-      if (beyond) {
+      // A head drawn apart at one end, inside: the shaft of a current source's arrow.
+      const headed = beyond ? null : innerArrow(pieces, within, r);
+      if (headed && headed.pieces[0] === through) {
+        out.push({ kind: 'currentSource', style: 'circle-arrow', frame: at(unit(sub(headed.tip, headed.tail))), ...base, score: 0.85, polar: true, pieces: [k, ...headed.pieces] });
+      } else if (beyond) {
         const [a, b] = local(at(d), p.a).x < 0 ? [p.a, p.b] : [p.b, p.a];
         out.push({ kind: 'voltageSource', style: 'circle-line', frame: at(d), ...base, score: 0.9, pieces: pieces2, leads: [a, b] });
       } else if (across) {
@@ -742,7 +777,9 @@ function circles(pieces: readonly Piece[], strokes: (k: number) => number[], tol
     }
     if (arrowIn !== undefined) {
       const p = pieces[arrowIn] as Extract<Piece, { type: 'arrow' }>;
-      out.push({ kind: 'currentSource', style: 'circle-arrow', frame: at(unit(sub(p.tip, p.tail))), ...base, score: 0.9, polar: true, pieces: [k, arrowIn] });
+      // With a shaft drawn apart (a line through, the arrow piece only its head), along the shaft.
+      const shaft = throughSeg && !beyond ? (distance(throughSeg.b, p.tip) <= distance(throughSeg.a, p.tip) ? [throughSeg.a, throughSeg.b] : [throughSeg.b, throughSeg.a]) : [p.tail, p.tip];
+      out.push({ kind: 'currentSource', style: 'circle-arrow', frame: at(unit(sub(shaft[1], shaft[0]))), ...base, score: 0.9, polar: true, pieces: [k, arrowIn, ...(throughSeg && !beyond ? [through] : [])] });
       return;
     }
     const plus = plusOf(pieces, within, r);
@@ -788,7 +825,7 @@ const freeEnds = (bar: Line, lines: readonly Line[], tol: number) => {
 };
 
 /** Two parallel plates of about the same length, close together: a capacitor; a long and a short one: a battery. */
-function plates(lines: readonly Line[], tol: number, zoom: number, params: InkParams): Body[] {
+function plates(pieces: readonly Piece[], lines: readonly Line[], tol: number, zoom: number, params: InkParams): Body[] {
   const out: Body[] = [];
   for (let i = 0; i < lines.length; i++) {
     for (let j = 0; j < lines.length; j++) {
@@ -810,7 +847,9 @@ function plates(lines: readonly Line[], tol: number, zoom: number, params: InkPa
         (k) => k !== P && k !== Q && lineAngle(k.u, axis) < params.boxParallel && [k.a, k.b].every((p) => Math.abs(Math.abs(local(f, p).y) - lq / 2) <= tol && Math.abs(local(f, p).x) <= Math.abs(gap) / 2 + tol),
       );
       if (closing || !freeEnds(P, lines, tol) || !freeEnds(Q, lines, tol)) continue;
-      const ratio = lq / lp;
+      // A heavy short plate (drawn over and over) is a battery's −, whatever its length.
+      const heavy = (l: Line) => l.pieces.some((k) => pieces[k].type === 'segment' && !!(pieces[k] as Extract<Piece, { type: 'segment' }>).heavy);
+      const ratio = heavy(Q) && !heavy(P) ? Math.min(lq / lp, 0.6) : lq / lp;
       const used = [...P.pieces, ...Q.pieces];
       const body = { frame: f, half: Math.abs(gap) / 2, width: lp, pieces: used };
       if (ratio >= 0.65) out.push({ kind: 'capacitor', style: 'plates', ...body, score: 0.5 + 0.4 * clamp01((ratio - 0.65) / 0.2) });
@@ -830,8 +869,8 @@ function grounds(pieces: readonly Piece[], lines: readonly Line[], tol: number, 
     const n = perp(L.u);
     for (const side of [1, -1]) {
       const down = scaled(n, side);
-      // The last bar may be so short it reads as a dot.
-      const dots: Line[] = pieces.flatMap((p, k) => (p.type === 'dot' ? [{ pieces: [k], a: p.at, b: p.at, u: L.u }] : []));
+      // The last bar may be so short it reads as a dot; one on another bar is where its pen landed.
+      const dots: Line[] = pieces.flatMap((p, k) => (p.type === 'dot' && !lines.some((k) => k !== L && segmentDistance(k.a, k.b, p.at) <= Math.min(tol / 2, 0.1 * distance(k.a, k.b))) ? [{ pieces: [k], a: p.at, b: p.at, u: L.u }] : []));
       // A short bar's angle says little: it may lean as far as half the join gap over its length.
       const parallel = (k: Line) => lineAngle(k.u, L.u) <= Math.max(params.boxParallel, Math.atan2(tol / 2, distance(k.a, k.b)));
       const bars = [...lines.filter((k) => k !== L && parallel(k)), ...dots]
@@ -944,7 +983,7 @@ export function symbols(pieces: readonly Piece[], zoom = 1, params: InkParams = 
       .filter((b) => !b.pieces.some((k) => fill.has(k)))
       .flatMap((b) => dressed(b, pieces, new Set(), tol)),
     ...circles(pieces, strokes, tol, zoom, params),
-    ...plates(lines, tol, zoom, params),
+    ...plates(pieces, lines, tol, zoom, params),
     ...grounds(pieces, lines, tol, zoom, params),
   ];
   return bodies.map((b) => finished(b, pieces, new Set(), tol, params)).sort((x, y) => y.score - x.score);
