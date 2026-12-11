@@ -231,6 +231,7 @@ export function Spike() {
       <header className="spike-bar">
         <strong>Pen spike</strong>
         <a href="#">Corpus recorder</a>
+        <a href="#recognise">Recognition</a>
         <a href="./">Back to Quantus</a>
         <button onClick={clear}>Clear</button>
         <button onClick={copy}>{copied ? 'Copied' : 'Copy report'}</button>

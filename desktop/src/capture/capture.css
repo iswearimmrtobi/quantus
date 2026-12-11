@@ -284,3 +284,43 @@ body {
 .rec-done {
   align-self: center;
 }
+
+/* The recognition page; its bar and table are the spike's. */
+.rg-side {
+  overflow: auto;
+}
+.rg-result {
+  background: #ffffff;
+  border-radius: 8px;
+  padding: 6px;
+}
+.rg-result .spike-hint {
+  color: #6b6878;
+}
+.rg-picture {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.rg-batch {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rg-flash {
+  color: #ff9f6c;
+}
+.rg-table tbody tr:hover {
+  background: #3a2f48;
+}
+.rg-chosen td {
+  color: #ffd866;
+}
+.spike-bar select {
+  background: #2c2a3a;
+  color: inherit;
+  border: 1px solid #4e3c63;
+  border-radius: 6px;
+  padding: 3px 6px;
+  font: inherit;
+}

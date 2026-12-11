@@ -663,7 +663,9 @@ when the host gives none. Ink uses it:
 - [x] `test/ink/README.md`: the format, the scripts, the split, the consent, how to add a writer. A
   row in `test/README.md`.
   - Landed as `Recorder.tsx` with the pure `corpus.ts` and its tests; `capture.html` is the
-    recorder, `#spike` the B1 spike, and Ctrl+Alt+P in a development build opens the recorder.
+    recorder, `#spike` the B1 spike, `#recognise` a board that
+    shows what the circuit ink reads (clusters, pieces, every reading with its score, the chosen ones,
+    the circuit placed), and Ctrl+Alt+P in a development build opens the recorder.
     The file name gets the script (`<writer>-<date>-<platform>-<script>.json`), the file `script`,
     each sample its `box` (and `baseline`) and `skipped`. Buttons also Back and Undo stroke
     (`Ctrl+Z`); once a pen has drawn, touches are the palm. The scripts are written by

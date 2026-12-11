@@ -304,6 +304,7 @@ function Setup({ onStart, saved, onResume, onDiscard }: { onStart(script: Script
       <header className="rec-bar">
         <strong>Ink corpus recorder</strong>
         <a href="#spike">Pen spike</a>
+        <a href="#recognise">Recognition</a>
         <a href="./">Back to Quantus</a>
       </header>
       {saved && (
