@@ -785,8 +785,14 @@ wires and parts it made only:
   - Landed for any part, older ones too (a part read in an earlier cluster of the batch); only the
     new wires change. A pin already held is taken only where the wire passes it, so a lead drawn
     into a body from a wired pin is dropped. 7 open ends left, 6 of them at parts not read.
-- [ ] Straighten: a step of at most two grid lines between two runs the same way (a Z) is taken
+- [x] Straighten: a step of at most two grid lines between two runs the same way (a Z) is taken
   out by moving the run that nothing holds onto the other's line.
+  - Landed for steps of one grid line (two are drawn on purpose: a wire drawn above the pins), as a
+    Z, a hook at an end or a U's bottom, after merging, so a step where two wires meet is in one.
+    The run moves only where it saves a bend and comes onto no pin, wire end, body or wire it did
+    not touch. The report now reads each circuit in its own mode (the terminal is Kirchhoff's
+    only) and counts the files' corners: 46 bends (16 in the files) and 15 open ends without the
+    pass, 28 and 8 with it; the open ends left are at parts not read.
 - [ ] Close or drop: an open end within two grid steps of a pin or wire joins it; a short stub
   still open is dropped.
 - [ ] Spec in `design/ink.md` §4.7, changelog.

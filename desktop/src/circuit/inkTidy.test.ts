@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { wirePoints, withPath, type Point } from '../schematic/geometry';
-import { endsToPins, partsTakenIn, tidied } from './inkTidy';
+import { endsToPins, partsTakenIn, straightened, tidied } from './inkTidy';
 import { circuitKit } from './kit';
 import type { EditorElement } from './model';
 
@@ -38,5 +38,39 @@ describe('parts taken in', () => {
   it('leaves a wire that was there', () => {
     const elements = [R1, wire('W1', [100, 100], [300, 100])];
     expect(tidied(elements, elements, kit)).toEqual(elements);
+  });
+});
+
+describe('straightened', () => {
+  it('takes a Z step of one grid line out by moving the run nothing holds', () => {
+    const out = straightened(new Set(['R1']), [R1, wire('W1', [240, 100], [300, 100], [300, 120], [400, 120], [400, 200])], kit);
+    expect(paths(out)).toEqual([xy([240, 100], [400, 100], [400, 200])]);
+  });
+
+  it('takes the hook out of a lead turning onto a pin beside it', () => {
+    const hooked = straightened(new Set(['R1']), [R1, wire('W1', [100, 40], [180, 40], [180, 100], [160, 100])], kit);
+    expect(paths(hooked)).toEqual([xy([100, 40], [160, 40], [160, 100])]);
+  });
+
+  it('keeps a step of two grid lines: a wire drawn above the pins', () => {
+    const elements = [R1, wire('W1', [240, 100], [300, 100], [300, 140], [400, 140], [400, 200])];
+    expect(straightened(new Set(['R1']), elements, kit)).toEqual(elements);
+  });
+
+  it('moves no run onto a pin it did not touch', () => {
+    // Moved down, the run at y 80 would come onto R2's pin at (320, 100); the hook at R1 goes instead.
+    const R2: EditorElement = { id: 'R2', kind: 'resistor', x: 320, y: 140, rotation: 1 };
+    const out = straightened(new Set(['R1', 'R2']), [R1, R2, wire('W1', [240, 100], [260, 100], [260, 80], [400, 80], [400, 200])], kit);
+    expect(paths(out)).toEqual([xy([240, 100], [240, 80], [400, 80], [400, 200])]);
+  });
+
+  it('flattens a U one grid line wide, a wobble', () => {
+    const out = straightened(new Set(['R1']), [R1, wire('W1', [240, 100], [300, 100], [300, 40], [320, 40], [320, 100], [400, 100])], kit);
+    expect(paths(out)).toEqual([xy([240, 100], [400, 100])]);
+  });
+
+  it('leaves a wire that was there', () => {
+    const elements = [R1, wire('W1', [240, 100], [300, 100], [300, 120], [400, 120], [400, 200])];
+    expect(straightened(new Set(['R1', 'W1']), elements, kit)).toEqual(elements);
   });
 });

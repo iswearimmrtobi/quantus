@@ -7,6 +7,7 @@ import type { PartKit } from '../schematic/kit';
 import { circuitInk, noteOf } from './ink';
 import { drawnSymbol } from '../ink/syntheticSymbols';
 import { circuitKit } from './kit';
+import { mergedWires } from '../schematic/wiring';
 import type { EditorElement, EditorKind } from './model';
 
 const stroke = (...xy: [number, number][]): Stroke => xy.map(([x, y], t) => ({ x, y, t, p: 0.5 }));
@@ -141,10 +142,11 @@ describe('circuit ink: parts', () => {
 });
 
 // The recorded circuits (B7's `circuits` session) read as drawn, against their files in
-// `test/circuits/`, which have no bends and no open ends (C4b). The wires were tidied on these
+// `test/circuits/` (C4b): their bends, and open ends (they have none). The wires were tidied on these
 // drawings, so this guards against going back; it does not measure.
 const SESSIONS = Object.values(import.meta.glob<CorpusFile>('../../../test/ink/sessions/*.json', { eager: true, import: 'default' }));
 const CIRCUITS = SESSIONS.filter((file) => file.script === 'circuits').flatMap((file) => file.samples.filter((s) => !s.skipped));
+const FILES = import.meta.glob<{ elements: (EditorElement & { a?: number; b?: number })[] }>('../../../test/circuits/*.json', { eager: true, import: 'default' });
 
 /** The bends of the wires in `elements`, and their ends on no pin and no other wire. */
 function wireFaults(elements: EditorElement[], kit: PartKit<EditorElement, EditorKind>): { bends: number; open: number } {
@@ -168,19 +170,27 @@ function wireFaults(elements: EditorElement[], kit: PartKit<EditorElement, Edito
 
 describe.skipIf(!CIRCUITS.length)('wires in the recorded circuits', () => {
   it('has few bends and few open ends', () => {
-    // The electronics palette, and the terminals of Kirchhoff's.
-    const kit = circuitKit(['voltageSource', 'currentSource', 'acVoltageSource', 'acCurrentSource', 'resistor', 'capacitor', 'inductor', 'impedance', 'potentiometer', 'powerLoad', 'wire', 'ground', 'terminal']);
-    const ink = circuitInk(kit);
+    // Each in its mode: Kirchhoff's where the file has terminals, else the electronics editor's.
+    const electronics = circuitKit(['voltageSource', 'currentSource', 'acVoltageSource', 'acCurrentSource', 'resistor', 'capacitor', 'inductor', 'impedance', 'potentiometer', 'powerLoad', 'wire', 'ground']);
+    const kirchhoff = circuitKit(['voltageSource', 'currentSource', 'resistor', 'wire', 'terminal']);
     let [bends, open] = [0, 0];
     const lines: string[] = [];
+    let wanted = 0;
     for (const sample of CIRCUITS) {
-      const faults = wireFaults(ink.read(strokesOf(sample), [], { zoom: 1 }).elements, kit);
+      // The file's corners: its wires meeting end to end, merged as drawn ones are.
+      const file = Object.entries(FILES).find(([path]) => path.endsWith(`/${sample.prompt.text}.json`))?.[1];
+      const kit = file?.elements.some((e) => e.kind === 'terminal') ? kirchhoff : electronics;
+      const faults = wireFaults(circuitInk(kit).read(strokesOf(sample), [], { zoom: 1 }).elements, kit);
+      // Their node numbers dropped, which would keep them apart.
+      const plain = (file?.elements ?? []).map(({ a: _a, b: _b, ...e }) => e as EditorElement);
+      const want = wireFaults(mergedWires(plain, kit.pins, kit.joining, kit.mergeable!).elements, kit).bends;
       bends += faults.bends;
+      wanted += want;
       open += faults.open;
-      lines.push(`${sample.prompt.text}: ${faults.bends} bends, ${faults.open} open`);
+      lines.push(`${sample.prompt.text}: ${faults.bends} bends (${want} in the file), ${faults.open} open`);
     }
-    console.log(`wires in the recorded circuits: ${bends} bends, ${open} open ends\n${lines.join('\n')}`);
-    expect(bends).toBeLessThanOrEqual(45);
-    expect(open).toBeLessThanOrEqual(7);
+    console.log(`wires in the recorded circuits: ${bends} bends (${wanted} in the files), ${open} open ends\n${lines.join('\n')}`);
+    expect(bends).toBeLessThanOrEqual(28);
+    expect(open).toBeLessThanOrEqual(8);
   });
 });

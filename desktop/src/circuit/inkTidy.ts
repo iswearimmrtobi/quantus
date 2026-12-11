@@ -1,6 +1,6 @@
 import { corner, GRID, onPath, pointKey, simplify, snap, wirePoints, withPath, type Path, type Point, type Rect } from '../schematic/geometry';
 import type { PartKit } from '../schematic/kit';
-import { insertedIntoWire } from '../schematic/wiring';
+import { insertedIntoWire, mergedWires } from '../schematic/wiring';
 import { body, freshId, type EditorElement, type EditorKind } from './model';
 
 /**
@@ -15,6 +15,11 @@ type Kit = PartKit<EditorElement, EditorKind>;
 
 /** How far, drawing px, a wire's end is taken to a pin or wire: two grid steps. */
 export const TIDY_REACH = 2 * GRID;
+/**
+ * The longest step, drawing px, taken out of a wire: one grid step. A wire drawn two lines above the
+ * pins it runs between is drawn so.
+ */
+export const TIDY_STEP = GRID;
 
 const isPart = (e: EditorElement) => e.kind !== 'wire' && e.kind !== 'ink';
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -114,8 +119,109 @@ export function endsToPins(before: ReadonlySet<string>, elements: EditorElement[
   return next;
 }
 
+const length = (a: Point, b: Point) => Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
+const isAcross = (a: Point, b: Point) => a.y === b.y;
+
+/** Whether the piece from `a` to `b` runs through a part's body or along a piece of another wire. */
+function blocked(a: Point, b: Point, elements: readonly EditorElement[], self: EditorElement): boolean {
+  const [x0, x1, y0, y1] = [Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(a.y, b.y), Math.max(a.y, b.y)];
+  for (const e of elements) {
+    if (e === self || e.kind === 'ink') continue;
+    if (e.kind !== 'wire') {
+      const r = body(e);
+      if (x0 < r.x + r.w - 1 && x1 > r.x + 1 && y0 < r.y + r.h - 1 && y1 > r.y + 1) return true;
+      continue;
+    }
+    const way = wirePoints(e);
+    for (let k = 1; k < way.length; k++) {
+      const [c, d] = [way[k - 1], way[k]];
+      if (isAcross(a, b) !== isAcross(c, d)) continue;
+      if (isAcross(a, b) ? c.y === a.y && Math.min(c.x, d.x) < x1 && Math.max(c.x, d.x) > x0 : c.x === a.x && Math.min(c.y, d.y) < y1 && Math.max(c.y, d.y) > y0) return true;
+    }
+  }
+  return false;
+}
+
+/** Whether something other than `self` holds the piece from `a` to `b`: a pin, a wire's end or a wire through it. */
+function held(a: Point, b: Point, elements: readonly EditorElement[], kit: Kit, self: EditorElement): boolean {
+  const on = (p: Point) => pointKey(p) === pointKey(a) || pointKey(p) === pointKey(b) || onPath([a, b], p);
+  return elements.some((e) => {
+    if (e === self || e.kind === 'ink') return false;
+    if (kit.pins(e).some(on)) return true;
+    return e.kind === 'wire' && (onPath(wirePoints(e), a) || onPath(wirePoints(e), b));
+  });
+}
+
+/**
+ * `path` with the run from `path[from]` to `path[to]` (neighbours) moved across onto the line
+ * through `onto`; null where it may not move: an end of the wire on it, something holding it, or
+ * the moved run, or the pieces stretched to it, blocked; where the wire then keeps as many bends,
+ * or comes onto a pin or wire end it did not touch.
+ */
+function moved(path: Path, from: number, to: number, onto: Point, elements: readonly EditorElement[], kit: Kit, wire: EditorElement): Path | null {
+  if (Math.min(from, to) < 1 || Math.max(from, to) > path.length - 2) return null;
+  const [a, b] = [path[from], path[to]];
+  if (held(a, b, elements, kit, wire)) return null;
+  const shift = (p: Point) => (isAcross(a, b) ? { x: p.x, y: onto.y } : { x: onto.x, y: p.y });
+  const raw = path.map((p, k) => (k === from || k === to ? shift(p) : p));
+  // A folded U leaves a point on the straight line, so until nothing goes.
+  let way = simplify(raw);
+  for (let fewer = simplify(way); fewer.length < way.length; fewer = simplify(way)) way = fewer;
+  // A U one grid line wide, a wobble, comes out straight.
+  if (way.length >= path.length) return null;
+  // The moved run and the pieces leading to it, as they are now.
+  const outer = from < to ? [from - 1, to + 1] : [to - 1, from + 1];
+  const changed: [Point, Point][] = [
+    [raw[from], raw[to]],
+    [raw[outer[0]], raw[Math.min(from, to)]],
+    [raw[Math.max(from, to)], raw[outer[1]]],
+  ];
+  if (changed.some(([p, q]) => pointKey(p) !== pointKey(q) && blocked(p, q, elements, wire))) return null;
+  // Nor may it come onto a pin or a wire's end it did not touch: that would join them.
+  const touches = (p: Path, q: Point) => onPath(p, q) || pointKey(p[0]) === pointKey(q) || pointKey(p[p.length - 1]) === pointKey(q);
+  const others = elements.filter((e) => e !== wire && e.kind !== 'ink').flatMap((e) => kit.pins(e));
+  if (others.some((q) => touches(way, q) && !touches(path, q))) return null;
+  return way;
+}
+
+/**
+ * `elements` with the steps of each new wire taken out: a piece of at most `TIDY_STEP` (a Z's step
+ * between two runs, a hook at an end, a U's bottom) goes when the run on one side of it can move across onto
+ * the line of the other side; the shorter such run moves. A run moves only where `moved` lets it.
+ */
+export function straightened(before: ReadonlySet<string>, elements: EditorElement[], kit: Kit): EditorElement[] {
+  let next = elements;
+  for (const id of elements.filter((e) => e.kind === 'wire' && !before.has(e.id)).map((e) => e.id)) {
+    for (let changed = true; changed; ) {
+      changed = false;
+      const wire = next.find((e) => e.id === id)!;
+      const path = wirePoints(wire);
+      for (let k = 1; k < path.length && !changed; k++) {
+        if (length(path[k - 1], path[k]) > TIDY_STEP) continue;
+        // The run before the step onto the line of its far end, or the run after onto its near end.
+        const options = [
+          { run: length(path[k - 2] ?? path[0], path[k - 1]), way: k >= 2 ? moved(path, k - 2, k - 1, path[k], next, kit, wire) : null },
+          { run: length(path[k], path[k + 1] ?? path[k]), way: k + 1 < path.length ? moved(path, k, k + 1, path[k - 1], next, kit, wire) : null },
+        ].filter((o): o is { run: number; way: Path } => !!o.way);
+        if (!options.length) continue;
+        const best = options.reduce((x, y) => (y.run < x.run ? y : x));
+        next = next.map((e) => (e === wire ? withPath(wire, best.way) : e));
+        changed = true;
+      }
+    }
+  }
+  return next;
+}
+
 /** The wires and parts of `elements` not in `before` tidied (see the file's head). */
 export function tidied(before: readonly EditorElement[], elements: EditorElement[], kit: Kit): EditorElement[] {
   const old = new Set(before.map((e) => e.id));
-  return endsToPins(old, partsTakenIn(old, elements, kit), kit);
+  let next = endsToPins(old, partsTakenIn(old, elements, kit), kit);
+  if (!kit.mergeable) return straightened(old, next, kit);
+  // Merged first, so a step where two wires meet end to end is in one wire; a wire that took a new
+  // one in is new.
+  const merged = mergedWires(next, kit.pins, kit.joining, kit.mergeable);
+  next = merged.elements;
+  const changed = new Set([...merged.into].filter(([gone]) => !old.has(gone)).map(([, kept]) => kept));
+  return straightened(new Set([...old].filter((id) => !changed.has(id))), next, kit);
 }
