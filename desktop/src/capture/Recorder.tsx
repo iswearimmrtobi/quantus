@@ -1,10 +1,13 @@
-import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CircuitPicture } from '../circuit/picture';
 import { fromFile } from '../circuit/model';
+import type { PenState } from '../ink/batch';
 import { pointerTool } from '../ink/device';
 import { isBounce, type Stroke } from '../ink/strokes';
 import { saveBytes } from '../shell';
 import { hasStyle, StyledSymbol } from './styles';
+import type { LiveRead, Verdict } from './live';
+import { LiveOverlay, useLiveCircuit } from './LiveCircuit';
 import { answered, back, browserOf, current, fileName, fileOf, newSession, platformOf, pseudonym, restored, type Prompt, type SampleBox, type Script, type Session } from './corpus';
 
 /**
@@ -13,7 +16,7 @@ import { answered, back, browserOf, current, fileName, fileOf, newSession, platf
  * JSON file for `test/ink/`. A development tool in English only, not part of the app's build.
  */
 
-const ORDER = ['glyphs', 'symbols', 'labels', 'circuits'];
+const ORDER = ['glyphs', 'symbols', 'labels', 'circuits', 'live'];
 const SCRIPTS: Script[] = Object.entries(import.meta.glob<Omit<Script, 'name'> & { name?: string }>('../../../test/ink/scripts/*.json', { eager: true, import: 'default' }))
   .map(([path, script]) => ({ ...script, name: script.name ?? path.replace(/^.*\/|\.json$/g, '') }) as Script)
   .sort((a, b) => ORDER.indexOf(a.name) - ORDER.indexOf(b.name));
@@ -23,6 +26,8 @@ const CIRCUITS: Record<string, unknown> = Object.fromEntries(
 
 const SESSION_KEY = 'quantus-ink-capture.session';
 const PENDING_KEY = 'quantus-ink-capture.pending';
+/** The reads of a live drawing in progress, with the pending strokes. */
+const LIVE_KEY = 'quantus-ink-capture.live';
 const WRITER_KEY = 'quantus-ink-capture.writer';
 
 const KIND_NAMES: Record<string, string> = {
@@ -172,13 +177,16 @@ function PromptView({ prompt }: { prompt: Prompt }) {
 let penSeen = false;
 
 /** The box a prompt is drawn into: a line to write on, or a grid to draw on. */
-function DrawingBox({ kind, strokes, onStroke }: { kind: 'glyph' | 'line' | 'grid'; strokes: Stroke[]; onStroke(stroke: Stroke, pointerType: string): void }) {
+function DrawingBox({ kind, strokes, onStroke, onPen, children }: { kind: 'glyph' | 'line' | 'grid'; strokes: Stroke[]; onStroke(stroke: Stroke, pointerType: string): void; onPen?(state: PenState): void; children?: ReactNode }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const live = useRef<{ id: number; tool: string; stroke: Stroke } | null>(null);
   const strokesRef = useRef(strokes);
   strokesRef.current = strokes;
   const onStrokeRef = useRef(onStroke);
   onStrokeRef.current = onStroke;
+  /** Where the pen is, for a live drawing's batch: down, hovering over the box, or away. */
+  const onPenRef = useRef(onPen);
+  onPenRef.current = onPen;
 
   const draw = useCallback(() => {
     const element = canvas.current;
@@ -244,6 +252,7 @@ function DrawingBox({ kind, strokes, onStroke }: { kind: 'glyph' | 'line' | 'gri
       // `pointerTool`: WebKitGTK passes the pen on as a mouse; the Linux shell names it (§1.3).
       const tool = pointerTool(event);
       if (tool === 'pen') penSeen = true;
+      if (tool === 'pen' || tool === 'eraser') onPenRef.current?.('down');
       // The palm: once a pen has drawn here, touches do not. The eraser end draws nothing.
       if ((tool === 'touch' && penSeen) || tool === 'eraser') return;
       if (live.current || event.button > 0) return;
@@ -252,6 +261,7 @@ function DrawingBox({ kind, strokes, onStroke }: { kind: 'glyph' | 'line' | 'gri
       draw();
     };
     const onMove = (event: PointerEvent) => {
+      if (!live.current && event.buttons === 0 && pointerTool(event) === 'pen') onPenRef.current?.('hovering');
       if (live.current?.id !== event.pointerId) return;
       event.preventDefault();
       const events = typeof event.getCoalescedEvents === 'function' ? event.getCoalescedEvents() : [];
@@ -259,21 +269,33 @@ function DrawingBox({ kind, strokes, onStroke }: { kind: 'glyph' | 'line' | 'gri
       draw();
     };
     const onUp = (event: PointerEvent) => {
+      if (pointerTool(event) === 'pen' || pointerTool(event) === 'eraser') onPenRef.current?.('away');
       if (live.current?.id !== event.pointerId) return;
       const { stroke, tool } = live.current;
       live.current = null;
       if (event.type === 'pointerup') onStrokeRef.current(stroke, tool);
       else draw();
     };
+    const onLeave = (event: PointerEvent) => {
+      if (pointerTool(event) === 'pen') onPenRef.current?.('away');
+    };
+    // On Linux the page sees no event when the pen leaves its range; the shell says so instead.
+    const onTool = () => {
+      if (window.__quantusPointerTool === 'mouse') onPenRef.current?.('away');
+    };
     const prevent = (event: Event) => event.preventDefault();
     element.addEventListener('pointerdown', onDown, { passive: false });
     element.addEventListener('pointermove', onMove, { passive: false });
     element.addEventListener('pointerup', onUp);
     element.addEventListener('pointercancel', onUp);
+    element.addEventListener('pointerleave', onLeave);
+    window.addEventListener('quantus-pointer-tool', onTool);
     element.addEventListener('contextmenu', prevent);
     element.addEventListener('touchstart', prevent, { passive: false });
     return () => {
       observer.disconnect();
+      element.removeEventListener('pointerleave', onLeave);
+      window.removeEventListener('quantus-pointer-tool', onTool);
       element.removeEventListener('pointerdown', onDown);
       element.removeEventListener('pointermove', onMove);
       element.removeEventListener('pointerup', onUp);
@@ -283,7 +305,16 @@ function DrawingBox({ kind, strokes, onStroke }: { kind: 'glyph' | 'line' | 'gri
     };
   }, [draw]);
 
-  return <canvas ref={canvas} className={`rec-box rec-box-${kind}`} />;
+  const box = <canvas ref={canvas} className={`rec-box rec-box-${kind}`} />;
+  // What is drawn over the strokes (a live drawing's circuit) shares the canvas' coordinates.
+  return children ? (
+    <div className="rec-live">
+      {box}
+      {children}
+    </div>
+  ) : (
+    box
+  );
 }
 
 /** The baseline of a line box, from its top. */
@@ -358,6 +389,16 @@ function Recording({ session, setSession, onLeave }: { session: Session; setSess
   const boxRef = useRef<HTMLDivElement>(null);
   const prompt = current(session);
   const script = SCRIPTS.find((s) => s.name === session.script);
+  // A live script's circuit is read as it is drawn (B8), against its file.
+  const target = useMemo(() => (script?.live && prompt?.type === 'circuit' && CIRCUITS[prompt.text ?? ''] ? fromFile(CIRCUITS[prompt.text ?? '']) : null), [script, prompt]);
+  const live = useLiveCircuit(
+    target,
+    strokes,
+    setStrokes,
+    session.samples.length,
+    () => load(LIVE_KEY, [] as LiveRead[]),
+    (reads) => save(LIVE_KEY, reads),
+  );
 
   useEffect(() => save(PENDING_KEY, strokes), [strokes]);
 
@@ -369,34 +410,51 @@ function Recording({ session, setSession, onLeave }: { session: Session; setSess
   };
   const next = (skip = false) => {
     if (!prompt || (!skip && !strokes.length)) return;
+    // A live drawing is answered by its verdict, not by Next.
+    if (target && !skip) return;
     setSession(answered(session, skip ? [] : strokes, boxOf()));
+    if (target) live.clear();
     setStrokes([]);
   };
+  /** A live drawing answered: its pending strokes read, the verdict kept with the reads. */
+  const judge = (verdict: Verdict) => {
+    if (!prompt || !strokes.length) return;
+    const sample = live.finish(verdict);
+    setSession(answered(session, strokes, boxOf(), sample));
+    live.clear();
+  };
+  const redo = () => (target ? live.clear() : setStrokes([]));
+  const undo = () => (target ? live.undo() : setStrokes((list) => list.slice(0, -1)));
   const takeBack = () => {
     if (!session.samples.length) return;
     setSession(back(session));
+    if (target) live.clear();
     setStrokes([]);
   };
   const onStroke = (stroke: Stroke, pointerType: string) => {
+    if (target) live.onStroke(stroke);
     // A pen bounce (the pen touching down again as it lifts) belongs to the stroke before it.
-    setStrokes((list) => {
-      const last = list[list.length - 1];
-      return last && isBounce(last, stroke) ? [...list.slice(0, -1), [...last, ...stroke]] : [...list, stroke];
-    });
+    else
+      setStrokes((list) => {
+        const last = list[list.length - 1];
+        return last && isBounce(last, stroke) ? [...list.slice(0, -1), [...last, ...stroke]] : [...list, stroke];
+      });
     if (!session.device.pointerType) setSession({ ...session, device: { ...session.device, pointerType } });
   };
 
-  const nextRef = useRef(next);
-  nextRef.current = next;
+  // Enter: Next, or in a live drawing, read now. Ctrl+Z: the last stroke (in a live drawing, one not read yet).
+  const keys = useRef({ next, undo, readNow: live.readNow, live: !!target });
+  keys.current = { next, undo, readNow: live.readNow, live: !!target };
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLInputElement) return;
       if (event.key === 'Enter') {
         event.preventDefault();
-        nextRef.current();
+        if (keys.current.live) keys.current.readNow();
+        else keys.current.next();
       } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
         event.preventDefault();
-        setStrokes((list) => list.slice(0, -1));
+        keys.current.undo();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -425,22 +483,49 @@ function Recording({ session, setSession, onLeave }: { session: Session; setSess
         <>
           <PromptView prompt={prompt} />
           <div className="rec-stage" ref={boxRef}>
-            <DrawingBox key={count} kind={boxKind(prompt)} strokes={strokes} onStroke={onStroke} />
+            {target ? (
+              <DrawingBox key={count} kind="grid" strokes={strokes} onStroke={onStroke} onPen={live.onPen}>
+                <LiveOverlay elements={live.state.elements} />
+              </DrawingBox>
+            ) : (
+              <DrawingBox key={count} kind={boxKind(prompt)} strokes={strokes} onStroke={onStroke} />
+            )}
           </div>
+          {target && (
+            <p className="rec-note rec-live-note">
+              Draw as in the editor: it is read after a pause. Then say whether the circuit read is the one shown.
+              {live.pending ? ` ${live.pending} stroke${live.pending === 1 ? '' : 's'} waiting (Enter reads now).` : ''}
+              {live.flash ? ` Message: ${live.flash}.` : ''}
+            </p>
+          )}
           <div className="rec-buttons rec-actions">
             <button onClick={takeBack} disabled={!count}>
               Back
             </button>
-            <button onClick={() => setStrokes([])} disabled={!strokes.length}>
+            <button onClick={redo} disabled={!strokes.length}>
               Redo
             </button>
-            <button onClick={() => setStrokes((list) => list.slice(0, -1))} disabled={!strokes.length}>
+            <button onClick={undo} disabled={target ? !live.pending : !strokes.length}>
               Undo stroke
             </button>
             <button onClick={() => next(true)}>Skip</button>
-            <button className="rec-primary rec-next" onClick={() => next()} disabled={!strokes.length}>
-              Next
-            </button>
+            {target ? (
+              <>
+                <button className="rec-primary rec-next" onClick={() => judge('right')} disabled={!strokes.length}>
+                  Read right
+                </button>
+                <button className="rec-next" onClick={() => judge('wrong')} disabled={!strokes.length}>
+                  Read wrong
+                </button>
+                <button onClick={() => judge('drawn-badly')} disabled={!strokes.length}>
+                  I drew it badly
+                </button>
+              </>
+            ) : (
+              <button className="rec-primary rec-next" onClick={() => next()} disabled={!strokes.length}>
+                Next
+              </button>
+            )}
           </div>
         </>
       ) : (
@@ -480,12 +565,14 @@ export function Recorder() {
         if (!window.confirm('Discard the unfinished session? Download it first to keep it.')) return;
         save(SESSION_KEY, null);
         save(PENDING_KEY, null);
+        save(LIVE_KEY, null);
         setTick((n) => n + 1);
       }}
       onStart={(script, writer) => {
         if (saved && !window.confirm('Start a new session? The unfinished one is discarded; download it first to keep it.')) return;
         save(WRITER_KEY, writer);
         save(PENDING_KEY, null);
+        save(LIVE_KEY, null);
         setSession(newSession(script, writer, deviceNow(), newId(), new Date()));
       }}
     />

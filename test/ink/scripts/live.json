@@ -1,0 +1,43 @@
+{
+  "name": "live",
+  "title": "Live circuits",
+  "description": "Draw the circuit shown as in the editor: it is read as you draw. Then say whether it was read right.",
+  "box": "grid",
+  "repeat": 1,
+  "shuffle": false,
+  "live": true,
+  "prompts": [
+    {
+      "type": "circuit",
+      "text": "divider"
+    },
+    {
+      "type": "circuit",
+      "text": "parallel"
+    },
+    {
+      "type": "circuit",
+      "text": "ac-rc-lowpass"
+    },
+    {
+      "type": "circuit",
+      "text": "two-sources"
+    },
+    {
+      "type": "circuit",
+      "text": "kirchhoff-bridge"
+    },
+    {
+      "type": "circuit",
+      "text": "current-source"
+    },
+    {
+      "type": "circuit",
+      "text": "potentiometer"
+    },
+    {
+      "type": "circuit",
+      "text": "ac-rlc-series"
+    }
+  ]
+}

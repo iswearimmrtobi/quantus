@@ -703,7 +703,7 @@ recogniser does in use, not only on still drawings.
   read again with the last batch where it goes on drawing it); a score against the circuit's file:
   the parts found and extra, and the nets matched (each net as the kinds of the parts on it).
   Tests.
-- [ ] The `live` script (`generate.py`): the circuits of `test/circuits/`. In the recorder, its
+- [x] The `live` script (`generate.py`): the circuits of `test/circuits/`. In the recorder, its
   strokes go through an `InkBatch` fed with the pen's state, as in the editor, and the circuit read
   is drawn over them. The writer answers with a verdict (read right, read wrong, drawn badly) in
   place of Next. The sample keeps the reads (which strokes each batch had), the verdict and the

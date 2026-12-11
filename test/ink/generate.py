@@ -165,6 +165,17 @@ def main():
         "prompts": [{"type": "circuit", "text": c} for c in CIRCUITS],
     })
 
+    # The same circuits drawn as in the editor: read as they are drawn, then judged (B8).
+    write("live", {
+        "title": "Live circuits",
+        "description": "Draw the circuit shown as in the editor: it is read as you draw. Then say whether it was read right.",
+        "box": "grid",
+        "repeat": 1,
+        "shuffle": False,
+        "live": True,
+        "prompts": [{"type": "circuit", "text": c} for c in CIRCUITS],
+    })
+
 
 if __name__ == "__main__":
     main()

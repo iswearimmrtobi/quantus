@@ -532,3 +532,28 @@ added to the plan's name, so that a day's sessions do not collide):
 Points in box px (y down) to 0.1, `t` in ms from the sample's first point to 0.1, `p` to 0.001.
 `test/ink/README.md` lists the prompt types and the scripts; `test/ink/generate.py` writes the
 scripts.
+
+### 5.3 Live recording (`src/capture/live.ts`, `LiveCircuit.tsx`)
+
+The `live` script (`"live": true`) asks for the circuits of `test/circuits/` again, drawn as in the
+editor: what is drawn is read as it is drawn, and the writer judges the result. It is data on the
+recogniser in use (batches, pauses, a part's lead read before its body), not only on still drawings.
+
+- **Reading:** each stroke waits in an `InkBatch` fed with the pen's state (§4.2: never read under
+  the pen, `hoverPause` while it hovers, `pause` once it is away), and each batch is read by
+  `circuitInk` of the circuit's mode (Kirchhoff's where the file has terminals, else the
+  electronics editor's) as `SchematicEditor` reads it: again with the last batch where it goes on
+  drawing it (`liveRead`). No scribble deletes and no history: **Redo** starts the drawing again,
+  **Undo stroke** drops a stroke not read yet.
+- **Shown:** the circuit read, drawn over the strokes in the box's coordinates (the editor's at
+  zoom 1), with the editor's message of the last read.
+- **The verdict** answers the prompt in place of Next: **Read right**, **Read wrong** or **I drew it
+  badly**. Pending strokes are read first.
+- **Kept** in the sample's `live`: the mode, the reads (`{ strokes, again }`, the strokes of each
+  batch as indices into the sample's strokes), the verdict, the circuit read (`elements`) and its
+  score then. The pending strokes and the reads are autosaved, so a resumed session reads on.
+- **The score** (`scored`): the target's parts, those found (by kind) and those extra; the target's
+  nets and those matched, each net named by the kinds of the parts on it (`netsOf`; ideal wires
+  join their ends and what lies on them). `isRight`: every part, none extra, every net.
+- **Replayed** (`replayed`): the reads applied again with today's recogniser; `live.test.ts`
+  prints the score next to the verdict and the score at recording.

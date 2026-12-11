@@ -9,7 +9,7 @@ licence with the rest of Quantus.
 |---|---|
 | `generate.py` | Writes `scripts/`. Standard library only, deterministic (seed 20261208). |
 | `render.py` | Draws a session as one SVG to check it by eye; short strokes (dots, pen bounces) in red. |
-| `scripts/*.json` | What the writers are asked to draw: `glyphs`, `symbols`, `labels`, `circuits`. |
+| `scripts/*.json` | What the writers are asked to draw: `glyphs`, `symbols`, `labels`, `circuits`, `live`. |
 | `sessions/*.json` | The recordings, one file per writer, script and session. |
 | `split.json` | Which sessions are templates and which are tests (B7). |
 
@@ -30,7 +30,11 @@ in the app's webview. `capture.html#spike` is the pen spike of B1.
    **Back** takes the last answer back.
 3. Everything is saved in the browser (`localStorage`) after each stroke, so a closed tab loses
    nothing: the start page offers to resume.
-4. At the end, **Download** saves `<writer>-<yyyy-mm-dd>-<platform>-<script>.json`. **Download so
+4. **Live circuits** (the `live` script): draw as in the editor; what you draw is read after a
+   pause (never under the pen, longer while the pen hovers) and the circuit read is drawn over it.
+   Enter reads now. In place of Next, answer **Read right** when the circuit read is the one shown,
+   **Read wrong** when it is not, and **I drew it badly** when your drawing itself does not show it.
+5. At the end, **Download** saves `<writer>-<yyyy-mm-dd>-<platform>-<script>.json`. **Download so
    far** saves an unfinished session.
 
 Only a pen, a finger or the mouse draws; once a pen has drawn, touches are ignored (the palm).
@@ -77,6 +81,11 @@ of 111 after it), his `glyphs` and `labels` to the test side.
   degrees), `shape` (`text`: `dot` or `scribble`), `circuit` (`text`: a file of `test/circuits/`,
   copied from its picture).
 - **`skipped`**: the writer skipped the prompt; the sample has no strokes.
+- **`live`** (the `live` script only, `design/ink.md` §5.3): the circuit was read as it was drawn.
+  `mode` (`electronics` or `kirchhoff`), `reads` (one `{ "strokes": [0, 1], "again": false }` per
+  batch read: the indices of its strokes, and whether it was read again with the batch before),
+  `verdict` (`right`, `wrong` or `drawn-badly`: the writer's), `elements` (the circuit read, as the
+  editor keeps it) and `score` (`parts`, `found`, `extra`, `nets`, `matched`, at recording).
 - **`device.platform`**: `windows`, `linux`, `android`, `ios`, `ipados`, `macos`, `chromeos` or
   `other`; `browser`: `tauri` (the app's webview), `edge`, `chrome`, `firefox`, `safari` or `other`.
 

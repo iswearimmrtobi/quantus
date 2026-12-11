@@ -6,6 +6,7 @@
 
 import { random } from '../ink/synthetic';
 import { debounced, type Stroke } from '../ink/strokes';
+import type { LiveSample } from './live';
 
 export const FORMAT = 'quantus-ink';
 export const VERSION = 1;
@@ -37,6 +38,8 @@ export interface Script {
   repeat: number;
   /** Whether the prompts are asked in a random order (seeded by the session). */
   shuffle: boolean;
+  /** Circuits read as they are drawn and judged by the writer (B8, `live.ts`). */
+  live?: boolean;
   prompts: Prompt[];
 }
 
@@ -56,6 +59,8 @@ export interface Sample {
   strokes: FilePoint[][];
   /** The writer skipped the prompt: no strokes. */
   skipped?: boolean;
+  /** A live sample: its reads, the writer's verdict, the circuit read and its score then. */
+  live?: LiveSample;
 }
 
 export interface Device {
@@ -171,11 +176,11 @@ export function filePoints(strokes: Stroke[]): FilePoint[][] {
   return strokes.map((stroke) => stroke.map((point) => [round(point.x, 1), round(point.y, 1), round(point.t - start, 1), round(point.p, 3)]));
 }
 
-/** The session with the current prompt answered by `strokes` (none: skipped). */
-export function answered(session: Session, strokes: Stroke[], box: SampleBox): Session {
+/** The session with the current prompt answered by `strokes` (none: skipped), live with `live`. */
+export function answered(session: Session, strokes: Stroke[], box: SampleBox, live?: LiveSample): Session {
   const prompt = current(session);
   if (!prompt) return session;
-  const sample: Sample = strokes.length ? { prompt, box, strokes: filePoints(strokes) } : { prompt, box, strokes: [], skipped: true };
+  const sample: Sample = strokes.length ? { prompt, box, strokes: filePoints(strokes), ...(live && { live }) } : { prompt, box, strokes: [], skipped: true };
   return { ...session, samples: [...session.samples, sample] };
 }
 
