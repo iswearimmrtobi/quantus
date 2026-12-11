@@ -2,10 +2,13 @@
   "templates": [
     "tobifrosch-2026-12-08-linux-glyphs.json",
     "tobifrosch-2026-12-08-linux-circuits.json",
-    "tobifrosch-2026-12-10-ios-symbols.json"
+    "tobifrosch-2026-12-10-ios-symbols.json",
+    "james-2026-12-11-ios-symbols.json"
   ],
   "tests": [
     "tobifrosch-2026-12-10-ios-glyphs.json",
-    "tobifrosch-2026-12-10-ios-labels.json"
+    "tobifrosch-2026-12-10-ios-labels.json",
+    "james-2026-12-11-ios-glyphs.json",
+    "james-2026-12-11-ios-labels.json"
   ]
 }

@@ -47,6 +47,11 @@ onto the stroke before them. No pressure.
 that Safari names the iPad in its user agent. Safari sends most points twice and the pen about every
 8 ms. The `symbols` session is on the template side: the symbol rules were tuned on it.
 
+**The second writer** (`james-2026-12-11-ios-*`, pen, Safari on the iPad): `glyphs`, `labels` and
+`symbols`. Before tuning, the symbol rules read 81 of his 111 symbols (73 %, against 100 of 111 for
+the sessions they were tuned on); his `symbols` then went to the template side for the tuning, his
+`glyphs` and `labels` to the test side.
+
 ## Format
 
 ```json
