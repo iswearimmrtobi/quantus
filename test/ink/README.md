@@ -113,6 +113,18 @@ script go to the templates, the others to the tests.
 With more writers, a writer kept wholly on the test side
 measures how well an unseen hand is read.
 
+## Composed circuits
+
+`desktop/src/capture/composed.ts` draws the circuits of `test/circuits/` from each writer's
+`symbols` session: each part one of their samples of its kind, laid onto the part's axis (a
+potentiometer mirrored so its wiper is on the file's side), the circuit scaled up to the writer's
+size (the median length of their symbols, leads included, over a part's 80 px pin span), and the
+wires drawn by hand from where the samples' leads end, their ends now and then short or run on. A
+pin no wire ends at gets its lead drawn on to it. Circuits with wires that have a resistance are
+left out, as no pen draws those yet. `composed.test.ts` reads each circuit with three seeds per
+writer and scores it as the live samples are (`scored`), so a writer's symbols session also tests
+how parts and wires join.
+
 ## Consent
 
 Before recording, the writer agrees that the strokes with their timing and pressure, the

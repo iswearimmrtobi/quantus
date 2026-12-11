@@ -846,9 +846,14 @@ tuned by hand on two writers and eight circuits.
 - [ ] Plausibility: a reading whose pins meet the drawing scores higher (`chosenSymbols` takes a
   bonus from the caller, `contactBonus` up to `contactBonusMax`); an open end of a new wire near an
   open pin, one nothing holds, joins it (`openEndsToOpenPins`, see C4b's dropped box).
-- [ ] Composed circuits (`capture/composed.ts`): the circuits of `test/circuits/` drawn from each
+- [x] Composed circuits (`capture/composed.ts`): the circuits of `test/circuits/` drawn from each
   writer's recorded symbols, at the writer's size, with hand-drawn wires whose ends stop short or
   run on; read, scored and guarded in `composed.test.ts`.
+  - Brought before the plausibility box, to measure it. 19 circuits (those with a wire's
+    resistance left out) × 3 seeds per writer: james 274/279 parts, 2 extra, 123/177 nets, 19/57
+    right, 65 open pins; tobifrosch 269/279, 5 extra, 124/177, 22/57, 51. Seen failing: a lead
+    drawn as a stroke of its own between a box and a wire is kept as a note; a capacitor whose
+    leads run on as wires is not read.
 - [ ] Tuning: `params` passed through `circuitInk`, the tidy reaches into `InkParams`; a coordinate
   search over the recognition params (`capture/tune.test.ts`, only with `INK_TUNE=1`) on one
   writer, checked on the other; only what holds on both goes into `params.ts`.
