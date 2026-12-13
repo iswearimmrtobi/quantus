@@ -1,0 +1,84 @@
+//! Basis-N for a first course: any base 2–36, any width 1–64, the working.
+
+use quantus_core::api;
+use quantus_core::basen::course::{self, NumberFormat, NumberRequest, NumberTask};
+use quantus_core::settings::{Settings, StepDetail};
+
+fn answer(task: NumberTask) -> course::NumberResponse {
+    let settings = Settings { step_detail: StepDetail::Detailed, ..Settings::default() };
+    api::base_n_task(&settings, &NumberRequest { task }).unwrap()
+}
+
+fn error(task: NumberTask) -> String {
+    api::base_n_task(&Settings::default(), &NumberRequest { task }).unwrap_err().error
+}
+
+#[test]
+fn a_number_is_written_in_any_base_by_repeated_division() {
+    let r = answer(NumberTask::Write { value: "237".into(), format: NumberFormat::new(16, None) });
+    assert_eq!((r.digits.as_str(), r.latex.as_str(), r.value.as_str()), ("ED", r"\mathrm{ED}_{16}", "237"));
+    let lines: Vec<&str> = r.worked.steps.iter().map(|s| s.latex.as_str()).collect();
+    assert!(lines.iter().any(|l| l.contains(r"237 &= 14 \cdot 16 + 13")), "{lines:?}");
+    assert_eq!(answer(NumberTask::Write { value: "38".into(), format: NumberFormat::new(5, None) }).digits, "123");
+    assert_eq!(answer(NumberTask::Write { value: "35".into(), format: NumberFormat::new(36, None) }).digits, "Z");
+    assert_eq!(answer(NumberTask::Write { value: "0".into(), format: NumberFormat::new(3, None) }).digits, "0");
+}
+
+#[test]
+fn digits_are_read_by_their_place_values() {
+    let r = answer(NumberTask::Read { digits: "123".into(), format: NumberFormat::new(5, None) });
+    assert_eq!(r.value, "38");
+    assert!(r.worked.steps.iter().any(|s| s.latex.contains(r"1 \cdot 5^{2} + 2 \cdot 5^{1} + 3 \cdot 5^{0}")));
+    // Typed with LaTeX, an index, a prefix, lower case and thin spaces.
+    for typed in [r"\mathrm{ff}", "FF_{16}", "0xFF", r"F\,F"] {
+        assert_eq!(answer(NumberTask::Read { digits: typed.into(), format: NumberFormat::new(16, None) }).value, "255", "{typed}");
+    }
+}
+
+#[test]
+fn a_word_of_any_width_holds_its_range_and_fills_its_digits() {
+    let five = NumberFormat::new(2, Some(5));
+    assert_eq!(answer(NumberTask::Write { value: "6".into(), format: five }).digits, "00110");
+    assert_eq!(answer(NumberTask::Write { value: "31".into(), format: five }).bits, "11111");
+    assert!(error(NumberTask::Write { value: "32".into(), format: five }).contains("5"));
+    let twelve = NumberFormat::new(16, Some(12));
+    assert_eq!(answer(NumberTask::Write { value: "10".into(), format: twelve }).digits, "00A");
+    let wide = NumberFormat::new(16, Some(64));
+    assert_eq!(answer(NumberTask::Read { digits: "FFFFFFFFFFFFFFFF".into(), format: wide }).value, u64::MAX.to_string());
+    let one = NumberFormat::new(2, Some(1));
+    assert_eq!(answer(NumberTask::Read { digits: "1".into(), format: one }).value, "1");
+}
+
+#[test]
+fn wrong_digits_bases_and_widths_are_named() {
+    assert!(error(NumberTask::Read { digits: "129".into(), format: NumberFormat::new(8, None) }).contains("9"));
+    assert!(error(NumberTask::Read { digits: "11_{8}".into(), format: NumberFormat::new(2, None) }).contains("8"));
+    assert!(error(NumberTask::Read { digits: "1".into(), format: NumberFormat::new(37, None) }).contains("37"));
+    assert!(error(NumberTask::Read { digits: "1".into(), format: NumberFormat::new(2, Some(65)) }).contains("65"));
+}
+
+#[test]
+fn between_two_eight_and_sixteen_the_bits_are_grouped() {
+    let r = answer(NumberTask::Convert { digits: "1011110".into(), from: NumberFormat::new(2, None), to: NumberFormat::new(16, None) });
+    assert_eq!(r.digits, "5E");
+    assert!(r.worked.steps.iter().any(|s| s.latex.contains(r"0101\,1110")), "{:?}", r.worked.steps);
+    let r = answer(NumberTask::Convert { digits: "754".into(), from: NumberFormat::new(8, None), to: NumberFormat::new(2, None) });
+    assert_eq!(r.digits, "111101100");
+    assert!(r.worked.steps.iter().any(|s| s.latex.contains(r"111\,101\,100")));
+    let r = answer(NumberTask::Convert { digits: "754".into(), from: NumberFormat::new(8, None), to: NumberFormat::new(16, None) });
+    assert_eq!(r.digits, "1EC");
+    // Other bases go through the decimal value.
+    let r = answer(NumberTask::Convert { digits: "123".into(), from: NumberFormat::new(5, None), to: NumberFormat::new(3, None) });
+    assert_eq!(r.digits, "1102");
+}
+
+#[test]
+fn every_base_and_value_writes_and_reads_back() {
+    for base in 2..=36 {
+        for value in [0u128, 1, 7, 35, 36, 255, 1000, 65535, u128::from(u64::MAX)] {
+            let format = NumberFormat::new(base, None);
+            let digits = course::write(value, format);
+            assert_eq!(course::read(&digits, format).unwrap(), value, "{value} in base {base}");
+        }
+    }
+}

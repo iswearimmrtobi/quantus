@@ -568,7 +568,7 @@ struct Options {
 }
 
 /// The working's lines as shown at the detail setting, and their `align*` block.
-fn worked(working: &Working, detail: StepDetail) -> Worked {
+pub(crate) fn worked(working: &Working, detail: StepDetail) -> Worked {
     let steps: Vec<Step> = working
         .notes
         .iter()

@@ -20,6 +20,11 @@
 //! A literal must fit the word: in decimal up to the top of the range (signed: up to 2ⁿ⁻¹, so that
 //! `-128` can be typed in 8 bit), in the other bases any pattern of at most n bits (`FF` in 8 bit
 //! signed is −1).
+//!
+//! [`course`] is what a first course in digital technology asks of it: any base, any width, the
+//! working.
+
+pub mod course;
 
 use serde::{Deserialize, Serialize};
 

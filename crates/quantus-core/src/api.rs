@@ -380,6 +380,12 @@ pub fn logic(settings: &Settings, request: &LogicRequest) -> Result<LogicRespons
     Ok(crate::logic::interface::logic(settings, request)?)
 }
 
+/// A number of a first course in digital technology written, read or converted in any base and
+/// word width, with the working (`basen::course`). Stateless.
+pub fn base_n_task(settings: &Settings, request: &crate::basen::course::NumberRequest) -> Result<crate::basen::course::NumberResponse, ApiError> {
+    Ok(crate::basen::course::answer(settings, request)?)
+}
+
 /// An ENG or ←ENG step on a result: its `value` (and `imaginary`) from the
 /// [`CalculationResponse`], `steps` presses of ENG (negative for ←ENG; 0 is the first press).
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
