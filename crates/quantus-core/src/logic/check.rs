@@ -222,7 +222,7 @@ pub struct FormCheck {
 }
 
 /// A variable or its negation: the variable's name and whether it is not negated.
-fn literal(expr: &Expr) -> Option<(&str, bool)> {
+pub(crate) fn literal(expr: &Expr) -> Option<(&str, bool)> {
     match expr {
         Expr::Var(name) => Some((name, true)),
         Expr::Not(inner) => match &**inner {
@@ -234,7 +234,7 @@ fn literal(expr: &Expr) -> Option<(&str, bool)> {
 }
 
 /// The terms of `expr` read as a DNF (`Form::Dnf`) or a KNF, if it is one.
-fn normal_terms(expr: &Expr, form: Form) -> Option<Vec<Vec<Expr>>> {
+pub(crate) fn normal_terms(expr: &Expr, form: Form) -> Option<Vec<Vec<Expr>>> {
     let term = |e: &Expr| -> Option<Vec<Expr>> {
         match (e, form) {
             (Expr::And(operands), Form::Dnf) | (Expr::Or(operands), Form::Knf) => operands.iter().all(|o| literal(o).is_some()).then(|| operands.clone()),

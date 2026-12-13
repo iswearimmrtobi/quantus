@@ -17,6 +17,7 @@ pub mod nand;
 pub mod parse;
 pub mod table;
 pub mod text;
+pub mod tison;
 pub mod working;
 
 use serde::{Deserialize, Serialize};

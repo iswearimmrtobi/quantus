@@ -30,7 +30,8 @@ use super::parse::{parse_parts, Body, Line};
 use super::table::{constant_note, input_order, line_function, table_tabular, table_working, Canonical};
 use super::text::msg;
 use super::working::Working;
-use super::{Function, Pattern, Value};
+use super::tison::{dnf_patterns, Tison};
+use super::{rows_of, Function, Pattern, Value};
 
 // ---------------------------------------------------------------------------------------------
 // The request.
@@ -139,6 +140,9 @@ pub enum LogicTask {
     CheckForm { output: String, latex: String },
     /// The drawn circuit laid out afresh, its gates and ids kept (**Arrange**).
     Arrange,
+    /// The prime implicants of `output` by Tison's method, from its typed expression when that
+    /// is a DNF, else from its canonical DNF with the don't cares.
+    Tison { output: String },
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
@@ -513,6 +517,8 @@ pub struct TaskResponse {
     /// the KNF) in no valid block.
     pub blocks: Vec<BlockCheckResponse>,
     pub uncovered: Vec<usize>,
+    /// The terms the task gives: Tison's prime implicants.
+    pub terms: Vec<TermResponse>,
     pub error: Option<String>,
 }
 
@@ -790,19 +796,22 @@ fn gate_forms(kind: GateKind, build: impl Fn(GateKind, bool) -> GateForm, from: 
     vec![gate_form(&build(kind, false), false, from, names, output, options), gate_form(&two, true, from, names, output, options)]
 }
 
+/// A term as a product (DNF) or a sum (KNF), its pattern and its rows.
+fn term_response(t: Pattern, form: Form, names: &[String], arity: usize, notation: Notation) -> TermResponse {
+    let expr = match form {
+        Form::Dnf => t.product(names),
+        Form::Knf => t.sum(names),
+    };
+    TermResponse { latex: expr.latex(notation), pattern: t.text(arity), rows: t.rows(arity).collect() }
+}
+
 fn form_response(minimisation: &Minimisation, names: &[String], notation: Notation) -> Vec<FormResponse> {
     let arity = minimisation.arity;
     (0..minimisation.covers.len())
         .map(|i| {
             let terms = minimisation.covers[i]
                 .iter()
-                .map(|t: &Pattern| {
-                    let expr = match minimisation.form {
-                        Form::Dnf => t.product(names),
-                        Form::Knf => t.sum(names),
-                    };
-                    TermResponse { latex: expr.latex(notation), pattern: t.text(arity), rows: t.rows(arity).collect() }
-                })
+                .map(|t: &Pattern| term_response(*t, minimisation.form, names, arity, notation))
                 .collect();
             FormResponse { latex: minimisation.expr(i, names).latex(notation), terms, cost: super::minimise::cost(&minimisation.covers[i], arity).into() }
         })
@@ -1222,6 +1231,17 @@ fn task(read: &Read, scene: &LogicScene, joint: Option<&Joint>, task: &LogicTask
                 })
                 .collect();
             response.uncovered = check.uncovered.clone();
+            Ok(response)
+        }
+        LogicTask::Tison { output } => {
+            let (out, function) = output_function(read, output)?;
+            let names = function.names();
+            let arity = function.arity();
+            let typed = given(out, read, notation).and_then(|(expr, _)| dnf_patterns(&expr, names));
+            let start = typed.unwrap_or_else(|| rows_of(function.ones()).chain(rows_of(function.dont_cares())).map(Pattern::minterm).collect());
+            let tison = Tison::of(arity, &start);
+            let mut response = answer(tison.working(names, notation));
+            response.terms = tison.primes.iter().map(|p| term_response(*p, Form::Dnf, names, arity, notation)).collect();
             Ok(response)
         }
         LogicTask::CheckForm { output, latex } => {

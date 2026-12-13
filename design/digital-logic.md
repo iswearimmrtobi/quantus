@@ -293,6 +293,18 @@ $f = \sum m(1, 3, 7)$ and $g = \sum m(2, 6, 7)$ alone need four products
   covers, so the drawn outputs share their terms; drawn for one output, or rewritten from the
   expression, it takes that output's own form.
 
+### 6.4.2 Tison's method
+
+The prime implicants from any DNF by **consensus** (`tison.rs`), the task `tison` on an output: it
+starts from the output's typed expression when that is a DNF, else from its canonical DNF with the
+don't cares. Terms another term covers are struck first. Then one round per variable, the first
+first: every pair of terms in which the variable stands once plain and once negated, and that
+clash in no other variable, gives their consensus, the product of their other literals; it is kept
+unless a term there covers it, and absorbs the terms it covers. After the last round the terms
+left are exactly the prime implicants (Tison 1967). The working lists each round's consensus terms
+(`a b, ā c ⇒ b c`) and, from Detailed on, what they absorbed and the terms after the round. Tested
+against Quine–McCluskey on every function of 3 inputs, don't cares included.
+
 ### 6.5 NAND-only and NOR-only
 
 **NAND-only** from the chosen minimal DNF $f = p_1 \lor \dots \lor p_k$:
