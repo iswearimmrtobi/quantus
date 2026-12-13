@@ -23,11 +23,21 @@ pub enum Representation {
     OnesComplement,
     /// Zweierkomplement: a negative number is its ones' complement plus 1.
     TwosComplement,
+    /// The Gray code of a number without a sign (§ [`super::codes`]).
+    Gray,
+    /// BCD: each decimal digit of a number without a sign in four bits.
+    Bcd,
 }
 
 impl Representation {
+    /// Whether the word holds negative numbers.
     pub fn signed(self) -> bool {
-        self != Representation::Unsigned
+        matches!(self, Representation::SignMagnitude | Representation::OnesComplement | Representation::TwosComplement)
+    }
+
+    /// Whether the bits are a plain unsigned number.
+    pub fn plain(self) -> bool {
+        self == Representation::Unsigned
     }
 }
 
@@ -39,7 +49,8 @@ fn mask(width: u32) -> u128 {
 pub fn range(representation: Representation, width: u32) -> (i128, i128) {
     let half = 1i128 << (width - 1);
     match representation {
-        Representation::Unsigned => (0, (1i128 << width) - 1),
+        Representation::Unsigned | Representation::Gray => (0, (1i128 << width) - 1),
+        Representation::Bcd => (0, super::codes::bcd_max(width) as i128),
         Representation::SignMagnitude | Representation::OnesComplement => (-(half - 1), half - 1),
         Representation::TwosComplement => (-half, half - 1),
     }
@@ -61,11 +72,16 @@ pub fn encode(value: i128, representation: Representation, width: u32) -> Option
         return None;
     }
     let magnitude = value.unsigned_abs();
+    match representation {
+        Representation::Gray => return Some(super::codes::gray(magnitude)),
+        Representation::Bcd => return Some(super::codes::bcd(magnitude)),
+        _ => {}
+    }
     Some(if value >= 0 {
         magnitude
     } else {
         match representation {
-            Representation::Unsigned => unreachable!("in range"),
+            Representation::Unsigned | Representation::Gray | Representation::Bcd => unreachable!("in range"),
             Representation::SignMagnitude => 1 << (width - 1) | magnitude,
             Representation::OnesComplement => !magnitude & mask(width),
             Representation::TwosComplement => magnitude.wrapping_neg() & mask(width),
@@ -73,15 +89,21 @@ pub fn encode(value: i128, representation: Representation, width: u32) -> Option
     })
 }
 
-/// The number `pattern` stands for.
+/// The number `pattern` stands for; a BCD pattern with a pseudo-tetrad is read digit by digit
+/// as it stands (check it with [`super::codes::from_bcd`] first).
 pub fn decode(pattern: u128, representation: Representation, width: u32) -> i128 {
     let pattern = pattern & mask(width);
+    match representation {
+        Representation::Gray => return super::codes::from_gray(pattern) as i128,
+        Representation::Bcd => return (0..width.div_ceil(4)).rev().fold(0, |v, k| v * 10 + (pattern >> (4 * k) & 0xF) as i128),
+        _ => {}
+    }
     let negative = representation.signed() && pattern >> (width - 1) & 1 == 1;
     if !negative {
         return pattern as i128;
     }
     match representation {
-        Representation::Unsigned => unreachable!("not negative"),
+        Representation::Unsigned | Representation::Gray | Representation::Bcd => unreachable!("not negative"),
         Representation::SignMagnitude => -((pattern & mask(width - 1)) as i128),
         Representation::OnesComplement => -((!pattern & mask(width)) as i128),
         Representation::TwosComplement => pattern as i128 - (1i128 << width),
@@ -102,6 +124,11 @@ pub fn grouped_bits(pattern: u128, width: u32) -> String {
 
 /// The working of writing `value` in the word.
 pub fn encode_working(value: i128, representation: Representation, width: u32) -> Working {
+    match representation {
+        Representation::Gray => return super::codes::gray_working(value.unsigned_abs(), width),
+        Representation::Bcd => return super::codes::bcd_working(value.unsigned_abs(), width),
+        _ => {}
+    }
     let mut working = Working::default();
     let bits = |p: u128| latex(&grouped_bits(p, width), 2);
     let magnitude = value.unsigned_abs();
@@ -125,7 +152,7 @@ pub fn encode_working(value: i128, representation: Representation, width: u32) -
             working.add(Standard, msg!("core.basen.course.step.twos_write"), format!("|{value}| = {}", bits(magnitude)));
             working.add(Standard, String::new(), format!("{} + 1", bits(ones)));
         }
-        Representation::Unsigned => {}
+        Representation::Unsigned | Representation::Gray | Representation::Bcd => {}
     }
     working.add(Brief, String::new(), format!("{value} = {}", bits(pattern)));
     working
@@ -133,6 +160,11 @@ pub fn encode_working(value: i128, representation: Representation, width: u32) -
 
 /// The working of reading `pattern` in the word.
 pub fn decode_working(pattern: u128, representation: Representation, width: u32) -> Working {
+    match representation {
+        Representation::Gray => return super::codes::gray_decode_working(pattern, width),
+        Representation::Bcd => return super::codes::bcd_decode_working(pattern, width),
+        _ => {}
+    }
     let mut working = Working::default();
     let bits = |p: u128| latex(&grouped_bits(p, width), 2);
     let value = decode(pattern, representation, width);

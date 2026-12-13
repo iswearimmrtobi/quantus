@@ -3,7 +3,7 @@
 use quantus_core::api;
 use quantus_core::basen::arithmetic::Operation::{Add, Subtract};
 use quantus_core::basen::course::{self, NumberFormat, NumberRequest, NumberTask};
-use quantus_core::basen::signed::Representation::{self, OnesComplement, SignMagnitude, TwosComplement, Unsigned};
+use quantus_core::basen::signed::Representation::{self, Bcd, Gray, OnesComplement, SignMagnitude, TwosComplement, Unsigned};
 use quantus_core::settings::{Settings, StepDetail};
 
 fn answer(task: NumberTask) -> course::NumberResponse {
@@ -207,4 +207,39 @@ fn the_flags_agree_with_the_values_for_every_pair_of_small_words() {
 #[test]
 fn arithmetic_needs_an_unsigned_or_twos_complement_word() {
     assert!(!error(NumberTask::Arithmetic { a: "1".into(), b: "1".into(), operation: Add, format: word(SignMagnitude, 4) }).is_empty());
+}
+
+#[test]
+fn the_gray_code_is_written_and_read_with_its_steps() {
+    let r = answer(NumberTask::Write { value: "6".into(), format: word(Gray, 4) });
+    assert_eq!(r.digits, "0101");
+    assert!(r.worked.steps.iter().any(|s| s.latex.contains(r"\oplus")), "{:?}", r.worked.steps);
+    assert_eq!(answer(NumberTask::Read { digits: "0101".into(), format: word(Gray, 4) }).value, "6");
+    // Neighbours differ in one bit, 15 and 0 too.
+    for width in 1..=8u32 {
+        let format = word(Gray, width);
+        let max = (1i128 << width) - 1;
+        for value in 0..=max {
+            let here = course::encode(value, format).unwrap();
+            let next = course::encode((value + 1) % (max + 1), format).unwrap();
+            assert_eq!((here ^ next).count_ones(), 1, "{value} in {width} bit");
+            assert_eq!(course::decode(here, format), value);
+        }
+    }
+}
+
+#[test]
+fn bcd_writes_each_digit_in_four_bits_and_refuses_pseudo_tetrads() {
+    let r = answer(NumberTask::Write { value: "73".into(), format: word(Bcd, 8) });
+    assert_eq!(r.digits, "01110011");
+    assert_eq!(r.max.as_deref(), Some("99"));
+    assert_eq!(answer(NumberTask::Write { value: "5".into(), format: word(Bcd, 8) }).digits, "00000101");
+    assert_eq!(answer(NumberTask::Read { digits: "1001 0100".into(), format: word(Bcd, 8) }).value, "94");
+    assert!(error(NumberTask::Read { digits: "00011100".into(), format: word(Bcd, 8) }).contains("1100"));
+    assert!(error(NumberTask::Write { value: "100".into(), format: word(Bcd, 8) }).contains("99"));
+    // In hex the groups are the digits.
+    assert_eq!(answer(NumberTask::Write { value: "59".into(), format: NumberFormat::signed(16, 8, Bcd) }).digits, "59");
+    // From BCD to binary through the value.
+    let r = answer(NumberTask::Convert { digits: "00100101".into(), from: word(Bcd, 8), to: word(Unsigned, 8) });
+    assert_eq!(r.digits, "00011001");
 }

@@ -13,7 +13,8 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   is unsigned, sign and magnitude, ones' or two's complement: written and read with the steps,
   its range and its zeros (two in sign and magnitude and in ones' complement). Two words are added
   or subtracted column by column, with the carry or borrow row, the flag c (carry or borrow out)
-  and the flag v (two's complement overflow) as data.
+  and the flag v (two's complement overflow) as data. The Gray code and BCD are encoded and
+  decoded with the steps; a BCD group above 1001 is named as a pseudo-tetrad.
 - Electronics: AC circuits. New parts: AC voltage and current sources (RMS value, frequency,
   phase), capacitor, inductor and impedance (`3+4j`, `5\angle 30°`); a wire takes inductance and
   capacitance per metre (π-model, C′ against ground). Voltages and currents show as magnitude ∠

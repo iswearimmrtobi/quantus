@@ -25,6 +25,7 @@
 //! working.
 
 pub mod arithmetic;
+pub mod codes;
 pub mod course;
 pub mod signed;
 

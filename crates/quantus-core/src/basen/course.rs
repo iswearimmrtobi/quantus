@@ -56,7 +56,7 @@ impl NumberFormat {
                 return Err(QuantusError::other(msg!("core.basen.course.width_range", width)));
             }
         }
-        if self.representation.signed() && self.width.is_none() {
+        if !self.representation.plain() && self.width.is_none() {
             return Err(QuantusError::other(msg!("core.basen.course.needs_width")));
         }
         Ok(self)
@@ -353,16 +353,20 @@ pub fn decode(pattern: u128, format: NumberFormat) -> i128 {
 
 /// The pattern as the format writes it: its digits, or a signed word's number in base 10.
 pub fn write_pattern(pattern: u128, format: NumberFormat) -> String {
-    if format.base == 10 && format.representation.signed() { decode(pattern, format).to_string() } else { write(pattern, format) }
+    if format.base == 10 && !format.representation.plain() { decode(pattern, format).to_string() } else { write(pattern, format) }
 }
 
 /// The pattern of the typed digits in the format.
 pub fn read_pattern(typed: &str, format: NumberFormat) -> Result<u128> {
     let format = format.checked()?;
-    if format.base == 10 && format.representation.signed() {
+    if format.base == 10 && !format.representation.plain() {
         return encode(decimal(typed)?, format);
     }
-    read(typed, format)
+    let pattern = read(typed, format)?;
+    if let (Representation::Bcd, Some(width)) = (format.representation, format.width) {
+        super::codes::from_bcd(pattern, width)?;
+    }
+    Ok(pattern)
 }
 
 fn response(pattern: u128, format: NumberFormat, working: &Working, detail: crate::settings::StepDetail) -> NumberResponse {
@@ -387,7 +391,7 @@ fn response(pattern: u128, format: NumberFormat, working: &Working, detail: crat
 /// The working of writing `value` in the format: its pattern, then that in the base.
 fn write_working(value: i128, pattern: u128, format: NumberFormat) -> Working {
     match format.width {
-        Some(width) if format.representation.signed() => {
+        Some(width) if !format.representation.plain() => {
             let mut working = signed::encode_working(value, format.representation, width);
             if format.base != 2 && format.base != 10 {
                 working.notes.extend(conversion_working(pattern, NumberFormat::new(2, Some(width)), format).notes);
@@ -401,7 +405,7 @@ fn write_working(value: i128, pattern: u128, format: NumberFormat) -> Working {
 /// The working of reading the pattern in the format.
 fn read_working(pattern: u128, format: NumberFormat) -> Working {
     match format.width {
-        Some(width) if format.representation.signed() => {
+        Some(width) if !format.representation.plain() => {
             let mut working = Working::default();
             if format.base != 2 && format.base != 10 {
                 working.notes.extend(conversion_working(pattern, format, NumberFormat::new(2, Some(width))).notes);
