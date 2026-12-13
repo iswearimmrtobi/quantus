@@ -372,6 +372,25 @@ minimal DNF, the NAND form with and without 2-input gates can be compared.
   whether it is a DNF (or KNF), and whether its cost equals the minimum. If not minimal, the hint
   names the first improvement (*the term `AB\bar{C}` can lose `\bar{C}`*), not the full answer.
 
+For tasks set by others (the learning app), `learner.rs` checks what a learner writes:
+
+- **An expression of a form** (`checkExpression`): an expression or a minterm or maxterm list,
+  equal to the output (the rows where not), then of the form asked: any, DNF, KNF, canonical DNF
+  or KNF (every variable once in each term, no term twice; a minterm list is the canonical DNF, a
+  maxterm list the canonical KNF), minimal DNF or KNF, NAND-only or NOR-only (only NANDs,
+  $\overline{x \land y}$ or $x \uparrow y$, and inverters $\overline{x}$; NORs likewise). With
+  its **cost** as built, one gate per operator: gates and gate inputs (the inverters of negated
+  variables apart, one per variable), and the levels without and with those inverters. Each
+  minimal form carries the same cost (`gates`).
+- **A set of terms** (`checkTerms`): products of the DNF or sums of the KNF, typed as terms or
+  patterns (`1-0`), as asked: implicants (none covers a 0), all prime implicants, all essential
+  ones (none for a cyclic function), or a cover (prime implicants covering every 1, and whether
+  it is minimal). Each term gets its fault: not a term, not an implicant, not prime, not
+  essential, listed twice; the terms left out and the rows left open are named.
+- **A Quine–McCluskey table** (`checkTable`): round by round against the engine's (§6.4), each
+  term's pattern, group (its number of 1s) and tick; the terms missing, those that do not belong,
+  the wrong ticks and groups.
+
 ## 7. Engine
 
 ### 7.1 Module layout: `crates/quantus-core/src/logic/`

@@ -12,6 +12,7 @@ pub mod interface;
 pub mod joint;
 pub mod kmap;
 pub mod layout;
+pub mod learner;
 pub mod minimise;
 pub mod nand;
 pub mod parse;

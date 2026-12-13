@@ -30,6 +30,7 @@ use super::parse::{parse_parts, Body, Line};
 use super::table::{constant_note, input_order, line_function, table_tabular, table_working, Canonical};
 use super::text::msg;
 use super::working::Working;
+use super::learner::{body_function, check_table, form_holds, ExprCost, ExpressionForm, TableTerm, TermFault, TermsAsked, TermsCheck};
 use super::tison::{dnf_patterns, Tison};
 use super::{rows_of, Function, Pattern, Value};
 
@@ -143,6 +144,27 @@ pub enum LogicTask {
     /// The prime implicants of `output` by Tison's method, from its typed expression when that
     /// is a DNF, else from its canonical DNF with the don't cares.
     Tison { output: String },
+    /// The learner's expression or minterm list for `output`, in the form asked, and its cost.
+    CheckExpression {
+        output: String,
+        latex: String,
+        #[serde(default)]
+        form: ExpressionForm,
+    },
+    /// The learner's terms of `output` as asked: products of the DNF, or sums of the KNF.
+    CheckTerms {
+        output: String,
+        #[serde(default = "dnf")]
+        form: Form,
+        asked: TermsAsked,
+        terms: Vec<String>,
+    },
+    /// The learner's Quine–McCluskey table of `output`, round by round.
+    CheckTable { output: String, rounds: Vec<Vec<TableTerm>> },
+}
+
+fn dnf() -> Form {
+    Form::Dnf
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
@@ -224,6 +246,8 @@ pub struct FormResponse {
     pub latex: String,
     pub terms: Vec<TermResponse>,
     pub cost: CostResponse,
+    /// The form built as written: gates, gate inputs, inverters at the inputs, levels.
+    pub gates: ExprCost,
 }
 
 /// Every minimal DNF and KNF (§6.4) and the working: the KV path (or Quine–McCluskey from 7
@@ -517,9 +541,37 @@ pub struct TaskResponse {
     /// the KNF) in no valid block.
     pub blocks: Vec<BlockCheckResponse>,
     pub uncovered: Vec<usize>,
-    /// The terms the task gives: Tison's prime implicants.
+    /// The terms the task gives: Tison's prime implicants, or the ones a learner's set lacks.
     pub terms: Vec<TermResponse>,
+    /// `checkExpression`: whether the form asked holds, why not, and the expression's cost.
+    pub form_ok: Option<bool>,
+    pub form_note: Option<String>,
+    pub cost: Option<ExprCost>,
+    /// `checkTerms`: each term of the learner's, in order.
+    pub term_checks: Vec<TermCheckResponse>,
+    /// `checkTable`: each round of the learner's table.
+    pub rounds: Vec<RoundCheckResponse>,
     pub error: Option<String>,
+}
+
+/// A learner's term checked: its pattern when it is a term, and what is wrong with it.
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TermCheckResponse {
+    pub pattern: Option<String>,
+    pub latex: Option<String>,
+    pub fault: Option<TermFault>,
+}
+
+/// A round of a learner's Quine–McCluskey table checked: the patterns missing, those that do
+/// not belong (as typed), those ticked wrongly and those in the wrong group.
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RoundCheckResponse {
+    pub missing: Vec<String>,
+    pub extra: Vec<String>,
+    pub ticks: Vec<String>,
+    pub groups: Vec<String>,
 }
 
 /// One of the user's KV blocks checked (§6.8): its cells, its term when its cells are one, and
@@ -813,7 +865,8 @@ fn form_response(minimisation: &Minimisation, names: &[String], notation: Notati
                 .iter()
                 .map(|t: &Pattern| term_response(*t, minimisation.form, names, arity, notation))
                 .collect();
-            FormResponse { latex: minimisation.expr(i, names).latex(notation), terms, cost: super::minimise::cost(&minimisation.covers[i], arity).into() }
+            let expr = minimisation.expr(i, names);
+            FormResponse { latex: expr.latex(notation), terms, cost: super::minimise::cost(&minimisation.covers[i], arity).into(), gates: ExprCost::of(&expr) }
         })
         .collect()
 }
@@ -1242,6 +1295,56 @@ fn task(read: &Read, scene: &LogicScene, joint: Option<&Joint>, task: &LogicTask
             let tison = Tison::of(arity, &start);
             let mut response = answer(tison.working(names, notation));
             response.terms = tison.primes.iter().map(|p| term_response(*p, Form::Dnf, names, arity, notation)).collect();
+            Ok(response)
+        }
+        LogicTask::CheckExpression { output, latex, form } => {
+            let function = output_function(read, output)?.1;
+            let (_, _, body) = parse_parts(latex)?;
+            let written = body_function(&body, function, &read.inputs)?;
+            let equivalence = Equivalence::of(&written, function)?;
+            let (form_ok, form_note) = form_holds(&body, *form, function)?;
+            let mut response = answer(equivalence.working(&msg!("core.logic.interface.yours"), output));
+            response.equal = Some(equivalence.equal());
+            response.rows = equivalence.rows.clone();
+            response.form_ok = Some(form_ok);
+            response.form_note = form_note;
+            response.cost = match &body {
+                Body::Expr(expr) => Some(ExprCost::of(expr)),
+                Body::Minterms(_) => None,
+            };
+            Ok(response)
+        }
+        LogicTask::CheckTerms { output, form, asked, terms } => {
+            let function = output_function(read, output)?.1;
+            let (names, arity) = (function.names(), function.arity());
+            let check = TermsCheck::of(function, *form, *asked, terms)?;
+            let mut response = TaskResponse::default();
+            response.equal = Some(check.correct());
+            response.minimal = check.minimal;
+            response.uncovered = check.uncovered.clone();
+            response.terms = check.missing.iter().map(|p| term_response(*p, *form, names, arity, notation)).collect();
+            response.term_checks = check
+                .terms
+                .iter()
+                .map(|t| TermCheckResponse {
+                    pattern: t.pattern.map(|p| p.text(arity)),
+                    latex: t.pattern.map(|p| term_response(p, *form, names, arity, notation).latex),
+                    fault: t.fault,
+                })
+                .collect();
+            Ok(response)
+        }
+        LogicTask::CheckTable { output, rounds } => {
+            let function = output_function(read, output)?.1;
+            let arity = function.arity();
+            let checks = check_table(function, rounds);
+            let texts = |patterns: &[Pattern]| patterns.iter().map(|p| p.text(arity)).collect();
+            let mut response = TaskResponse::default();
+            response.equal = Some(checks.iter().all(|c| c.correct()));
+            response.rounds = checks
+                .iter()
+                .map(|c| RoundCheckResponse { missing: texts(&c.missing), extra: c.extra.clone(), ticks: texts(&c.ticks), groups: texts(&c.groups) })
+                .collect();
             Ok(response)
         }
         LogicTask::CheckForm { output, latex } => {
