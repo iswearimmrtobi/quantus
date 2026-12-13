@@ -25,6 +25,7 @@
 //! working.
 
 pub mod course;
+pub mod signed;
 
 use serde::{Deserialize, Serialize};
 

@@ -13,28 +13,36 @@
 use serde::{Deserialize, Serialize};
 
 use crate::logic::working::Working;
+use super::signed::{self, Representation};
 use crate::settings::StepDetail::{Brief, Detailed, Standard};
 use crate::text::msg;
 use crate::{QuantusError, Result};
 
-/// How a number is written: its base (2–36) and the width of its word in bits, if it has one.
+/// How a number is written: its base (2–36), the width of its word in bits if it has one, and
+/// how the word's bits stand for a number. A signed word is written as its pattern in the base,
+/// except in base 10, where it is the number with its sign.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct NumberFormat {
     pub base: u32,
     /// The word's width in bits, 1–64; none for a number of any size.
     pub width: Option<u32>,
+    pub representation: Representation,
 }
 
 impl Default for NumberFormat {
     fn default() -> Self {
-        NumberFormat { base: 10, width: None }
+        NumberFormat { base: 10, width: None, representation: Representation::Unsigned }
     }
 }
 
 impl NumberFormat {
     pub fn new(base: u32, width: Option<u32>) -> NumberFormat {
-        NumberFormat { base, width }
+        NumberFormat { base, width, representation: Representation::Unsigned }
+    }
+
+    pub fn signed(base: u32, width: u32, representation: Representation) -> NumberFormat {
+        NumberFormat { base, width: Some(width), representation }
     }
 
     /// The format, if its base and width can be.
@@ -46,6 +54,9 @@ impl NumberFormat {
             if !(1..=64).contains(&width) {
                 return Err(QuantusError::other(msg!("core.basen.course.width_range", width)));
             }
+        }
+        if self.representation.signed() && self.width.is_none() {
+            return Err(QuantusError::other(msg!("core.basen.course.needs_width")));
         }
         Ok(self)
     }
@@ -256,12 +267,14 @@ pub fn conversion_working(value: u128, from: NumberFormat, to: NumberFormat) -> 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum NumberTask {
-    /// The decimal number `value` written in `format`.
+    /// The decimal number `value` (with a sign) written in `format`.
     Write { value: String, format: NumberFormat },
     /// The digits `digits` read in `format`.
     Read { digits: String, format: NumberFormat },
     /// The digits `digits` of `from` written in `to`.
     Convert { digits: String, from: NumberFormat, to: NumberFormat },
+    /// The range of the word of `format` and its zeros.
+    Range { format: NumberFormat },
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -274,28 +287,117 @@ pub struct NumberRequest {
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct NumberResponse {
-    /// The digits, plain and upper case: `0F`.
+    /// The digits, plain and upper case: `0F`, `-5` for a signed word in base 10.
     pub digits: String,
     /// The digits with the base as an index, LaTeX.
     pub latex: String,
-    /// The value in decimal.
+    /// The value in decimal, with its sign.
     pub value: String,
     /// The bits of the word, most significant first; as many as needed when it has no width.
     pub bits: String,
+    /// The smallest and largest number of the word, in decimal; none without a width.
+    pub min: Option<String>,
+    pub max: Option<String>,
+    /// The patterns of 0 in the word, as bits: two in sign and magnitude and ones' complement.
+    pub zeros: Vec<String>,
     pub worked: crate::logic::interface::Worked,
 }
 
 /// A decimal whole number as typed: digits with an optional sign, thin spaces allowed.
 fn decimal(typed: &str) -> Result<i128> {
-    let text = clean(typed.trim_start_matches(['+', '-']).trim_start_matches("\\pm"), 10)?;
+    let trimmed = typed.trim();
+    let negative = trimmed.starts_with('-');
+    let text = clean(trimmed.trim_start_matches(['+', '-']), 10)?;
+    if !text.chars().all(|c| c.is_ascii_digit()) {
+        return Err(QuantusError::other(msg!("core.basen.not_decimal", typed)));
+    }
     let magnitude: i128 = text.parse().map_err(|_| QuantusError::other(msg!("core.basen.not_decimal", typed)))?;
-    Ok(if typed.trim_start().starts_with('-') { -magnitude } else { magnitude })
+    Ok(if negative { -magnitude } else { magnitude })
 }
 
-fn response(value: u128, format: NumberFormat, working: &Working, detail: crate::settings::StepDetail) -> NumberResponse {
-    let written = write(value, format);
-    let bits = write(value, NumberFormat::new(2, format.width));
-    NumberResponse { latex: latex(&written, format.base), digits: written, value: value.to_string(), bits, worked: crate::logic::interface::worked(working, detail) }
+/// The smallest and largest number of the format.
+pub fn bounds(format: NumberFormat) -> (i128, i128) {
+    match format.width {
+        Some(width) => signed::range(format.representation, width),
+        None => (0, i128::from(u64::MAX)),
+    }
+}
+
+/// The pattern of `value` in the format; outside its range an error.
+pub fn encode(value: i128, format: NumberFormat) -> Result<u128> {
+    let (min, max) = bounds(format);
+    let outside = || QuantusError::other(msg!("core.basen.course.out_of_range", value, min, max));
+    match format.width {
+        Some(width) => signed::encode(value, format.representation, width).ok_or_else(outside),
+        None => u128::try_from(value).ok().filter(|v| *v <= format.max()).ok_or_else(outside),
+    }
+}
+
+/// The number the pattern stands for in the format.
+pub fn decode(pattern: u128, format: NumberFormat) -> i128 {
+    match format.width {
+        Some(width) => signed::decode(pattern, format.representation, width),
+        None => pattern as i128,
+    }
+}
+
+/// The pattern as the format writes it: its digits, or a signed word's number in base 10.
+pub fn write_pattern(pattern: u128, format: NumberFormat) -> String {
+    if format.base == 10 && format.representation.signed() { decode(pattern, format).to_string() } else { write(pattern, format) }
+}
+
+/// The pattern of the typed digits in the format.
+pub fn read_pattern(typed: &str, format: NumberFormat) -> Result<u128> {
+    let format = format.checked()?;
+    if format.base == 10 && format.representation.signed() {
+        return encode(decimal(typed)?, format);
+    }
+    read(typed, format)
+}
+
+fn response(pattern: u128, format: NumberFormat, working: &Working, detail: crate::settings::StepDetail) -> NumberResponse {
+    let written = write_pattern(pattern, format);
+    let (min, max) = bounds(format);
+    let width = format.width;
+    NumberResponse {
+        latex: latex(&written, format.base),
+        digits: written,
+        value: decode(pattern, format).to_string(),
+        bits: write(pattern, NumberFormat::new(2, width)),
+        min: width.map(|_| min.to_string()),
+        max: width.map(|_| max.to_string()),
+        zeros: width.map(|w| signed::zeros(format.representation, w).into_iter().map(|z| write(z, NumberFormat::new(2, width))).collect()).unwrap_or_default(),
+        worked: crate::logic::interface::worked(working, detail),
+    }
+}
+
+/// The working of writing `value` in the format: its pattern, then that in the base.
+fn write_working(value: i128, pattern: u128, format: NumberFormat) -> Working {
+    match format.width {
+        Some(width) if format.representation.signed() => {
+            let mut working = signed::encode_working(value, format.representation, width);
+            if format.base != 2 && format.base != 10 {
+                working.notes.extend(conversion_working(pattern, NumberFormat::new(2, Some(width)), format).notes);
+            }
+            working
+        }
+        _ => division_working(pattern, format.base),
+    }
+}
+
+/// The working of reading the pattern in the format.
+fn read_working(pattern: u128, format: NumberFormat) -> Working {
+    match format.width {
+        Some(width) if format.representation.signed() => {
+            let mut working = Working::default();
+            if format.base != 2 && format.base != 10 {
+                working.notes.extend(conversion_working(pattern, format, NumberFormat::new(2, Some(width))).notes);
+            }
+            working.notes.extend(signed::decode_working(pattern, format.representation, width).notes);
+            working
+        }
+        _ => weights_working(&write(pattern, format), format.base),
+    }
 }
 
 /// Answers `request`, the working at the detail of `settings`.
@@ -306,20 +408,29 @@ pub fn answer(settings: &crate::settings::Settings, request: &NumberRequest) -> 
         NumberTask::Write { value, format } => {
             let format = format.checked()?;
             let value = decimal(value)?;
-            let value = u128::try_from(value).ok().filter(|v| *v <= format.max()).ok_or_else(|| too_big(&value.to_string(), format))?;
-            Ok(response(value, format, &division_working(value, format.base), detail))
+            let pattern = encode(value, format)?;
+            Ok(response(pattern, format, &write_working(value, pattern, format), detail))
         }
         NumberTask::Read { digits, format } => {
-            let value = read(digits, *format)?;
-            Ok(response(value, *format, &weights_working(&write(value, *format), format.base), detail))
+            let pattern = read_pattern(digits, *format)?;
+            Ok(response(pattern, *format, &read_working(pattern, *format), detail))
         }
         NumberTask::Convert { digits, from, to } => {
-            let value = read(digits, *from)?;
+            let from = from.checked()?;
             let to = to.checked()?;
-            if value > to.max() {
-                return Err(too_big(&write(value, to), to));
+            let pattern = read_pattern(digits, from)?;
+            let value = decode(pattern, from);
+            if from.representation == to.representation && from.width == to.width {
+                return Ok(response(pattern, to, &conversion_working(pattern, from, to), detail));
             }
-            Ok(response(value, to, &conversion_working(value, *from, to), detail))
+            let target = encode(value, to)?;
+            let mut working = read_working(pattern, from);
+            working.notes.extend(write_working(value, target, to).notes);
+            Ok(response(target, to, &working, detail))
+        }
+        NumberTask::Range { format } => {
+            let format = format.checked()?;
+            Ok(response(0, format, &Working::default(), detail))
         }
     }
 }

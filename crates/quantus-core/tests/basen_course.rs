@@ -2,6 +2,7 @@
 
 use quantus_core::api;
 use quantus_core::basen::course::{self, NumberFormat, NumberRequest, NumberTask};
+use quantus_core::basen::signed::Representation::{self, OnesComplement, SignMagnitude, TwosComplement, Unsigned};
 use quantus_core::settings::{Settings, StepDetail};
 
 fn answer(task: NumberTask) -> course::NumberResponse {
@@ -40,7 +41,7 @@ fn a_word_of_any_width_holds_its_range_and_fills_its_digits() {
     let five = NumberFormat::new(2, Some(5));
     assert_eq!(answer(NumberTask::Write { value: "6".into(), format: five }).digits, "00110");
     assert_eq!(answer(NumberTask::Write { value: "31".into(), format: five }).bits, "11111");
-    assert!(error(NumberTask::Write { value: "32".into(), format: five }).contains("5"));
+    assert!(error(NumberTask::Write { value: "32".into(), format: five }).contains("31"));
     let twelve = NumberFormat::new(16, Some(12));
     assert_eq!(answer(NumberTask::Write { value: "10".into(), format: twelve }).digits, "00A");
     let wide = NumberFormat::new(16, Some(64));
@@ -81,4 +82,71 @@ fn every_base_and_value_writes_and_reads_back() {
             assert_eq!(course::read(&digits, format).unwrap(), value, "{value} in base {base}");
         }
     }
+}
+
+fn word(representation: Representation, width: u32) -> NumberFormat {
+    NumberFormat::signed(2, width, representation)
+}
+
+#[test]
+fn a_negative_number_is_written_in_each_representation() {
+    for (representation, bits) in [(SignMagnitude, "10000101"), (OnesComplement, "11111010"), (TwosComplement, "11111011")] {
+        let r = answer(NumberTask::Write { value: "-5".into(), format: word(representation, 8) });
+        assert_eq!((r.digits.as_str(), r.value.as_str()), (bits, "-5"), "{representation:?}");
+    }
+    let r = answer(NumberTask::Write { value: "-5".into(), format: word(TwosComplement, 8) });
+    let lines: Vec<&str> = r.worked.steps.iter().map(|s| s.latex.as_str()).collect();
+    assert!(lines.contains(&r"1111\,1010_{2} + 1"), "{lines:?}");
+    // A positive number is the same in all of them.
+    for representation in [SignMagnitude, OnesComplement, TwosComplement] {
+        assert_eq!(answer(NumberTask::Write { value: "5".into(), format: word(representation, 4) }).digits, "0101");
+    }
+    // In hex, the pattern; in base 10, the number with its sign.
+    assert_eq!(answer(NumberTask::Write { value: "-1".into(), format: NumberFormat::signed(16, 8, TwosComplement) }).digits, "FF");
+    assert_eq!(answer(NumberTask::Read { digits: "FF".into(), format: NumberFormat::signed(16, 8, TwosComplement) }).value, "-1");
+    assert_eq!(answer(NumberTask::Read { digits: "-7".into(), format: NumberFormat::signed(10, 4, OnesComplement) }).bits, "1000");
+}
+
+#[test]
+fn reading_a_pattern_gives_its_number_and_the_negative_zero() {
+    assert_eq!(answer(NumberTask::Read { digits: "1000".into(), format: word(TwosComplement, 4) }).value, "-8");
+    assert_eq!(answer(NumberTask::Read { digits: "1000".into(), format: word(SignMagnitude, 4) }).value, "0");
+    assert_eq!(answer(NumberTask::Read { digits: "1111".into(), format: word(OnesComplement, 4) }).value, "0");
+    assert_eq!(answer(NumberTask::Read { digits: "1111".into(), format: word(Unsigned, 4) }).value, "15");
+    let r = answer(NumberTask::Read { digits: "1000".into(), format: word(SignMagnitude, 4) });
+    assert_eq!(r.worked.steps.len(), 3, "{:?}", r.worked.steps);
+}
+
+#[test]
+fn each_representation_has_its_range_and_zeros() {
+    let range = |representation| {
+        let r = answer(NumberTask::Range { format: word(representation, 8) });
+        (r.min.unwrap(), r.max.unwrap(), r.zeros)
+    };
+    assert_eq!(range(Unsigned), ("0".into(), "255".into(), vec!["00000000".to_string()]));
+    assert_eq!(range(SignMagnitude), ("-127".into(), "127".into(), vec!["00000000".to_string(), "10000000".into()]));
+    assert_eq!(range(OnesComplement), ("-127".into(), "127".into(), vec!["00000000".to_string(), "11111111".into()]));
+    assert_eq!(range(TwosComplement), ("-128".into(), "127".into(), vec!["00000000".to_string()]));
+    assert!(error(NumberTask::Write { value: "-128".into(), format: word(OnesComplement, 8) }).contains("-127"));
+    assert!(error(NumberTask::Range { format: NumberFormat { representation: TwosComplement, ..NumberFormat::new(2, None) } }).len() > 0);
+}
+
+#[test]
+fn every_pattern_of_small_words_reads_and_writes_back() {
+    for representation in [Unsigned, SignMagnitude, OnesComplement, TwosComplement] {
+        for width in 1..=6 {
+            let format = word(representation, width);
+            let (min, max) = course::bounds(format);
+            for value in min..=max {
+                let pattern = course::encode(value, format).unwrap();
+                assert_eq!(course::decode(pattern, format), value, "{value} in {width} bit {representation:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_number_is_converted_between_representations() {
+    let r = answer(NumberTask::Convert { digits: "11111011".into(), from: word(TwosComplement, 8), to: word(SignMagnitude, 8) });
+    assert_eq!(r.digits, "10000101");
 }
