@@ -1,6 +1,7 @@
 //! Basis-N for a first course: any base 2–36, any width 1–64, the working.
 
 use quantus_core::api;
+use quantus_core::basen::arithmetic::Operation::{Add, Subtract};
 use quantus_core::basen::course::{self, NumberFormat, NumberRequest, NumberTask};
 use quantus_core::basen::signed::Representation::{self, OnesComplement, SignMagnitude, TwosComplement, Unsigned};
 use quantus_core::settings::{Settings, StepDetail};
@@ -149,4 +150,61 @@ fn every_pattern_of_small_words_reads_and_writes_back() {
 fn a_number_is_converted_between_representations() {
     let r = answer(NumberTask::Convert { digits: "11111011".into(), from: word(TwosComplement, 8), to: word(SignMagnitude, 8) });
     assert_eq!(r.digits, "10000101");
+}
+
+fn sum(a: &str, b: &str, operation: quantus_core::basen::arithmetic::Operation, format: NumberFormat) -> course::NumberResponse {
+    answer(NumberTask::Arithmetic { a: a.into(), b: b.into(), operation, format })
+}
+
+#[test]
+fn addition_gives_the_carry_row_and_the_flags() {
+    // 0110 + 0111 = 1101: carries into bits 3, 2, 1, 0 are 1, 1, 0, 0; no carry out; in 2K +6 + 7 overflows.
+    let r = sum("0110", "0111", Add, word(TwosComplement, 4));
+    assert_eq!((r.digits.as_str(), r.carries.as_deref(), r.carry, r.overflow), ("1101", Some("1100"), Some(false), Some(true)));
+    assert_eq!(r.value, "-3");
+    let r = sum("1111", "0001", Add, word(Unsigned, 4));
+    assert_eq!((r.digits.as_str(), r.carries.as_deref(), r.carry, r.overflow), ("0000", Some("1110"), Some(true), Some(false)));
+    // An 8-bit counter wrapping, typed in decimal two's complement.
+    let r = sum("-1", "-1", Add, NumberFormat::signed(10, 8, TwosComplement));
+    assert_eq!((r.value.as_str(), r.carry, r.overflow), ("-2", Some(true), Some(false)));
+    let lines: Vec<&str> = r.worked.steps.iter().map(|s| s.latex.as_str()).collect();
+    assert!(lines.iter().any(|l| l.starts_with(r"\begin{array}")), "{lines:?}");
+    assert!(lines.contains(&"v = 0"));
+    // Unsigned words show no v.
+    assert!(!sum("1", "1", Add, word(Unsigned, 4)).worked.steps.iter().any(|s| s.latex.starts_with("v =")));
+}
+
+#[test]
+fn subtraction_gives_the_borrow_row_and_the_flags() {
+    // 1000 - 0001 = 0111: borrows into bits 3, 2, 1 from the right; in 2K -8 - 1 overflows.
+    let r = sum("1000", "0001", Subtract, word(TwosComplement, 4));
+    assert_eq!((r.digits.as_str(), r.carries.as_deref(), r.carry, r.overflow), ("0111", Some("1110"), Some(false), Some(true)));
+    let r = sum("0011", "0101", Subtract, word(Unsigned, 4));
+    assert_eq!((r.digits.as_str(), r.carry), ("1110", Some(true)));
+}
+
+#[test]
+fn the_flags_agree_with_the_values_for_every_pair_of_small_words() {
+    for width in 1..=5u32 {
+        let format = word(TwosComplement, width);
+        let (min, max) = course::bounds(format);
+        let modulus = 1i128 << width;
+        for a in min..=max {
+            for b in min..=max {
+                for (operation, exact) in [(Add, a + b), (Subtract, a - b)] {
+                    let s = quantus_core::basen::arithmetic::BitSum::of(course::encode(a, format).unwrap(), course::encode(b, format).unwrap(), width, operation);
+                    assert_eq!(s.overflow, exact < min || exact > max, "{a} {operation:?} {b} in {width} bit");
+                    assert_eq!(course::decode(s.result, format), (exact - min).rem_euclid(modulus) + min);
+                    let (ua, ub) = (a.rem_euclid(modulus), b.rem_euclid(modulus));
+                    let unsigned = if operation == Add { ua + ub >= modulus } else { ua < ub };
+                    assert_eq!(s.carry, unsigned, "c of {a} {operation:?} {b} in {width} bit");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn arithmetic_needs_an_unsigned_or_twos_complement_word() {
+    assert!(!error(NumberTask::Arithmetic { a: "1".into(), b: "1".into(), operation: Add, format: word(SignMagnitude, 4) }).is_empty());
 }

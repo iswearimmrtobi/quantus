@@ -24,6 +24,7 @@
 //! [`course`] is what a first course in digital technology asks of it: any base, any width, the
 //! working.
 
+pub mod arithmetic;
 pub mod course;
 pub mod signed;
 

@@ -13,6 +13,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::logic::working::Working;
+use super::arithmetic::{BitSum, Operation};
 use super::signed::{self, Representation};
 use crate::settings::StepDetail::{Brief, Detailed, Standard};
 use crate::text::msg;
@@ -275,6 +276,9 @@ pub enum NumberTask {
     Convert { digits: String, from: NumberFormat, to: NumberFormat },
     /// The range of the word of `format` and its zeros.
     Range { format: NumberFormat },
+    /// `a` plus or minus `b`, both digits in `format` (an unsigned or two's complement word),
+    /// column by column.
+    Arithmetic { a: String, b: String, operation: Operation, format: NumberFormat },
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -300,6 +304,12 @@ pub struct NumberResponse {
     pub max: Option<String>,
     /// The patterns of 0 in the word, as bits: two in sign and magnitude and ones' complement.
     pub zeros: Vec<String>,
+    /// For arithmetic: the carry (borrow) into each column, most significant first, `0` and `1`
+    /// (into the lowest column there is none: `0`), the flag c (carry or borrow out of the top
+    /// column) and the flag v (two's complement overflow).
+    pub carries: Option<String>,
+    pub carry: Option<bool>,
+    pub overflow: Option<bool>,
     pub worked: crate::logic::interface::Worked,
 }
 
@@ -367,6 +377,9 @@ fn response(pattern: u128, format: NumberFormat, working: &Working, detail: crat
         min: width.map(|_| min.to_string()),
         max: width.map(|_| max.to_string()),
         zeros: width.map(|w| signed::zeros(format.representation, w).into_iter().map(|z| write(z, NumberFormat::new(2, width))).collect()).unwrap_or_default(),
+        carries: None,
+        carry: None,
+        overflow: None,
         worked: crate::logic::interface::worked(working, detail),
     }
 }
@@ -431,6 +444,23 @@ pub fn answer(settings: &crate::settings::Settings, request: &NumberRequest) -> 
         NumberTask::Range { format } => {
             let format = format.checked()?;
             Ok(response(0, format, &Working::default(), detail))
+        }
+        NumberTask::Arithmetic { a, b, operation, format } => {
+            let format = format.checked()?;
+            let width = match (format.width, format.representation) {
+                (Some(width), Representation::Unsigned | Representation::TwosComplement) => width,
+                (None, _) => return Err(QuantusError::other(msg!("core.basen.course.needs_width"))),
+                _ => return Err(QuantusError::other(msg!("core.basen.course.arithmetic_representation"))),
+            };
+            let (a, b) = (read_pattern(a, format)?, read_pattern(b, format)?);
+            let sum = BitSum::of(a, b, width, *operation);
+            let mut working = sum.working(format.representation == Representation::TwosComplement);
+            working.notes.extend(read_working(sum.result, format).notes);
+            let mut answer = response(sum.result, format, &working, detail);
+            answer.carries = Some(sum.carry_row());
+            answer.carry = Some(sum.carry);
+            answer.overflow = Some(sum.overflow);
+            Ok(answer)
         }
     }
 }

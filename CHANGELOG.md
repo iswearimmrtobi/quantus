@@ -11,7 +11,9 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   converted between any bases from 2 to 36, in a word of any width from 1 to 64 bit, with the
   working (repeated division, digit times place value, bits grouped between 2, 8 and 16). A word
   is unsigned, sign and magnitude, ones' or two's complement: written and read with the steps,
-  its range and its zeros (two in sign and magnitude and in ones' complement).
+  its range and its zeros (two in sign and magnitude and in ones' complement). Two words are added
+  or subtracted column by column, with the carry or borrow row, the flag c (carry or borrow out)
+  and the flag v (two's complement overflow) as data.
 - Electronics: AC circuits. New parts: AC voltage and current sources (RMS value, frequency,
   phase), capacitor, inductor and impedance (`3+4j`, `5\angle 30°`); a wire takes inductance and
   capacitance per metre (π-model, C′ against ground). Voltages and currents show as magnitude ∠
