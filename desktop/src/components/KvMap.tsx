@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactElement } from 'react';
 import { api, type Kmap, type LogicNotation, type KvBlockResult, type LogicScene, type LogicTaskResult, type LogicValue } from '../api';
 import { cycle, dragRect, editColumn, logicRequest, rectPieces, type Cell, type Grid, type KvRect, type KvSpot, type Shown, type TermHover } from '../logic';
 import { useT } from '../i18n';
@@ -289,9 +289,6 @@ export function KvMap({ scene, grid, shown, zeros, notation, hover, onHover, onC
   /** Whether the user draws their own blocks, and those drawn, per output and form. */
   const [drawing, setDrawing] = useState(false);
   const [mine, setMine] = useState<Record<string, KvRect[]>>({});
-  /** The drag under way: where it started and the rectangle so far. */
-  const [drag, setDrag] = useState<{ from: KvSpot; rect: KvRect } | null>(null);
-  const dragFrom = useRef<KvSpot | null>(null);
   /** The drawn block hovered in the list below. */
   const [picked, setPicked] = useState<number | null>(null);
   const [steps, setSteps] = useState(false);
@@ -309,10 +306,9 @@ export function KvMap({ scene, grid, shown, zeros, notation, hover, onHover, onC
       </section>
     );
   }
-  const at = geometry(kmap);
   const column = grid.columns.find((c) => (index === null ? c.index === null && c.name === result.name : c.index === index));
   const value = (row: number, fallback: LogicValue): Cell => column?.values[row] ?? (column ? null : fallback);
-  const vars = [...kmap.mapVars, ...kmap.colVars, ...kmap.rowVars].join('');
+  const vars = kvVars(kmap);
   const set = (row: number, next: LogicValue) => {
     if (index !== null) onChange(editColumn(scene, grid, index, (values) => values.map((v, r) => (r === row ? next : v))));
   };
@@ -322,7 +318,6 @@ export function KvMap({ scene, grid, shown, zeros, notation, hover, onHover, onC
       set(row, event.key);
     }
   };
-  const text = (cell: Cell) => (cell === null ? '' : cell === '-' ? '–' : cell === '0' && !zeros ? '' : cell);
 
   const blocks = form === 'dnf' ? kmap.blocks : kmap.knfBlocks;
   const hovered = hover && hover.output === result.name && hover.form === form ? hover.term : null;
@@ -346,8 +341,7 @@ export function KvMap({ scene, grid, shown, zeros, notation, hover, onHover, onC
   }));
   /** The chosen minimal form of the blocks shown, written out under the map. */
   const chosenForm = result.minimal ? (form === 'dnf' ? result.minimal.dnf[result.minimal.chosen] : result.minimal.knf[result.minimal.chosenKnf]) : undefined;
-  const preview: DrawnBlock[] = drag ? [{ key: 'drag', pieces: rectPieces(kmap, drag.rect), colour: 'var(--primary)', depth: 0, className: 'dragging' }] : [];
-  const drawn = drawing ? [...drawnMine, ...preview] : minimal;
+  const drawn = drawing ? drawnMine : minimal;
   const uncovered = new Set(drawing ? (check?.uncovered ?? []) : []);
 
   /** Hovering a cell picks the smallest of the blocks over it. */
@@ -357,46 +351,7 @@ export function KvMap({ scene, grid, shown, zeros, notation, hover, onHover, onC
     onHover(over ? { output: result.name, form, term: over.term } : null);
   };
 
-  /**
-   * The cell under the pointer. With `inside`, only a cell of a map; otherwise the map whose
-   * column and row of the grid of maps the pointer is in (margins included), and the cell
-   * relative to it, past its edges when the pointer is.
-   */
-  const spot = (event: PointerEvent, inside: boolean): KvSpot | null => {
-    const box = event.currentTarget.getBoundingClientRect();
-    const [px, py] = [event.clientX - box.left, event.clientY - box.top];
-    const first = at.origin(kmap.maps[0].map);
-    const grid = (p: number, origin: number, size: number, count: number) => Math.max(0, Math.min(count - 1, Math.floor((p - origin + MARGIN + GAP / 2) / (size + GAP))));
-    const [gx, gy] = [grid(px, first.x, at.mapWidth, Math.max(...kmap.maps.map((m) => m.x)) + 1), grid(py, first.y, at.mapHeight, Math.max(...kmap.maps.map((m) => m.y)) + 1)];
-    const map = kmap.maps.find((m) => m.x === gx && m.y === gy)?.map ?? kmap.maps[0].map;
-    const { x, y } = at.origin(map);
-    const [col, row] = [Math.floor((px - x) / CELL), Math.floor((py - y) / CELL)];
-    if (inside && !(col >= 0 && col < kmap.columns && row >= 0 && row < kmap.rows)) return null;
-    return { map, col, row };
-  };
   const setRects = (next: KvRect[]) => setMine((all) => ({ ...all, [key]: next }));
-  const onPointerDown = (event: PointerEvent) => {
-    if (!drawing || event.button !== 0) return;
-    const from = spot(event, true);
-    if (!from) return;
-    event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    dragFrom.current = from;
-    setDrag({ from, rect: dragRect(kmap, from, from) });
-  };
-  const onPointerMove = (event: PointerEvent) => {
-    const from = dragFrom.current;
-    const to = from && spot(event, false);
-    if (from && to) setDrag({ from, rect: dragRect(kmap, from, to) });
-  };
-  // The rectangle from the release itself: the last move may not have been drawn yet.
-  const onPointerUp = (event: PointerEvent) => {
-    const from = dragFrom.current;
-    const to = from && spot(event, false);
-    dragFrom.current = null;
-    setDrag(null);
-    if (from && to) setRects([...rects, dragRect(kmap, from, to)]);
-  };
 
   return (
     <section className="section-card kv-card">
@@ -417,46 +372,26 @@ export function KvMap({ scene, grid, shown, zeros, notation, hover, onHover, onC
         <CopyButton text={kmap.tabular} hint={t('logic.copy.kv')} />
       </div>
       <div className="kv-scroll">
-        <div
-          className={drawing ? 'kv-diagram drawing' : 'kv-diagram'}
-          style={{ width: at.width, height: at.height }}
-          onMouseLeave={() => onHover(null)}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={() => {
-            dragFrom.current = null;
-            setDrag(null);
+        <KvDiagram
+          kmap={kmap}
+          value={(row) => value(row, kmap.cells.find((c) => c.index === row)!.value)}
+          zeros={zeros}
+          numbers={numbers}
+          blocks={drawn}
+          onRect={drawing ? (rect) => setRects([...rects, rect]) : undefined}
+          onLeave={() => onHover(null)}
+          cellClass={(row) => [uncovered.has(row) ? 'uncovered' : '', row === currentRow ? 'current' : ''].filter(Boolean).join(' ')}
+          cellTitle={(cell) => t('logic.kv.cell', { index: cell.index, vars, code: cell.code }) + (onRow ? `\n${t('logic.sim.setCell')}` : '')}
+          cellDisabled={() => index === null && !drawing && !onRow}
+          onCell={(row, event) => {
+            if (drawing) return;
+            const shownValue = value(row, kmap.cells.find((c) => c.index === row)!.value);
+            if (onRow && (event.ctrlKey || event.metaKey || index === null)) onRow(row);
+            else set(row, cycle(shownValue));
           }}
-        >
-          <Bars kmap={kmap} at={at} />
-          {kmap.cells.map((cell) => {
-            const { x, y } = at.origin(cell.map);
-            const shownValue = value(cell.index, cell.value);
-            const classes = ['kv-cell', shownValue === null ? 'empty' : '', uncovered.has(cell.index) ? 'uncovered' : '', cell.index === currentRow ? 'current' : ''].filter(Boolean).join(' ');
-            return (
-              <button
-                key={cell.index}
-                className={classes}
-                style={{ left: x + cell.col * CELL, top: y + cell.row * CELL, width: CELL + 1, height: CELL + 1 }}
-                title={t('logic.kv.cell', { index: cell.index, vars, code: cell.code }) + (onRow ? `\n${t('logic.sim.setCell')}` : '')}
-                disabled={index === null && !drawing && !onRow}
-                onClick={(event) => {
-                  if (drawing) return;
-                  if (onRow && (event.ctrlKey || event.metaKey || index === null)) onRow(cell.index);
-                  else set(cell.index, cycle(shownValue));
-                }}
-                onKeyDown={(event) => !drawing && onKey(event, cell.index)}
-                onMouseEnter={() => hoverCell(cell.index)}
-                onFocus={() => hoverCell(cell.index)}
-              >
-                {numbers && <span className="kv-number">{cell.index}</span>}
-                {text(shownValue)}
-              </button>
-            );
-          })}
-          <Blocks blocks={drawn} at={at} />
-        </div>
+          onCellKey={(row, event) => !drawing && onKey(event, row)}
+          onCellHover={hoverCell}
+        />
       </div>
       {!drawing && chosenForm && (
         <div className="kv-form">
@@ -529,3 +464,121 @@ export function KvMap({ scene, grid, shown, zeros, notation, hover, onHover, onC
 
 /** No blocks; one array, so that it does not count as a change. */
 const NONE: KvRect[] = [];
+
+/** The variables of a map, in the order a cell's code names them. */
+export const kvVars = (kmap: Kmap) => [...kmap.mapVars, ...kmap.colVars, ...kmap.rowVars].join('');
+
+export interface KvDiagramProps {
+  kmap: Kmap;
+  /** The value each cell shows, by its row of the table; null for a cell not filled. */
+  value(row: number): Cell;
+  /** Whether 0s are written or left empty. */
+  zeros: boolean;
+  /** Whether each cell shows its row number. */
+  numbers: boolean;
+  /** The blocks drawn over the cells. */
+  blocks: DrawnBlock[];
+  /** Drawing: a rectangle dragged over the cells (wrapping at the edges), on release. */
+  onRect?(rect: KvRect): void;
+  onLeave?(): void;
+  cellClass?(row: number): string;
+  cellTitle?(cell: Kmap['cells'][number]): string;
+  cellDisabled?(row: number): boolean;
+  onCell?(row: number, event: MouseEvent): void;
+  onCellKey?(row: number, event: KeyboardEvent): void;
+  onCellHover?(row: number): void;
+}
+
+/**
+ * The KV diagram itself: the bars, the cells with their values and the blocks; with `onRect`,
+ * a rectangle is drawn by dragging over the cells. The Logic mode's KV card (`KvMap`) is built on
+ * it, and so is any other view of a map that keeps its own state.
+ */
+export function KvDiagram({ kmap, value, zeros, numbers, blocks, onRect, onLeave, cellClass, cellTitle, cellDisabled, onCell, onCellKey, onCellHover }: KvDiagramProps) {
+  /** The drag under way: where it started and the rectangle so far. */
+  const [drag, setDrag] = useState<{ from: KvSpot; rect: KvRect } | null>(null);
+  const dragFrom = useRef<KvSpot | null>(null);
+  const at = geometry(kmap);
+  const drawing = !!onRect;
+  const text = (cell: Cell) => (cell === null ? '' : cell === '-' ? '–' : cell === '0' && !zeros ? '' : cell);
+  /**
+   * The cell under the pointer. With `inside`, only a cell of a map; otherwise the map whose
+   * column and row of the grid of maps the pointer is in (margins included), and the cell
+   * relative to it, past its edges when the pointer is.
+   */
+  const spot = (event: PointerEvent, inside: boolean): KvSpot | null => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const [px, py] = [event.clientX - box.left, event.clientY - box.top];
+    const first = at.origin(kmap.maps[0].map);
+    const grid = (p: number, origin: number, size: number, count: number) => Math.max(0, Math.min(count - 1, Math.floor((p - origin + MARGIN + GAP / 2) / (size + GAP))));
+    const [gx, gy] = [grid(px, first.x, at.mapWidth, Math.max(...kmap.maps.map((m) => m.x)) + 1), grid(py, first.y, at.mapHeight, Math.max(...kmap.maps.map((m) => m.y)) + 1)];
+    const map = kmap.maps.find((m) => m.x === gx && m.y === gy)?.map ?? kmap.maps[0].map;
+    const { x, y } = at.origin(map);
+    const [col, row] = [Math.floor((px - x) / CELL), Math.floor((py - y) / CELL)];
+    if (inside && !(col >= 0 && col < kmap.columns && row >= 0 && row < kmap.rows)) return null;
+    return { map, col, row };
+  };
+  const onPointerDown = (event: PointerEvent) => {
+    if (!drawing || event.button !== 0) return;
+    const from = spot(event, true);
+    if (!from) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragFrom.current = from;
+    setDrag({ from, rect: dragRect(kmap, from, from) });
+  };
+  const onPointerMove = (event: PointerEvent) => {
+    const from = dragFrom.current;
+    const to = from && spot(event, false);
+    if (from && to) setDrag({ from, rect: dragRect(kmap, from, to) });
+  };
+  // The rectangle from the release itself: the last move may not have been drawn yet.
+  const onPointerUp = (event: PointerEvent) => {
+    const from = dragFrom.current;
+    const to = from && spot(event, false);
+    dragFrom.current = null;
+    setDrag(null);
+    if (from && to) onRect?.(dragRect(kmap, from, to));
+  };
+
+  const preview: DrawnBlock[] = drag ? [{ key: 'drag', pieces: rectPieces(kmap, drag.rect), colour: 'var(--primary)', depth: 0, className: 'dragging' }] : [];
+  return (
+    <div
+      className={drawing ? 'kv-diagram drawing' : 'kv-diagram'}
+      style={{ width: at.width, height: at.height }}
+      onMouseLeave={() => onLeave?.()}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={() => {
+        dragFrom.current = null;
+        setDrag(null);
+      }}
+    >
+      <Bars kmap={kmap} at={at} />
+      {kmap.cells.map((cell) => {
+        const { x, y } = at.origin(cell.map);
+        const shownValue = value(cell.index);
+        const classes = ['kv-cell', shownValue === null ? 'empty' : '', cellClass?.(cell.index) ?? ''].filter(Boolean).join(' ');
+        return (
+          <button
+            key={cell.index}
+            type="button"
+            className={classes}
+            style={{ left: x + cell.col * CELL, top: y + cell.row * CELL, width: CELL + 1, height: CELL + 1 }}
+            title={cellTitle?.(cell)}
+            disabled={cellDisabled?.(cell.index)}
+            onClick={(event) => onCell?.(cell.index, event)}
+            onKeyDown={(event) => onCellKey?.(cell.index, event)}
+            onMouseEnter={() => onCellHover?.(cell.index)}
+            onFocus={() => onCellHover?.(cell.index)}
+          >
+            {numbers && <span className="kv-number">{cell.index}</span>}
+            {text(shownValue)}
+          </button>
+        );
+      })}
+      <Blocks blocks={[...blocks, ...preview]} at={at} />
+    </div>
+  );
+}
