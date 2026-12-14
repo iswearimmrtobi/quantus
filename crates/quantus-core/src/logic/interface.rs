@@ -134,6 +134,9 @@ pub enum LogicTask {
         #[serde(default)]
         from_expression: bool,
     },
+    /// A circuit drawn from the typed (or traced) expression of `output`, gate by gate as it is
+    /// written, not simplified.
+    DrawExpression { output: String },
     Equivalent { first: Operand, second: Operand },
     /// The user's blocks over the 1s (`dnf`) or the 0s (`knf`) of `output`.
     CheckBlocks { output: String, form: Form, blocks: Vec<KvBlock> },
@@ -1225,6 +1228,14 @@ fn task(read: &Read, scene: &LogicScene, joint: Option<&Joint>, task: &LogicTask
                 let name = output.clone().unwrap_or_default();
                 return Err(QuantusError::other(msg!("core.logic.interface.no_output")));
             }
+            Ok(TaskResponse { circuit: Some(GeneratedResponse { netlist: generated.netlist(), layout: generated.layout() }), ..TaskResponse::default() })
+        }
+        LogicTask::DrawExpression { output } => {
+            let (out, function) = output_function(read, output)?;
+            let name = output;
+            let Some((expr, _)) = given(out, read, notation) else { return Err(QuantusError::other(msg!("core.logic.interface.no_expression"))) };
+            let mut generated = Generated::new(read.inputs.clone())?;
+            generated.add_expr(output, function.names(), &expr)?;
             Ok(TaskResponse { circuit: Some(GeneratedResponse { netlist: generated.netlist(), layout: generated.layout() }), ..TaskResponse::default() })
         }
         LogicTask::Arrange => {

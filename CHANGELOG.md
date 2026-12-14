@@ -7,6 +7,8 @@ and the versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Logic, core: an expression drawn as a circuit gate by gate as it is written, not simplified
+  (the task `drawExpression`).
 - Logic, core: checks of what a learner writes, for tasks set by others: an expression or a
   minterm or maxterm list in the form asked (DNF, KNF, canonical, minimal, NAND-only, NOR-only)
   with its cost in gates, gate inputs, inverters and levels (minimal forms carry it too); a set

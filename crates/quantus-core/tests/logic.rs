@@ -1553,6 +1553,17 @@ fn the_minimal_dnf_becomes_inverters_ands_and_an_or() {
 }
 
 #[test]
+fn an_expression_is_drawn_gate_by_gate_as_written() {
+    // (A ∧ B) ∨ ¬(A ∨ C), not simplified: AND, OR, NOT, OR.
+    let expr = parse_expr(r"(A \land B) \lor \lnot (A \lor C)").unwrap();
+    let mut circuit = Generated::new(names("A B C")).unwrap();
+    circuit.add_expr("f", &names("A B C"), &expr).unwrap();
+    let netlist = circuit.netlist();
+    assert_eq!(gate_types(&netlist), [GateType::And, GateType::Or, GateType::Not, GateType::Or]);
+    assert_eq!(netlist.check().unwrap().expr(0).latex(Notation::Logic), r"A \land B \lor \lnot (A \lor C)");
+}
+
+#[test]
 fn identical_gates_of_several_outputs_are_built_once() {
     let inputs = names("A B C");
     let mut circuit = Generated::new(inputs.clone()).unwrap();

@@ -695,6 +695,8 @@ export type KvBlock = number[] | { maps: number[]; col: number; row: number; wid
 export type LogicTask =
   /** With `fromExpression`, a NAND or NOR form rewritten from the typed or traced expression. */
   | { kind: 'draw'; form: DrawForm; output?: string | null; fromExpression?: boolean }
+  /** The typed or traced expression of `output` drawn gate by gate as it is written. */
+  | { kind: 'drawExpression'; output: string }
   | { kind: 'equivalent'; first: LogicOperand; second: LogicOperand }
   | { kind: 'checkBlocks'; output: string; form: 'dnf' | 'knf'; blocks: KvBlock[] }
   | { kind: 'checkForm'; output: string; latex: string }

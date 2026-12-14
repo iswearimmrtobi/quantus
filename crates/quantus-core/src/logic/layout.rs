@@ -34,6 +34,7 @@ use super::circuit::{Circuit, Element, ElementKind, GateType, Net, Netlist};
 use super::minimise::{Form, Minimisation};
 use super::nand::{GateForm, GateKind, Signal};
 use super::text::msg;
+use super::expr::Expr;
 use super::{check_names, Function, Pattern, MAX_INPUTS};
 use crate::{QuantusError, Result};
 
@@ -167,6 +168,54 @@ impl Generated {
         }
         self.outputs.push((output.to_string(), map(form.output, &signals)));
         Ok(())
+    }
+
+    /// Output `output` from the expression `expr` over the variables `names`, gate by gate as it
+    /// is written: a NOT for each negation, one gate for each AND, OR, XOR, XNOR, NAND and NOR.
+    pub fn add_expr(&mut self, output: &str, names: &[String], expr: &Expr) -> Result<()> {
+        let places = self.places(output, names)?;
+        let signal = self.expr_signal(output, expr, names, &places)?;
+        self.outputs.push((output.to_string(), signal));
+        Ok(())
+    }
+
+    fn expr_signal(&mut self, output: &str, expr: &Expr, names: &[String], places: &[usize]) -> Result<Signal> {
+        let all = |this: &mut Self, operands: &[Expr]| operands.iter().map(|o| this.expr_signal(output, o, names, places)).collect::<Result<Vec<_>>>();
+        Ok(match expr {
+            Expr::Const(b) => Signal::Const(*b),
+            Expr::Var(name) => {
+                let k = names.iter().position(|n| n == name).ok_or_else(|| QuantusError::other(msg!("core.logic.not_declared")))?;
+                Signal::Input(places[k])
+            }
+            Expr::Not(inner) => {
+                let inner = self.expr_signal(output, inner, names, places)?;
+                self.gate(GateType::Not, vec![inner])
+            }
+            Expr::And(operands) => {
+                let inputs = all(self, operands)?;
+                self.gate(GateType::And, inputs)
+            }
+            Expr::Or(operands) => {
+                let inputs = all(self, operands)?;
+                self.gate(GateType::Or, inputs)
+            }
+            Expr::Xor(operands) => {
+                let inputs = all(self, operands)?;
+                self.gate(GateType::Xor, inputs)
+            }
+            Expr::Xnor(operands) => {
+                let inputs = all(self, operands)?;
+                self.gate(GateType::Xnor, inputs)
+            }
+            Expr::Nand(a, b) => {
+                let inputs = all(self, &[(**a).clone(), (**b).clone()])?;
+                self.gate(GateType::Nand, inputs)
+            }
+            Expr::Nor(a, b) => {
+                let inputs = all(self, &[(**a).clone(), (**b).clone()])?;
+                self.gate(GateType::Nor, inputs)
+            }
+        })
     }
 
     /// The place of each of `names` among the circuit's inputs.
