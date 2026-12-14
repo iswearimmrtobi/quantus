@@ -4,7 +4,7 @@ import { useT } from '../i18n';
 import { SchematicEditor } from '../schematic/Editor';
 import { pointKey, wireEnds, type Point } from '../schematic/geometry';
 import type { Fullscreen } from '../schematic/view';
-import { numberNets, partPins, type LogicPart } from './circuit';
+import { numberNets, partPins, type LogicPart, type PaletteKind } from './circuit';
 import { LogicInspector, logicKit, logicLabels } from './kit';
 
 interface Props {
@@ -36,6 +36,8 @@ interface Props {
   fitKey?: number;
   /** The full-screen switch, in the zoom controls. */
   fullscreen?: Fullscreen;
+  /** The parts offered, all of them by default; a task may allow only NAND gates, say. */
+  palette?: PaletteKind[];
 }
 
 
@@ -45,9 +47,9 @@ interface Props {
  * gates on the grid of the schematic editors, joined by wires; a gate's number of inputs is set in
  * the inspector. The simulation colours the nets, the critical path stands out, errors are red.
  */
-export function LogicEditor({ parts, onChange, symbols, toolbar, emptyCanvas, errors = [], warnings = [], values, switchValue, onToggle, corner, note, path = [], fitKey = 0, fullscreen }: Props) {
+export function LogicEditor({ parts, onChange, symbols, toolbar, emptyCanvas, errors = [], warnings = [], values, switchValue, onToggle, corner, note, path = [], fitKey = 0, fullscreen, palette }: Props) {
   const { t } = useT();
-  const kit = useMemo(() => logicKit(symbols), [symbols]);
+  const kit = useMemo(() => logicKit(symbols, palette), [symbols, palette]);
   const labels = useMemo(() => logicLabels(parts), [parts]);
 
   // The value on a point's net: what the wires and lamps show.
@@ -119,7 +121,7 @@ export function LogicEditor({ parts, onChange, symbols, toolbar, emptyCanvas, er
         if (part.kind === 'input' && part.name) onToggle?.(part.name);
       }}
       inspector={(part, actions) => (
-        <LogicInspector part={part} parts={parts} onChange={actions.update} onReplace={actions.replace} onRemove={actions.remove} onClose={actions.close} />
+        <LogicInspector part={part} parts={parts} onChange={actions.update} onReplace={actions.replace} onRemove={actions.remove} onClose={actions.close} palette={palette} />
       )}
     />
   );

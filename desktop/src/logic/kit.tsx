@@ -37,10 +37,10 @@ import { simulate } from './simulate';
  */
 
 /** The kit of `symbols`, IEC rectangles or ANSI shapes; a part shows its simulated value. */
-export function logicKit(symbols: LogicSymbols): PartKit<LogicPart, PaletteKind, boolean | null> {
+export function logicKit(symbols: LogicSymbols, palette: PaletteKind[] = LOGIC_PALETTE): PartKit<LogicPart, PaletteKind, boolean | null> {
   return {
     id: 'logic',
-    palette: LOGIC_PALETTE,
+    palette,
     paletteLabel,
     paletteIcon: (kind) => (
       <svg viewBox="-46 -34 92 68" width="40" height="30">
@@ -319,6 +319,7 @@ export function LogicInspector({
   onReplace,
   onRemove,
   onClose,
+  palette,
 }: {
   part: LogicPart;
   parts: LogicPart[];
@@ -326,6 +327,8 @@ export function LogicInspector({
   onReplace(part: LogicPart): void;
   onRemove(): void;
   onClose(): void;
+  /** The parts that may be placed: a gate can only become one of its gates. */
+  palette?: PaletteKind[];
 }) {
   const { t } = useT();
   const kind = part.kind === 'gate' ? gateName(part.gate ?? 'and') : t(PART_LABELS[part.kind]);
@@ -365,7 +368,7 @@ export function LogicInspector({
           <SelectField
             label={t('logic.field.gate')}
             value={part.gate ?? 'and'}
-            options={GATES.map((gate) => ({ value: gate, label: gateName(gate) }))}
+            options={GATES.filter((gate) => !palette || gate === part.gate || palette.includes(gate)).map((gate) => ({ value: gate, label: gateName(gate) }))}
             onChange={(gate) => onReplace(withGate(part, gate))}
           />
           {!single(part.gate) && (
