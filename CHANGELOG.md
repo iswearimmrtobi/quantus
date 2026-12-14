@@ -15,7 +15,7 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   minterm or maxterm list in the form asked (DNF, KNF, canonical, minimal, NAND-only, NOR-only)
   with its cost in gates, gate inputs, inverters and levels (minimal forms carry it too); a set
   of implicants, prime implicants, essential ones or a cover; and a Quine–McCluskey table, round
-  by round.
+  by round. An expression written with an implication arrow is in no form but "any".
 - Logic, core: Tison's method (the task `tison`): the prime implicants of an output from its typed
   DNF, or its canonical DNF, by consensus, one round per variable, with the working.
 - Core: Basis-N for a first course (`base_n_task`): a whole number written in, read from or

@@ -70,6 +70,12 @@ pub fn parse_expr(latex: &str) -> Result<Expr> {
     Ok(expr)
 }
 
+/// Whether `latex` writes an implication arrow: the parser reads `a → b` as `¬a ∨ b`, so the
+/// expression alone no longer shows it.
+pub fn writes_implication(latex: &str) -> bool {
+    tokenize(latex).is_ok_and(|tokens| tokens.contains(&Token::Implies))
+}
+
 /// Parses one line into its parts: the output's name if the line gives one, the inputs it
 /// declares and the right side.
 pub fn parse_parts(latex: &str) -> Result<(Option<String>, Option<Vec<String>>, Body)> {

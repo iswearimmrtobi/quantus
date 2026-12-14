@@ -1942,6 +1942,7 @@
     "core.logic.form.not_minimal": "Diese Form stimmt, ist aber nicht minimal: Es gibt eine mit weniger Termen oder Literalen.",
     "core.logic.form.not_nand": "Das ist nicht nur NAND: Es kommt ein anderes Gatter als NAND und der Inverter vor.",
     "core.logic.form.not_nor": "Das ist nicht nur NOR: Es kommt ein anderes Gatter als NOR und der Inverter vor.",
+    "core.logic.form.implication": "Diese Form hat keine Implikation: Schreib sie mit den Verknüpfungen, die die Form erlaubt.",
     "core.matrix.a_sum": "Eine Summe",
     "core.matrix.difference": "Eine Differenz",
     "core.matrix.does_not_take_matrix": "„{name}“ nimmt keine Matrix.",

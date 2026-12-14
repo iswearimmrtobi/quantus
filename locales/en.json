@@ -1942,6 +1942,7 @@
     "core.logic.form.not_minimal": "This form is right, but not minimal: there is one with fewer terms or literals.",
     "core.logic.form.not_nand": "This is not NAND-only: it uses another gate than NAND and the inverter.",
     "core.logic.form.not_nor": "This is not NOR-only: it uses another gate than NOR and the inverter.",
+    "core.logic.form.implication": "This form has no implication: write it with the operators the form allows.",
     "core.matrix.a_sum": "A sum",
     "core.matrix.difference": "A difference",
     "core.matrix.does_not_take_matrix": "'{name}' does not take a matrix.",

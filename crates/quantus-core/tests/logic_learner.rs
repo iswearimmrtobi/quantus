@@ -55,6 +55,19 @@ fn an_expression_is_checked_for_the_function_and_the_form_asked() {
 }
 
 #[test]
+fn an_implication_arrow_is_in_no_form_but_any() {
+    // a → b is read as ¬a ∨ b, a DNF; written with the arrow it is none.
+    let arrow = r"a \rightarrow b";
+    let without = r"\lnot a \lor b";
+    let g = |typed: &str, form: &str| task(without, json!({ "kind": "checkExpression", "output": "f", "latex": typed, "form": form }));
+    assert_eq!((g(arrow, "any")["equal"].clone(), g(arrow, "any")["formOk"].clone()), (json!(true), json!(true)));
+    assert_eq!(g(without, "dnf")["formOk"], json!(true));
+    let refused = g(arrow, "dnf");
+    assert_eq!((refused["equal"].clone(), refused["formOk"].clone()), (json!(true), json!(false)));
+    assert!(refused["formNote"].as_str().unwrap().contains("implication"), "{refused}");
+}
+
+#[test]
 fn an_expression_has_its_cost_in_gates() {
     let cost = &expression(F, "any")["cost"];
     assert_eq!(cost, &json!({ "gates": 3, "gateInputs": 6, "inverters": 1, "levels": 2, "levelsWithInverters": 3 }));

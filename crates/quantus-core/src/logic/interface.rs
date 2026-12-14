@@ -26,7 +26,7 @@ use super::kmap::{kv_working, Bar, Edge, Layout, Open, Place};
 use super::layout::{arrange, CircuitLayout, DrawForm, Generated};
 use super::minimise::{Form, Minimisation};
 use super::nand::{GateCost, GateForm, GateKind, Origin};
-use super::parse::{parse_parts, Body, Line};
+use super::parse::{parse_parts, writes_implication, Body, Line};
 use super::table::{constant_note, input_order, line_function, table_tabular, table_working, Canonical};
 use super::text::msg;
 use super::working::Working;
@@ -1313,7 +1313,12 @@ fn task(read: &Read, scene: &LogicScene, joint: Option<&Joint>, task: &LogicTask
             let (_, _, body) = parse_parts(latex)?;
             let written = body_function(&body, function, &read.inputs)?;
             let equivalence = Equivalence::of(&written, function)?;
-            let (form_ok, form_note) = form_holds(&body, *form, function)?;
+            let (mut form_ok, mut form_note) = form_holds(&body, *form, function)?;
+            // Every form but `Any` is written with AND, OR and NOT (or only NAND or NOR): an arrow is none of them.
+            if form_ok && *form != ExpressionForm::Any && writes_implication(latex) {
+                form_ok = false;
+                form_note = Some(msg!("core.logic.form.implication"));
+            }
             let mut response = answer(equivalence.working(&msg!("core.logic.interface.yours"), output));
             response.equal = Some(equivalence.equal());
             response.rows = equivalence.rows.clone();
