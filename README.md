@@ -66,7 +66,8 @@ under the empty input shows what fits.
 | **Electronics** | Draw a DC circuit and see every part's voltage, current, power and resistance |
 | **Kirchhoff** | Draw a resistor network and get the junction and loop rules, their Gauss steps, every current and a power balance |
 | **Geometry** | Points, vectors, lines, planes, spheres and circles drawn in 3D, with their relations, intersections, distances and angles worked out exactly and step by step |
-| **Base-N** | Whole numbers in decimal, hexadecimal, binary and octal, in 8 to 64 bits, signed or unsigned, with bitwise logic, shifts, rotations, the bits to click and IEEE 754 |
+| **Base-N** | Whole numbers in decimal, hexadecimal, binary and octal, in 8 to 64 bits, signed or unsigned, with bitwise logic, shifts, rotations, the bits to click and IEEE 754; any base from 2 to 36, ones' complement and sign and magnitude, Gray code, BCD and written addition with their working |
+| **Logic** | Combinational logic with up to 8 inputs, typed, as a truth table, a KV map or a drawn gate circuit: canonical and minimal forms (Quine–McCluskey, Tison), NAND and NOR forms and several outputs minimised together |
 | **Verify** | Check an equation or comparison, also chained (`1 < 2 \le 2`): true or false |
 
 ### ✍️ Input
@@ -213,7 +214,7 @@ built from [`docs/`](docs/) (run it locally with `cd docs && npm install && npm 
 |---|---|
 | 🚀 [Getting started](docs/docs/getting-started/) | Install, your first calculation, the concepts behind modes and variables |
 | 🧮 [Using Quantus](docs/docs/basics/) | Entering formulas, working and output, variables and history, calculus |
-| 🧭 [Modes](docs/docs/guides/) | A section per mode: Physics, Algebra, Imaginary, Analysis, Linear systems, Electronics, Kirchhoff, Geometry, Base-N, Verify |
+| 🧭 [Modes](docs/docs/guides/) | A section per mode: Physics, Algebra, Imaginary, Analysis, Linear systems, Electronics, AC circuits, Kirchhoff, Geometry, Base-N, Logic, Verify |
 | 📖 [Reference](docs/docs/reference/) | Syntax, units and constants, settings, keyboard shortcuts, known limits, FAQ |
 | 🛠️ [Contributing](docs/docs/contributing/) | Architecture, building, the engine API, testing, translations |
 
