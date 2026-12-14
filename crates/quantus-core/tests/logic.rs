@@ -1553,6 +1553,15 @@ fn the_minimal_dnf_becomes_inverters_ands_and_an_or() {
 }
 
 #[test]
+fn an_implication_is_read_as_not_a_or_b_and_binds_loosest() {
+    let read = |latex: &str| parse_expr(latex).unwrap().latex(Notation::Logic);
+    assert_eq!(read(r"a \rightarrow b"), r"\lnot a \lor b");
+    assert_eq!(read("a → b ∨ c"), r"\lnot a \lor b \lor c");
+    // From the right: a → (b → c).
+    assert_eq!(read(r"a \to b \to c"), r"\lnot a \lor \lnot b \lor c");
+}
+
+#[test]
 fn an_expression_is_drawn_gate_by_gate_as_written() {
     // (A ∧ B) ∨ ¬(A ∨ C), not simplified: AND, OR, NOT, OR.
     let expr = parse_expr(r"(A \land B) \lor \lnot (A \lor C)").unwrap();

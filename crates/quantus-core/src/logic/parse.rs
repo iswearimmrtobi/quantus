@@ -263,6 +263,8 @@ pub(super) enum Token {
     Xnor,
     Nand,
     Nor,
+    /// The implication `a → b`, read as `¬a ∨ b`.
+    Implies,
     Open,
     Close,
     Comma,
@@ -285,6 +287,7 @@ impl Token {
             Token::Xnor => "⊙".into(),
             Token::Nand => "↑".into(),
             Token::Nor => "↓".into(),
+            Token::Implies => "→".into(),
             Token::Open => "(".into(),
             Token::Close => ")".into(),
             Token::Comma => ",".into(),
@@ -337,6 +340,7 @@ pub(super) fn tokenize(latex: &str) -> Result<Vec<Token>> {
             '⊙' | '↔' => Token::Xnor,
             '↑' => Token::Nand,
             '↓' => Token::Nor,
+            '→' | '⇒' => Token::Implies,
             '(' | '[' | '{' => Token::Open,
             ')' | ']' | '}' => Token::Close,
             ',' => Token::Comma,
@@ -427,6 +431,7 @@ fn command(name: &str, chars: &[char], i: &mut usize, tokens: &mut Vec<Token>) -
         "odot" | "leftrightarrow" | "Leftrightarrow" | "equiv" => Token::Xnor,
         "uparrow" | "barwedge" => Token::Nand,
         "downarrow" => Token::Nor,
+        "rightarrow" | "Rightarrow" | "to" | "implies" => Token::Implies,
         "neg" | "lnot" => Token::Not,
         "prime" => Token::Prime,
         "top" => Token::Num("1".into()),
@@ -554,7 +559,7 @@ impl<'a> Parser<'a> {
         if self.tokens.is_empty() {
             return Err(QuantusError::other(msg!("core.logic.type_expression")));
         }
-        let expr = self.nor()?;
+        let expr = self.implies()?;
         match self.peek() {
             None => Ok(expr),
             Some(token) => {
@@ -576,6 +581,21 @@ impl<'a> Parser<'a> {
             return Err(QuantusError::other(msg!("core.logic.not_associative")));
         }
         Ok(make(Box::new(left), Box::new(right)))
+    }
+
+    /// The implication, the loosest of all and from the right: `a → b → c` is `a → (b → c)`;
+    /// `a → b` is read as `¬a ∨ b`.
+    fn implies(&mut self) -> Result<Expr> {
+        let left = self.nor()?;
+        if !self.eat(&Token::Implies) {
+            return Ok(left);
+        }
+        let mut operands = vec![Expr::negation(left)];
+        match self.implies()? {
+            Expr::Or(more) => operands.extend(more),
+            right => operands.push(right),
+        }
+        Ok(Expr::Or(operands))
     }
 
     fn nor(&mut self) -> Result<Expr> {
@@ -652,7 +672,7 @@ impl<'a> Parser<'a> {
                 number => Err(QuantusError::other(msg!("core.logic.not_binary"))),
             },
             Token::Open => {
-                let inner = self.nor()?;
+                let inner = self.implies()?;
                 if !self.eat(&Token::Close) {
                     return Err(QuantusError::other(msg!("core.logic.bracket_not_closed")));
                 }

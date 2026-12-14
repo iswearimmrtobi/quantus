@@ -7,6 +7,8 @@ and the versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Logic: the implication $a \rightarrow b$ (also `\Rightarrow`, `\to`, →), read as $\lnot a \lor b$,
+  binding loosest of all.
 - Logic, core: an expression drawn as a circuit gate by gate as it is written, not simplified
   (the task `drawExpression`).
 - Logic, core: checks of what a learner writes, for tasks set by others: an expression or a
