@@ -465,8 +465,18 @@ export function KvMap({ scene, grid, shown, zeros, notation, hover, onHover, onC
 /** No blocks; one array, so that it does not count as a change. */
 const NONE: KvRect[] = [];
 
-/** The variables of a map, in the order a cell's code names them. */
-export const kvVars = (kmap: Kmap) => [...kmap.mapVars, ...kmap.colVars, ...kmap.rowVars].join('');
+/**
+ * The variables of a map, in the order a cell's code names them: the map variables, then the
+ * columns' and the rows' in turn, so that the last variable is the columns' last.
+ */
+export const kvVars = (kmap: Kmap) => {
+  const { colVars: cols, rowVars: rows } = kmap;
+  // Bit `b` from the lowest: even ones are the columns' (the lowest last), odd ones the rows'.
+  const order = Array.from({ length: cols.length + rows.length }, (_, k) => cols.length + rows.length - 1 - k).map((b) =>
+    b % 2 === 0 ? cols[cols.length - 1 - b / 2] : rows[rows.length - 1 - (b - 1) / 2],
+  );
+  return [...kmap.mapVars, ...order].join('');
+};
 
 export interface KvDiagramProps {
   kmap: Kmap;

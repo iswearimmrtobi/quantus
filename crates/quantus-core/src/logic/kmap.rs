@@ -1,10 +1,12 @@
 //! KV diagrams (§6.3): the layout of 2 to 6 variables, its labels, the blocks and the working.
 //!
-//! Variables beyond four choose the map: the first $n - 4$ of them. Of the other $m$, the first
-//! $\lceil m/2 \rceil$ run along the columns and the rest along the rows, each axis in Gray
-//! order (00, 01, 11, 10). Five variables give two maps side by side, the first variable 0 on the
-//! left; six give a 2 × 2 grid of maps, the first variable along the grid's columns, the second
-//! along its rows. The maps are copies, not mirrors: cells in the same place of neighbouring maps
+//! Variables beyond four choose the map: the first $n - 4$ of them. The other $m$ take turns from
+//! the last (least significant) one, as taught in German schools: the last along the columns, the
+//! one before along the rows, the next along the columns again …; each axis in Gray order (00, 01,
+//! 11, 10), its more significant variable the outer bit. Four variables $d, c, b, a$ give the
+//! columns $c a$ and the rows $d b$, the cells 0 1 5 4 / 2 3 7 6 / 10 11 15 14 / 8 9 13 12. Five
+//! variables give two maps side by side, the first variable 0 on the left; six give a 2 × 2 grid
+//! of maps, the first variable along the grid's columns, the second along its rows. The maps are copies, not mirrors: cells in the same place of neighbouring maps
 //! are neighbours.
 
 use serde::Serialize;
@@ -52,9 +54,9 @@ pub struct Layout {
     pub arity: usize,
     /// The number of variables choosing the map, the first ones.
     pub map_vars: usize,
-    /// The number of variables along the columns, after the map variables.
+    /// The number of variables along the columns: the last one, the third last …
     pub col_vars: usize,
-    /// The number of variables along the rows, the last ones.
+    /// The number of variables along the rows: the second last, the fourth last …
     pub row_vars: usize,
 }
 
@@ -111,27 +113,49 @@ impl Layout {
 
     /// The variables along the columns, by index; the first is the most significant bit of a
     /// column's code.
-    pub fn column_variables(&self) -> std::ops::Range<usize> {
-        self.map_vars..self.map_vars + self.col_vars
+    pub fn column_variables(&self) -> Vec<usize> {
+        (0..self.col_vars).rev().map(|j| self.arity - 1 - 2 * j).collect()
     }
 
-    /// The variables along the rows, by index.
-    pub fn row_variables(&self) -> std::ops::Range<usize> {
-        self.map_vars + self.col_vars..self.arity
+    /// The variables along the rows, by index; the first is the most significant bit of a row's
+    /// code.
+    pub fn row_variables(&self) -> Vec<usize> {
+        (0..self.row_vars).rev().map(|j| self.arity - 2 - 2 * j).collect()
+    }
+
+    /// The bits of a row number below the map variables: those of a column's code (`offset` 0,
+    /// every other bit from the lowest) or of a row's code (`offset` 1).
+    fn spread(code: usize, bits: usize, offset: usize) -> usize {
+        (0..bits).map(|j| (code >> j & 1) << (2 * j + offset)).fold(0, |a, b| a | b)
+    }
+
+    /// The code of a column (`offset` 0) or a row (`offset` 1) in the bits of a row number, the
+    /// inverse of [`Layout::spread`].
+    fn gather(row: usize, bits: usize, offset: usize) -> usize {
+        (0..bits).map(|j| (row >> (2 * j + offset) & 1) << j).fold(0, |a, b| a | b)
+    }
+
+    /// The bits of a row number that hold the columns' variables.
+    fn column_mask(&self) -> usize {
+        Self::spread((1 << self.col_vars) - 1, self.col_vars, 0)
+    }
+
+    /// The bits of a row number that hold the rows' variables.
+    fn row_mask(&self) -> usize {
+        Self::spread((1 << self.row_vars) - 1, self.row_vars, 1)
     }
 
     /// The row of the truth table in the cell at `place`.
     pub fn row_number(&self, place: Place) -> usize {
-        place.map << (self.col_vars + self.row_vars) | gray(place.col) << self.row_vars | gray(place.row)
+        place.map << (self.col_vars + self.row_vars) | Self::spread(gray(place.col), self.col_vars, 0) | Self::spread(gray(place.row), self.row_vars, 1)
     }
 
     /// The cell of the truth table's row `row`.
     pub fn place(&self, row: usize) -> Place {
-        let mask = |bits: usize| (1 << bits) - 1;
         Place {
             map: row >> (self.col_vars + self.row_vars),
-            col: gray_position(row >> self.row_vars & mask(self.col_vars)),
-            row: gray_position(row & mask(self.row_vars)),
+            col: gray_position(Self::gather(row, self.col_vars, 0)),
+            row: gray_position(Self::gather(row, self.row_vars, 1)),
         }
     }
 
@@ -202,9 +226,9 @@ impl Layout {
             let edge = if j == 0 { Edge::Top } else { Edge::Left };
             bars.push(Bar { variable, edge, start: 1, len: 1, maps: true });
         }
-        let axis = |bars: &mut Vec<Bar>, variables: std::ops::Range<usize>, edges: [Edge; 2]| {
+        let axis = |bars: &mut Vec<Bar>, variables: Vec<usize>, edges: [Edge; 2]| {
             let bits = variables.len();
-            for (j, variable) in variables.enumerate() {
+            for (j, variable) in variables.into_iter().enumerate() {
                 let ones: Vec<usize> = (0..1 << bits).filter(|k| gray(*k) >> (bits - 1 - j) & 1 == 1).collect();
                 // With at most two variables per axis, the 1s are always side by side.
                 bars.push(Bar { variable, edge: edges[j], start: ones[0], len: ones.len(), maps: false });
@@ -286,15 +310,13 @@ impl Layout {
     /// The block of `term`.
     pub fn block(&self, term: Pattern) -> Block {
         let (c, r) = (self.col_vars, self.row_vars);
-        // Whether `code` of `bits` bits, `shift` bits up in a row number, fits the term.
-        let fits = |code: usize, bits: usize, shift: usize| {
-            let part = |x: u8| (x as usize >> shift) & ((1 << bits) - 1);
-            code & !part(term.mask) == part(term.value)
-        };
-        let cols = runs(self.columns(), |k| fits(gray(k), c, r));
-        let rows = runs(self.rows(), |k| fits(gray(k), r, 0));
+        // Whether the bits `bits` of a row number, set as in `row`, fit the term.
+        let fits = |row: usize, bits: usize| (row ^ term.value as usize) & bits & !(term.mask as usize) == 0;
+        let cols = runs(self.columns(), |k| fits(Self::spread(gray(k), c, 0), self.column_mask()));
+        let rows = runs(self.rows(), |k| fits(Self::spread(gray(k), r, 1), self.row_mask()));
+        let maps = ((1 << self.map_vars) - 1) << (c + r);
         let mut pieces = Vec::new();
-        for map in (0..self.maps()).filter(|m| fits(*m, self.map_vars, c + r)) {
+        for map in (0..self.maps()).filter(|m| fits(m << (c + r), maps)) {
             for &(row, height, top, bottom) in &rows {
                 for &(col, width, left, right) in &cols {
                     pieces.push(Piece { map, col, row, width, height, open: Open { left, right, top, bottom } });
@@ -317,7 +339,7 @@ impl Layout {
     pub fn latex(&self, function: &Function) -> String {
         let names = function.names();
         let code = |value: usize, bits: usize| if bits == 0 { String::new() } else { format!("{value:0bits$b}") };
-        let joined = |vars: std::ops::Range<usize>| vars.map(|k| variable_latex(&names[k])).collect::<String>();
+        let joined = |vars: Vec<usize>| vars.into_iter().map(|k| variable_latex(&names[k])).collect::<String>();
         let corner = format!("{} \\backslash {}", joined(self.row_variables()), joined(self.column_variables()));
         let header: Vec<String> = std::iter::once(corner).chain((0..self.columns()).map(|k| code(gray(k), self.col_vars))).collect();
         let map = |map: usize| {

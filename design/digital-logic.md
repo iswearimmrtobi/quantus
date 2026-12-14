@@ -227,8 +227,12 @@ A function that is constantly 0 or 1 says so (*f is always 1*) and has no KV blo
 
 ### 6.3 KV diagram
 
-- **Layout**: for $n$ variables, the first $\lceil n/2 \rceil$ along the columns, the rest
-  along the rows, each axis in Gray order (00, 01, 11, 10). 5 variables: two 4-variable maps
+- **Layout** (German school style): beyond four variables the first $n - 4$ choose the map. The
+  other variables take turns from the last (least significant) one: the last along the columns,
+  the one before along the rows, the next along the columns again …; each axis in Gray order (00,
+  01, 11, 10), its more significant variable the outer bit. $d, c, b, a$ give the columns $c a$
+  and the rows $d b$: 0 1 5 4 / 2 3 7 6 / 10 11 15 14 / 8 9 13 12; $c, b, a$ give 0 1 5 4 /
+  2 3 7 6; $b, a$ give 0 1 / 2 3. 5 variables: two 4-variable maps
   side by side for the first variable = 0 and = 1; 6 variables: four maps in a 2 × 2 grid for the
   first two variables in Gray order. Cells in the same position of neighbouring maps are
   neighbours (the maps are copied, not mirrored).

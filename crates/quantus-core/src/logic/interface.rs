@@ -877,7 +877,7 @@ fn form_response(minimisation: &Minimisation, names: &[String], notation: Notati
 fn kmap(layout: &Layout, function: &Function, dnf: &Minimisation, chosen: usize, knf: &Minimisation, chosen_knf: usize, options: Options) -> KmapResponse {
     let notation = options.notation;
     let names = function.names();
-    let vars = |range: std::ops::Range<usize>| names[range].to_vec();
+    let vars = |variables: Vec<usize>| variables.into_iter().map(|k| names[k].clone()).collect::<Vec<_>>();
     let blocks = |minimisation: &Minimisation, cover: usize| {
         layout
             .blocks(minimisation, cover)
@@ -909,7 +909,7 @@ fn kmap(layout: &Layout, function: &Function, dnf: &Minimisation, chosen: usize,
             let (x, y) = layout.map_place(map);
             MapResponse { map, x, y }
         }).collect(),
-        map_vars: vars(layout.map_variables()),
+        map_vars: vars(layout.map_variables().collect()),
         col_vars: vars(layout.column_variables()),
         row_vars: vars(layout.row_variables()),
         bars: layout.bars().into_iter().map(bar).collect(),

@@ -726,23 +726,26 @@ fn kv_layouts_spread_the_variables_over_maps_columns_and_rows() {
     assert_eq!(shape(5), (1, 2, 2, 2, 4, 4, (2, 1)));
     assert_eq!(shape(6), (2, 2, 2, 4, 4, 4, (2, 2)));
     let six = Layout::new(6).unwrap();
-    assert_eq!((six.map_variables(), six.column_variables(), six.row_variables()), (0..2, 2..4, 4..6));
+    assert_eq!((six.map_variables(), six.column_variables(), six.row_variables()), (0..2, vec![3, 5], vec![2, 4]));
+    let three = Layout::new(3).unwrap();
+    assert_eq!((three.column_variables(), three.row_variables()), (vec![0, 2], vec![1]));
     assert_eq!((0..4).map(|m| six.map_place(m)).collect::<Vec<_>>(), [(0, 0), (0, 1), (1, 0), (1, 1)]);
 }
 
 #[test]
 fn kv_cells_and_rows_correspond_both_ways() {
     let four = Layout::new(4).unwrap();
-    // Columns AB in Gray order, rows CD: the top row 0, 4, 12, 8.
-    let top: Vec<usize> = (0..4).map(|col| four.row_number(Place { map: 0, row: 0, col })).collect();
-    assert_eq!(top, [0, 4, 12, 8]);
-    let left: Vec<usize> = (0..4).map(|row| four.row_number(Place { map: 0, row, col: 0 })).collect();
-    assert_eq!(left, [0, 1, 3, 2]);
-    assert_eq!(four.place(13), Place { map: 0, row: 1, col: 2 });
-    let three = Layout::new(3).unwrap();
-    assert_eq!(three.place(5), Place { map: 0, row: 1, col: 3 });
+    // Variables d c b a: the columns c a and the rows d b in Gray order, as taught in German
+    // schools.
+    let grid = |layout: &Layout| -> Vec<Vec<usize>> {
+        (0..layout.rows()).map(|row| (0..layout.columns()).map(|col| layout.row_number(Place { map: 0, row, col })).collect()).collect()
+    };
+    assert_eq!(grid(&four), [[0, 1, 5, 4], [2, 3, 7, 6], [10, 11, 15, 14], [8, 9, 13, 12]]);
+    assert_eq!(grid(&Layout::new(3).unwrap()), [[0, 1, 5, 4], [2, 3, 7, 6]]);
+    assert_eq!(grid(&Layout::new(2).unwrap()), [[0, 1], [2, 3]]);
+    assert_eq!(four.place(13), Place { map: 0, row: 3, col: 2 });
     let five = Layout::new(5).unwrap();
-    assert_eq!(five.place(16 + 13), Place { map: 1, row: 1, col: 2 });
+    assert_eq!(five.place(16 + 13), Place { map: 1, row: 3, col: 2 });
     for n in 2..=6 {
         let layout = Layout::new(n).unwrap();
         for row in 0..1 << n {
@@ -754,9 +757,9 @@ fn kv_cells_and_rows_correspond_both_ways() {
 #[test]
 fn kv_neighbours_wrap_over_the_edges_and_across_maps() {
     let four = Layout::new(4).unwrap();
-    // Row 8 sits in the last column: its neighbour over the edge is 0, in the first column.
+    // Row 8 sits in the last row: its neighbour over the edge is 0, in the first row.
     assert_eq!(four.neighbours(8), [0, 12, 10, 9]);
-    assert_eq!((four.place(8).col, four.place(0).col), (3, 0));
+    assert_eq!((four.place(8).row, four.place(0).row), (3, 0));
     let six = Layout::new(6).unwrap();
     let neighbours = six.neighbours(0);
     // The same cell in the maps to the right and below, then the cells of its own map.
@@ -787,13 +790,14 @@ fn kv_neighbours_wrap_over_the_edges_and_across_maps() {
 #[test]
 fn kv_bars_lie_over_the_ones_of_their_variable() {
     let bar = |variable, edge, start, len, maps| Bar { variable, edge, start, len, maps };
-    assert_eq!(Layout::new(2).unwrap().bars(), [bar(0, Edge::Top, 1, 1, false), bar(1, Edge::Left, 1, 1, false)]);
-    // AB along the columns 00, 01, 11, 10: A over the last two, B over the middle two.
+    assert_eq!(Layout::new(2).unwrap().bars(), [bar(1, Edge::Top, 1, 1, false), bar(0, Edge::Left, 1, 1, false)]);
+    // BD along the columns 00, 01, 11, 10: B over the last two, D over the middle two; AC alike
+    // along the rows.
     assert_eq!(Layout::new(4).unwrap().bars(), [
-        bar(0, Edge::Top, 2, 2, false),
-        bar(1, Edge::Bottom, 1, 2, false),
-        bar(2, Edge::Left, 2, 2, false),
-        bar(3, Edge::Right, 1, 2, false),
+        bar(1, Edge::Top, 2, 2, false),
+        bar(3, Edge::Bottom, 1, 2, false),
+        bar(0, Edge::Left, 2, 2, false),
+        bar(2, Edge::Right, 1, 2, false),
     ]);
     let six = Layout::new(6).unwrap().bars();
     assert_eq!(six[..2], [bar(0, Edge::Top, 1, 1, true), bar(1, Edge::Left, 1, 1, true)]);
@@ -822,7 +826,7 @@ fn kv_bars_lie_over_the_ones_of_their_variable() {
 fn kv_cells_carry_their_row_its_inputs_and_the_value() {
     let f = function(r"\sum m(3, 5, 6, 7) + d(0)", "A B C");
     let cells = Layout::new(3).unwrap().cells(&f);
-    assert_eq!(cells.iter().map(|c| c.index).collect::<Vec<_>>(), [0, 2, 6, 4, 1, 3, 7, 5]);
+    assert_eq!(cells.iter().map(|c| c.index).collect::<Vec<_>>(), [0, 1, 5, 4, 2, 3, 7, 6]);
     assert_eq!((cells[5].code.as_str(), cells[5].value, cells[5].place), ("011", Value::One, Place { map: 0, row: 1, col: 1 }));
     assert_eq!((cells[0].value, cells[1].value), (Value::DontCare, Value::Zero));
 }
@@ -835,42 +839,43 @@ fn piece(map: usize, col: usize, row: usize, width: usize, height: usize, open: 
 #[test]
 fn kv_blocks_are_cell_sets_drawn_as_rectangles() {
     let four = Layout::new(4).unwrap();
-    // B·D: columns 01 and 11, rows 01 and 11, one square in the middle.
-    let bd = four.block(Pattern { value: 0b0101, mask: 0b1010 });
-    assert_eq!(bd.cells, [5, 7, 13, 15]);
-    assert_eq!(bd.pieces, [piece(0, 1, 1, 2, 2, "")]);
-    // A whole row: C̄·D̄.
-    assert_eq!(four.block(Pattern { value: 0, mask: 0b1100 }).pieces, [piece(0, 0, 0, 4, 1, "")]);
+    // C·D: columns 01 and 11 (D), rows 01 and 11 (C), one square in the middle.
+    let cd = four.block(Pattern { value: 0b0011, mask: 0b1100 });
+    assert_eq!(cd.cells, [3, 7, 11, 15]);
+    assert_eq!(cd.pieces, [piece(0, 1, 1, 2, 2, "")]);
+    // A whole row: Ā·C̄.
+    assert_eq!(four.block(Pattern { value: 0, mask: 0b0101 }).pieces, [piece(0, 0, 0, 4, 1, "")]);
     // A single cell.
-    assert_eq!(four.block(Pattern::minterm(13)).pieces, [piece(0, 2, 1, 1, 1, "")]);
+    assert_eq!(four.block(Pattern::minterm(13)).pieces, [piece(0, 2, 3, 1, 1, "")]);
 }
 
 #[test]
 fn kv_blocks_wrap_over_the_edges_in_two_or_four_pieces() {
     let four = Layout::new(4).unwrap();
-    // B̄·D̄ wraps left–right and top–bottom: the four corners.
-    let corners = four.block(Pattern { value: 0, mask: 0b1010 });
-    assert_eq!(corners.cells, [0, 2, 8, 10]);
+    // C̄·D̄ wraps left–right and top–bottom: the four corners.
+    let corners = four.block(Pattern { value: 0, mask: 0b1100 });
+    assert_eq!(corners.cells, [0, 4, 8, 12]);
     assert_eq!(corners.pieces, [piece(0, 0, 0, 1, 1, "lt"), piece(0, 3, 0, 1, 1, "rt"), piece(0, 0, 3, 1, 1, "lb"), piece(0, 3, 3, 1, 1, "rb")]);
-    // B̄·D wraps left–right only.
-    let sides = four.block(Pattern { value: 0b0001, mask: 0b1010 });
+    // C·D̄ wraps left–right only.
+    let sides = four.block(Pattern { value: 0b0010, mask: 0b1100 });
+    assert_eq!(sides.cells, [2, 6, 10, 14]);
     assert_eq!(sides.pieces, [piece(0, 0, 1, 1, 2, "l"), piece(0, 3, 1, 1, 2, "r")]);
-    // Over three variables, C̄ is the top row, B̄ the outer columns.
+    // Over three variables, B̄ is the top row, C̄ the outer columns.
     let three = Layout::new(3).unwrap();
-    assert_eq!(three.block(Pattern { value: 0, mask: 0b110 }).pieces, [piece(0, 0, 0, 4, 1, "")]);
-    assert_eq!(three.block(Pattern { value: 0, mask: 0b101 }).pieces, [piece(0, 0, 0, 1, 2, "l"), piece(0, 3, 0, 1, 2, "r")]);
+    assert_eq!(three.block(Pattern { value: 0, mask: 0b101 }).pieces, [piece(0, 0, 0, 4, 1, "")]);
+    assert_eq!(three.block(Pattern { value: 0, mask: 0b110 }).pieces, [piece(0, 0, 0, 1, 2, "l"), piece(0, 3, 0, 1, 2, "r")]);
 }
 
 #[test]
 fn kv_blocks_go_across_maps_in_the_same_place() {
     // Over five variables, a term without A lies in both maps.
     let five = Layout::new(5).unwrap();
-    let block = five.block(Pattern { value: 0b00101, mask: 0b11010 });
-    assert_eq!(block.cells, [5, 7, 13, 15, 21, 23, 29, 31]);
+    let block = five.block(Pattern { value: 0b00011, mask: 0b11100 });
+    assert_eq!(block.cells, [3, 7, 11, 15, 19, 23, 27, 31]);
     assert_eq!(block.pieces, [piece(0, 1, 1, 2, 2, ""), piece(1, 1, 1, 2, 2, "")]);
-    // Over six, B̄·(the corners) lies in the two maps with B = 0, wrapping in each: 8 pieces.
+    // Over six, B̄·Ē·F̄ (the corners) lies in the two maps with B = 0, wrapping in each: 8 pieces.
     let six = Layout::new(6).unwrap();
-    let block = six.block(Pattern { value: 0, mask: 0b101010 });
+    let block = six.block(Pattern { value: 0, mask: 0b101100 });
     assert_eq!(block.cells.len(), 8);
     assert_eq!(block.pieces.iter().map(|p| p.map).collect::<Vec<_>>(), [0, 0, 0, 0, 2, 2, 2, 2]);
     // Every block's pieces cover exactly its cells, for every term over 2 to 6 variables.
@@ -910,7 +915,7 @@ fn the_kv_diagram_is_written_as_arrays_with_gray_codes() {
     let f = function(r"\sum m(3, 5, 6, 7) + d(0)", "A B C");
     assert_eq!(
         Layout::new(3).unwrap().latex(&f),
-        "\\begin{array}{c|cccc}\nC \\backslash AB & 00 & 01 & 11 & 10 \\\\ \\hline\n0 & \\text{–} & 0 & 1 & 0 \\\\\n1 & 0 & 1 & 1 & 1 \\\\\n\\end{array}"
+        "\\begin{array}{c|cccc}\nB \\backslash AC & 00 & 01 & 11 & 10 \\\\ \\hline\n0 & \\text{–} & 0 & 1 & 0 \\\\\n1 & 0 & 1 & 1 & 1 \\\\\n\\end{array}"
     );
     let five = function(r"\sum m(31)", "A B C D E");
     let latex = Layout::new(5).unwrap().latex(&five);
@@ -2053,13 +2058,13 @@ fn a_set_of_rows_is_a_term_when_it_is_a_block_in_the_gray_code_sense() {
     assert_eq!(term_of_rows(&[0, 1, 2], 3), None);
     assert_eq!(term_of_rows(&[0, 3, 5, 6], 3), None);
     assert_eq!(term_of_rows(&[], 3), None);
-    // A rectangle over the right edge: columns AB = 10 and 00, row CD = 00.
+    // A rectangle over the right edge: columns BD = 10 and 00, row AC = 00.
     let layout = Layout::new(4).unwrap();
-    assert_eq!(layout.rectangle(&[0], 3, 0, 2, 1), [0, 8]);
+    assert_eq!(layout.rectangle(&[0], 3, 0, 2, 1), [0, 4]);
     // The four corners.
-    assert_eq!(layout.rectangle(&[0], 3, 3, 2, 2), [0, 2, 8, 10]);
+    assert_eq!(layout.rectangle(&[0], 3, 3, 2, 2), [0, 4, 8, 12]);
     // The same cells of both maps of five variables.
-    assert_eq!(Layout::new(5).unwrap().rectangle(&[0, 1], 1, 1, 1, 1), [5, 21]);
+    assert_eq!(Layout::new(5).unwrap().rectangle(&[0, 1], 1, 1, 1, 1), [3, 19]);
 }
 
 #[test]
@@ -2415,7 +2420,7 @@ fn the_api_answers_the_tasks() {
     assert_eq!(equal["task"]["result"][0], "f and the expression are not equal.");
 
     let blocks = logic_api(scene.clone(), Some(serde_json::json!({
-        "kind": "checkBlocks", "output": "f", "form": "dnf", "blocks": [[3, 7], [5, 7], { "maps": [0], "col": 2, "row": 0, "width": 1, "height": 1 }],
+        "kind": "checkBlocks", "output": "f", "form": "dnf", "blocks": [[3, 7], [5, 7], { "maps": [0], "col": 3, "row": 1, "width": 1, "height": 1 }],
     })));
     assert_eq!((blocks["task"]["equal"].as_bool(), blocks["task"]["minimal"].as_bool()), (Some(true), Some(false)));
     // Each block checked on its own: the dragged cell 6 is right but could grow to AB.
@@ -2617,7 +2622,7 @@ fn the_truth_table_copies_as_a_tabular() {
 
 #[test]
 fn the_kv_diagram_copies_as_a_tabular_with_its_bars() {
-    // Two variables: A along the columns (the bar over the second), B along the rows.
+    // Two variables: B along the columns (the bar over the second), A along the rows.
     let mut f = Function::new(names("A B")).unwrap();
     f.set(3, Value::One);
     f.set(1, Value::DontCare);
@@ -2625,19 +2630,19 @@ fn the_kv_diagram_copies_as_a_tabular_with_its_bars() {
     assert_eq!(
         two,
         "\\begin{tabular}{cc|c|c|}\n\
-         \\multicolumn{1}{c}{} & \\multicolumn{1}{c}{} & \\multicolumn{1}{c}{} & \\multicolumn{1}{c}{$A$} \\\\\n\
+         \\multicolumn{1}{c}{} & \\multicolumn{1}{c}{} & \\multicolumn{1}{c}{} & \\multicolumn{1}{c}{$B$} \\\\\n\
          \\multicolumn{1}{c}{} & \\multicolumn{1}{c}{} & \\multicolumn{1}{c}{} & \\multicolumn{1}{c}{\\hrulefill} \\\\\n\
          \\cline{3-4}\n\
-         \x20&  & 0 & 0 \\\\ \\cline{3-4}\n\
-         $B$ & \\vline & -- & 1 \\\\ \\cline{3-4}\n\
+         \x20&  & 0 & -- \\\\ \\cline{3-4}\n\
+         $A$ & \\vline & 0 & 1 \\\\ \\cline{3-4}\n\
          \\end{tabular}"
     );
     // Four variables: a bar on every edge, two cells long; the row bars' names lowered between their rows.
     let four = Layout::new(4).unwrap().tabular(&Function::new(names("A B C D")).unwrap(), false);
     assert!(four.starts_with("\\begin{tabular}{cc|c|c|c|c|cc}\n"));
-    assert!(four.contains("\\multicolumn{2}{c}{$A$}") && four.contains("\\multicolumn{2}{c}{$B$}"));
-    assert!(four.contains("\\smash{\\raisebox{-0.5\\normalbaselineskip}{$C$}} & \\vline"));
-    assert!(four.contains("\\vline & \\smash{\\raisebox{-0.5\\normalbaselineskip}{$D$}}"));
+    assert!(four.contains("\\multicolumn{2}{c}{$B$}") && four.contains("\\multicolumn{2}{c}{$D$}"));
+    assert!(four.contains("\\smash{\\raisebox{-0.5\\normalbaselineskip}{$A$}} & \\vline"));
+    assert!(four.contains("\\vline & \\smash{\\raisebox{-0.5\\normalbaselineskip}{$C$}}"));
     // The 0s left empty: no digit 0 in the cells.
     assert!(!four.lines().any(|line| line.contains("& 0")));
     // Six variables: four maps in an outer tabular, A's bar over the right ones, B's left of the bottom ones.
