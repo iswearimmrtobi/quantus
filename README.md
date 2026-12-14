@@ -176,20 +176,23 @@ The hardware, flashing and setup are in [`firmware/docs/`](firmware/docs/README.
 
 ```sh
 cargo test --workspace   # engine tests, golden files and Tauri IPC tests (see docs/docs/contributing/testing.md)
+cargo clippy --workspace --all-targets
 
 cd desktop
 npm install              # once; also copies the MathLive fonts to public/fonts
 npm run dev              # Vite dev server + Tauri window with hot reload
 npm run typecheck        # check the TypeScript
+npm test                 # Vitest: the editors' pure modules and the ink recognition
 npm run bundle           # build the AppImage and .deb (on Windows: .exe and .msi)
 npm run bundle:appimage  # only the AppImage (Linux)
 npm run bundle:msi       # only the .msi (Windows)
+npm run android:dev      # Android app (needs the SDK and NDK, see building.md)
 ```
 
 > 💡 **Tip:** `npm install` has to run in `desktop/`, not in the repository root.
 
-Besides the ~500 `cargo test` tests, a generated set of 103,000 cases in `test/`
-checks the engine broadly; [`docs/docs/contributing/testing.md`](docs/docs/contributing/testing.md) explains both.
+Besides about 1,700 Rust tests and 370 Vitest tests, a generated set of 112,540 cases
+in `test/` checks the engine broadly; [`docs/docs/contributing/testing.md`](docs/docs/contributing/testing.md) explains both.
 
 <details>
 <summary><b>📦 Packaging</b></summary>
@@ -235,11 +238,20 @@ tab. The packages are attached to the run as the `quantus-linux` and
 | `crates/quantus-core/src/electro/` | The electronics mode: materials, wires, circuit solver |
 | `crates/quantus-core/src/kirchhoff/` | The Kirchhoff mode: drawing graph, branches, junction and loop rules |
 | `crates/quantus-core/src/geometry/` | The Geometry mode: vectors, lines, planes, spheres and circles, their relations, and the shared 3D view |
+| `crates/quantus-core/src/basen/`, `basen.rs`, `ieee754.rs` | The Base-N mode and its course tasks |
+| `crates/quantus-core/src/logic/` | The Logic mode: expressions, truth tables, minimisation, KV maps, gate circuits, checks |
+| `crates/quantus-core/src/stochastics/`, `matrix.rs` | Statistics, distributions and matrices (the handheld's modes) |
 | `crates/quantus-core/src/settings.rs` | User settings and modes |
 | `crates/quantus-core/src/session.rs`, `api.rs` | Session variables and the app's JSON types |
 | `crates/quantus-core/tests/` | Golden tests, carried over from the Kotlin tests |
+| `crates/quantus-texts/`, `locales/` | Every text, one JSON file per language, checked at compile time |
+| `crates/quantus-themes/`, `themes/` | The built-in themes and the theme file format |
+| `crates/quantus-search/` | The quick search's matching, shared by the desktop and the handheld |
 | `desktop/src-tauri/` | Tauri shell: commands, menu, single instance, bundling |
 | `desktop/src/` | React renderer: formula editor, LaTeX source, steps, panels |
+| `desktop/src/schematic/`, `circuit/`, `logic/` | The one circuit editor, and the parts of the electronics and logic modes |
+| `desktop/src/ink/`, `capture/` | Pen ink recognition, and the app that records handwriting to tune it |
+| `firmware/` | The handheld: its UI, the PC simulator, the ESP32 firmwares |
 
 Numbers, units and LaTeX I/O depend on each other in one direction only. The
 Tauri commands know nothing but `api` and `SessionStore`.
