@@ -101,8 +101,9 @@ cable is one drawing away. Nothing is guessed: a value that cannot be found says
 whose source has no value is solved relative to it.
 
 - **AC**: a part's inspector draws its Bode plot and, at one frequency, a phasor diagram
-- **Targets**: ask for `U = 9 V` at a part and Quantus works out the resistance, capacitance or
-  inductance that gives it, and offers the nearest standard E-series values
+- **Targets**: ask for `U = 9 V` at a part and a value left blank elsewhere is solved for so
+  that it is met
+- A resistor, capacitor or inductor shows the nearest value of the E12, E24 or E96 series
 - A resistor can be given by its rating plate (voltage and power) instead of its resistance
 - **Frames** group parts under a name; *Picture* saves the circuit as SVG or PNG
 - Circuits are saved as JSON files, shared with the Kirchhoff mode
@@ -110,7 +111,7 @@ whose source has no value is solved relative to it.
 ### ✏️ Drawing circuits
 
 Electronics, Kirchhoff and Logic share one circuit editor, with undo and redo, copy and paste,
-and the arrow keys to move parts. With a pen you can draw: resistors, sources, capacitors, coils,
+and the arrow keys to move parts. In Electronics and Kirchhoff you can draw with a pen: resistors, sources, capacitors, coils,
 grounds and wires drawn by hand are recognised and placed on the grid, and marks drawn into a part
 change it (a filled resistor becomes an inductor). The pen's eraser and a scribble delete, a loop
 chooses. On a touch screen one finger pans and two fingers zoom.
