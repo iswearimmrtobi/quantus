@@ -143,8 +143,25 @@ and normal, the area under the curve and a value table.
 ### ⚙️ Settings
 
 Precision, step detail, how results are written (binomial direction, completing
-the square, denominator form, pq or abc formula), how letters are read
-and the language, in a settings window (<kbd>Ctrl</kbd>+<kbd>.</kbd>). Settings are kept in the app's config directory.
+the square, denominator form, pq or abc formula), how letters are read,
+the language and the theme, in a settings window (<kbd>Ctrl</kbd>+<kbd>.</kbd>). Settings are kept in the app's config directory.
+
+- **Themes**: Dark, Light or *Like the system*, 27 built-in themes (among them colour-blind and
+  high-contrast ones), and your own as small `.toml` files
+- **Quick search** (<kbd>Ctrl</kbd>+<kbd>F</kbd>) finds functions and operations by name in either
+  language or by alias (`wurz`, `sqrt`), and the metric prefixes
+
+### 📱 Android
+
+Quantus also builds as an Android app (`npm run android:build` in `desktop/`). Below 700 px the
+window switches to a phone layout, with the panels' tabs at the bottom.
+
+### 🖩 Handheld
+
+[`firmware/`](firmware/) is a handheld calculator built on the same engine: an ESP32-P4 with a
+keypad and a screen, its own UI with matrices, statistics and distributions, and apps and games as
+Lua scripts on the SD card. The UI also runs in a window on the PC (`cd firmware/sim && cargo run`).
+The hardware, flashing and setup are in [`firmware/docs/`](firmware/docs/README.md).
 
 ## 🔨 Building
 
