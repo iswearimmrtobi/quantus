@@ -123,6 +123,14 @@ monotonicity and curvature, behaviour at the edges and poles with asymptotes and
 an antiderivative, each with its working. Tabs above the results add the tangent
 and normal, the area under the curve and a value table.
 
+- **Piecewise functions** typed as cases, with continuity at the joins
+- **A given domain** (`f(x) = x^2, \ x \in [-1, 2]`) adds the global extrema
+- **Several functions** in one graph, with their intersections and the area between two curves
+- **Function families** (`f_a(x) = x^3 - ax`): the sketch in terms of the parameter, the loci of
+  the extrema and inflection points, and a slider per parameter
+- **A curve through points**: a cubic spline or the interpolating polynomial, with the working
+- The graph in full screen
+
 ### 📋 Working and output
 
 - **Step detail**, a setting from *None* (only the result) through *Brief* and
