@@ -63,7 +63,7 @@ under the empty input shows what fits.
 | **Imaginary** | As Algebra, but `i` is the imaginary unit and results may be complex, shown as `a + bi` |
 | **Analysis** | Enter `f(x) = …` and get the whole curve sketch beside an interactive graph |
 | **Linear systems** | Type a system line by line or as a matrix and get it solved exactly with the Gauss steps |
-| **Electronics** | Draw a DC circuit and see every part's voltage, current, power and resistance |
+| **Electronics** | Draw a DC or AC circuit and see every part's voltage, current, power and resistance, with Bode plots and phasor diagrams |
 | **Kirchhoff** | Draw a resistor network and get the junction and loop rules, their Gauss steps, every current and a power balance |
 | **Geometry** | Points, vectors, lines, planes, spheres and circles drawn in 3D, with their relations, intersections, distances and angles worked out exactly and step by step |
 | **Base-N** | Whole numbers in decimal, hexadecimal, binary and octal, in 8 to 64 bits, signed or unsigned, with bitwise logic, shifts, rotations, the bits to click and IEEE 754; any base from 2 to 36, ones' complement and sign and magnitude, Gray code, BCD and written addition with their working |
@@ -93,12 +93,27 @@ under the empty input shows what fits.
 
 ### 🔌 Electronics
 
-A circuit calculator for DC circuits: voltage and current sources, resistors, potentiometers,
-power loads and wires, drawn on a canvas. Every part shows its values beside it as you draw,
-with the unit prefix that fits (`4 mA`). A wire gets a resistance from its material, length,
-cross-section and temperature, so the voltage drop on a cable is one drawing away. Nothing is
-guessed: a value that cannot be found says why, and a circuit whose source has no value is
-solved relative to it. Circuits are saved as JSON files, shared with the Kirchhoff mode.
+A circuit calculator for DC and AC circuits: DC and AC voltage and current sources, resistors,
+potentiometers, capacitors, inductors, impedances, power loads and wires, drawn on a canvas. Every
+part shows its values beside it as you draw, with the unit prefix that fits (`4 mA`). A wire gets a
+resistance from its material, length, cross-section and temperature, so the voltage drop on a
+cable is one drawing away. Nothing is guessed: a value that cannot be found says why, and a circuit
+whose source has no value is solved relative to it.
+
+- **AC**: a part's inspector draws its Bode plot and, at one frequency, a phasor diagram
+- **Targets**: ask for `U = 9 V` at a part and Quantus works out the resistance, capacitance or
+  inductance that gives it, and offers the nearest standard E-series values
+- A resistor can be given by its rating plate (voltage and power) instead of its resistance
+- **Frames** group parts under a name; *Picture* saves the circuit as SVG or PNG
+- Circuits are saved as JSON files, shared with the Kirchhoff mode
+
+### ✏️ Drawing circuits
+
+Electronics, Kirchhoff and Logic share one circuit editor, with undo and redo, copy and paste,
+and the arrow keys to move parts. With a pen you can draw: resistors, sources, capacitors, coils,
+grounds and wires drawn by hand are recognised and placed on the grid, and marks drawn into a part
+change it (a filled resistor becomes an inductor). The pen's eraser and a scribble delete, a loop
+chooses. On a touch screen one finger pans and two fingers zoom.
 
 ### 📈 Analysis
 
