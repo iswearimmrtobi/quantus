@@ -41,6 +41,16 @@ const midpoint = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y +
 export const withinSlop = (from: Point, to: Point) => distance(from, to) < TAP_SLOP;
 
 /**
+ * Forgets the touches of `pointers` (by `pointerId`): with a pen down or near, a touch still down
+ * is the palm, even one that came before the pen was seen. Returns the ids it forgot.
+ */
+export function forgetTouches(pointers: Map<number, { type: string }>): number[] {
+  const touches = [...pointers].filter(([, p]) => p.type === 'touch').map(([id]) => id);
+  for (const id of touches) pointers.delete(id);
+  return touches;
+}
+
+/**
  * The view after two fingers went from `from` to `to` (canvas px), starting from `origin`: moved
  * with their midpoint and zoomed by how far they spread, so that the drawing under the midpoint at
  * the start stays under it. Fingers that met give no zoom.

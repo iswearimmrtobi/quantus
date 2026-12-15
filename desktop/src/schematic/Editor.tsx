@@ -5,6 +5,7 @@ import { isPen, pointerTool } from '../ink/device';
 import { isScratch } from '../ink/scratch';
 import type { Stroke } from '../ink/strokes';
 import { useSchematicEditing } from './editing';
+import { forgetTouches } from './gestures';
 import { copyParts, pasteParts } from './clipboard';
 import { same, useHistory } from './history';
 import { ExportButtons } from './ExportButtons';
@@ -333,10 +334,23 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
   const penSeen = useRef(-Infinity);
   const palm = (event: ReactPointerEvent) =>
     event.pointerType === 'touch' && (penHovering.current || event.timeStamp - penSeen.current < PALM || [...pointers.current.values()].some((p) => p.type === 'pen'));
+  /**
+   * A pen down or near: a touch that went down before it was seen is the palm resting, not a
+   * finger. It is forgotten, and what it started ends, so it does not hold the canvas from the pen.
+   */
+  const palmDown = () => {
+    const forgotten = forgetTouches(pointers.current);
+    if (dragPointer.current === null || !forgotten.includes(dragPointer.current)) return;
+    dragPointer.current = null;
+    setPressed(null);
+    editing.cancel();
+    endDrag();
+  };
   /** The batch waits while the pen is down on the canvas, and longer while it hovers (§4.2). */
   const seePen = (event: ReactPointerEvent) => {
     if (!isPen(event)) return;
     penSeen.current = event.timeStamp;
+    if (event.type === 'pointerdown' || event.type === 'pointermove') palmDown();
     if (event.type === 'pointerdown') batch.pen('down');
     else if (event.type === 'pointermove') {
       penHovering.current = event.buttons === 0;

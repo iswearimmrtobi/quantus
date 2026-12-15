@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { closedLoop, HOLD, isPenBounce, isTap, pinched, withinSlop } from './gestures';
+import { closedLoop, forgetTouches, HOLD, isPenBounce, isTap, pinched, withinSlop } from './gestures';
 import type { View } from './view';
 
 /** Where the drawing point `p` lies on the canvas in `view`. */
@@ -116,5 +116,24 @@ describe('isPenBounce', () => {
     const next = at([62, 0, 1111], [62, 0, 1120]);
     expect(isPenBounce(stroke, next, 1)).toBe(true);
     expect(isPenBounce(stroke, next, 2)).toBe(false);
+  });
+});
+
+describe('forgetTouches', () => {
+  it('forgets the touches and keeps the pen and the mouse', () => {
+    const pointers = new Map([
+      [1, { type: 'touch' }],
+      [2, { type: 'pen' }],
+      [3, { type: 'touch' }],
+      [4, { type: 'mouse' }],
+    ]);
+    expect(forgetTouches(pointers)).toEqual([1, 3]);
+    expect([...pointers.keys()]).toEqual([2, 4]);
+  });
+
+  it('forgets nothing without a touch', () => {
+    const pointers = new Map([[2, { type: 'pen' }]]);
+    expect(forgetTouches(pointers)).toEqual([]);
+    expect(pointers.size).toBe(1);
   });
 });
