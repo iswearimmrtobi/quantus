@@ -57,6 +57,30 @@ describe('a label', () => {
   });
 });
 
+describe('what no label means (F2)', () => {
+  const all = (text: string) => readLabel(written(text), SET).map((r) => r.text);
+
+  it.each(['R = 0,5Ω', 'U = 0V', 'R_i = 0.1Ω', 'φ = −45°', 'U = −5V'])('reads %s still', (text) => {
+    expect(all(text)[0]).toBe(text);
+  });
+
+  it('reads no number with a leading zero before a digit', () => {
+    for (const text of ['R = 470Ω', 'f = 10kHz', '100µF']) expect(all(text).filter((t) => /(^|[^\d,.])0\d/.test(t))).toEqual([]);
+  });
+
+  it('reads an index i only after R, a bare number only with a name', () => {
+    for (const text of ['R_i = 1Ω', '440Hz', '22µH']) {
+      const read = all(text);
+      expect(read.filter((t) => /^[^R]_i/.test(t))).toEqual([]);
+      expect(read.filter((t) => /^[−\d][\d,.]*$/.test(t))).toEqual([]);
+    }
+  });
+
+  it('reads no negative resistance, capacitance, inductance or frequency', () => {
+    for (const text of ['R_i = 1Ω', 'C = 10nF', 'L = 1mH', 'f = 50Hz']) expect(all(text).filter((t) => /−[\d,.]+(.?Ω|.?F|.?H|.?Hz)$|^[RCLf](_\w+)? = −[\d,.]+$/.test(t))).toEqual([]);
+  });
+});
+
 describe('a prompt as LaTeX', () => {
   it.each([
     ['R_3 = 4,7kΩ', 'R_{3}=4{,}7k\\Omega'],

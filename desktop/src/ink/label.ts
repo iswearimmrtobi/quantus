@@ -108,7 +108,8 @@ interface State {
   value: string;
   /** Within the value: the number being read (main, imaginary, angle) and where in it. */
   part: 'main' | 'imag' | 'angle' | 'unit' | 'j' | 'jUnit' | 'degree';
-  number: 'start' | 'sign' | 'int' | 'sep' | 'frac';
+  /** `zero`: a lone leading 0, which a separator must follow before any digit. */
+  number: 'start' | 'sign' | 'zero' | 'int' | 'sep' | 'frac';
   unit: string;
 }
 
@@ -117,15 +118,22 @@ const START: State = { phase: 'start', name: '', index: '', value: '', part: 'ma
 const isIndexChar = (c: string) => DIGITS.includes(c) || INDEX_LETTERS.includes(c) || c === 'i';
 const indexViable = (index: string) => /^(\d*|[RCLVIPZ]\d*|i)$/.test(index);
 const indexDone = (index: string) => /^(\d+|[RCLVIPZ]\d+|i)$/.test(index);
+/** Whether an index after `name` may start with `c`: `i` only for a source's internal resistance, `R_i`. */
+const indexStarts = (name: string, c: string) => isIndexChar(c) && indexViable(c) && (c !== 'i' || name === 'R');
 
 /** The number reader: the next state of a number on `c`, or null. */
 function numberStep(number: State['number'], c: string, signed: boolean): State['number'] | null {
-  if (DIGITS.includes(c)) return number === 'sep' || number === 'frac' ? 'frac' : 'int';
+  if (DIGITS.includes(c)) {
+    if (number === 'sep' || number === 'frac') return 'frac';
+    // No one writes `070`: a leading 0 is `0` or `0,5`.
+    if (number === 'zero') return null;
+    return c === '0' && number !== 'int' ? 'zero' : 'int';
+  }
   if (c === '−' && signed && number === 'start') return 'sign';
-  if ((c === ',' || c === '.') && number === 'int') return 'sep';
+  if ((c === ',' || c === '.') && (number === 'int' || number === 'zero')) return 'sep';
   return null;
 }
-const numberDone = (number: State['number']) => number === 'int' || number === 'frac';
+const numberDone = (number: State['number']) => number === 'int' || number === 'zero' || number === 'frac';
 
 /** The state after the value reads `c`, or null. */
 function valueStep(s: State, c: string): State | null {
@@ -182,10 +190,10 @@ function step(s: State, c: string, zone: Zone): State | null {
     case 'name':
       if (c === '_') return { ...s, phase: 'under' };
       if (c === '=') return { ...s, phase: 'eq' };
-      if (isIndexChar(c) && indexViable(c)) return { ...s, phase: 'index', index: c, indexZone: zone };
+      if (indexStarts(s.name, c)) return { ...s, phase: 'index', index: c, indexZone: zone };
       return null;
     case 'under':
-      return isIndexChar(c) && indexViable(c) ? { ...s, phase: 'index', index: c, indexZone: zone } : null;
+      return indexStarts(s.name, c) ? { ...s, phase: 'index', index: c, indexZone: zone } : null;
     case 'index':
       if (c === '=' && indexDone(s.index)) return { ...s, phase: 'eq' };
       if (zone === s.indexZone && indexViable(s.index + c)) return { ...s, index: s.index + c };
@@ -200,11 +208,21 @@ function step(s: State, c: string, zone: Zone): State | null {
   }
 }
 
+/** The names and units whose values are never negative: no one writes `R = −1Ω`. */
+const UNSIGNED_NAMES = new Set(['R', 'C', 'L', 'f']);
+const UNSIGNED_UNITS = new Set(['Ω', 'F', 'H', 'Hz']);
+
+/**
+ * Whether a label may end in `s`. A value without a name has a unit or is complex: a bare number
+ * means nothing. A resistance, capacitance, inductance or frequency is not negative.
+ */
 function isDone(s: State): boolean {
   if (s.phase === 'index') return indexDone(s.index);
   if (s.phase === 'unknown') return true;
-  if (s.phase === 'value') return valueDone(s);
-  return false;
+  if (s.phase !== 'value' || !valueDone(s)) return false;
+  if (!s.name && s.part === 'main') return false;
+  const unit = s.part === 'unit' ? WRITTEN.get(s.unit)!.unit : '';
+  return !(s.value.startsWith('−') && (UNSIGNED_UNITS.has(unit) || (s.part === 'main' && UNSIGNED_NAMES.has(s.name))));
 }
 
 const NAME_LATEX: Record<string, string> = { φ: '\\varphi' };
@@ -388,7 +406,9 @@ export function readLabel(strokes: readonly (readonly XY[])[], set: GlyphSet, co
     if (!name || phase !== 'value' || part !== 'unit') return 0;
     return NAME_UNITS[name]?.includes(WRITTEN.get(unit)?.unit ?? '') ? 0 : params.labelAgreement;
   };
-  const done = beams[n].filter((h) => isDone(h.state)).map((h) => ({ ...h, cost: h.cost + agreeing(h) }));
+  // A value named but written without its unit (`f = 1066`) is rarer than one with it.
+  const unitless = (h: Hypothesis) => (h.state.name && h.state.phase === 'value' && h.state.part === 'main' ? params.labelNoUnit : 0);
+  const done = beams[n].filter((h) => isDone(h.state)).map((h) => ({ ...h, cost: h.cost + agreeing(h) + unitless(h) }));
   for (const h of done.sort((a, b) => a.cost - b.cost)) {
     const done = finished(h.state);
     if (seen.has(done.latex)) continue;

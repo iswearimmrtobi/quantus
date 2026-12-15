@@ -28,9 +28,11 @@ const TARGET = { glyph: 0.95, label: 0.9, ms: 30 };
  * Today's numbers on the test split, never to fall below, while the targets are missed: the one
  * template session's glyphs read the other sessions' at 79.8 % top-1 and 93.9 % top-3 (D1's spike:
  * 80.8 % and 93.3 %); without context, 65 of 120 labels read exactly (james 26, tobifrosch 39), 97
- * among the first five; beside the part they were meant for (F1), 71 (31, 40) and 97.
+ * among the first five; beside the part they were meant for (F1), 71 (31, 40) and 97. With F2's
+ * grammar (no `070`, no `P_i`, no bare number, no negative resistance): 68 and 98; at their part 73
+ * (32, 41) and 100.
  */
-const GUARD = { glyphTop1: 0.79, glyphTop3: 0.93, labelExact: 65, labelTop5: 97, atPartExact: 71, atPartTop5: 97 };
+const GUARD = { glyphTop1: 0.79, glyphTop3: 0.93, labelExact: 68, labelTop5: 98, atPartExact: 73, atPartTop5: 100 };
 
 const pct = (x: number) => `${(100 * x).toFixed(1)} %`;
 const meets = (x: number, target: number) => (x >= target ? 'target met' : `target ${pct(target)} missed`);

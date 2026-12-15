@@ -183,6 +183,8 @@ export interface InkParams {
   labelSplitCover: number;
   /** Labels: what a letter or unit the caller expects is cheaper by. */
   labelContext: number;
+  /** Labels: what a named value written without a unit (`f = 1066`) costs over one with it. */
+  labelNoUnit: number;
 }
 
 /** The defaults: RInk's thresholds where it has them; tune them with the corpus. */
@@ -258,4 +260,5 @@ export const INK_PARAMS: InkParams = {
   labelCover: 0.8,
   labelSplitCover: 0.5,
   labelContext: 0.15,
+  labelNoUnit: 0.3,
 };

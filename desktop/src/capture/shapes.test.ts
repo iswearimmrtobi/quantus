@@ -28,8 +28,9 @@ const GUARD = {
   symbol: { recall: 0.945, precision: 0.954 },
   scribble: { recall: 0.5, falseDelete: 0.011 },
   wire: { recall: 0.94, precision: 0.984 },
-  // The arbiter (D6): 9 of the 120 labels of the test split read as a part (target under 1 %).
-  arbiter: { labelsAsPart: 9 },
+  // The arbiter (D6): 9 of the 120 labels of the test split read as a part (target under 1 %); 7
+  // with F2's grammar.
+  arbiter: { labelsAsPart: 7 },
 };
 
 const pct = (x: number) => `${(100 * x).toFixed(1)} %`;

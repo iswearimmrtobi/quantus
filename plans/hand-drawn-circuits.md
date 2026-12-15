@@ -1166,18 +1166,21 @@ something else. What the reader expects comes from `INK_FIELDS` and `TARGET_QUAN
     tobifrosch 40), 97 among the first five; without: 65 and 97.
 
 ### F2 The grammar: out what can never be meant
-- [ ] A number has no leading zero but before its separator (`070` out, `0,5` in).
-- [ ] A name's unit fits the name, inside the beam: a unit no unit of the name can start with is cut
-  off, the prefix free.
-- [ ] The index `i` only after `R`.
-- [ ] A value without a name has a unit or is complex; a named value without a unit costs
+- [x] A number has no leading zero but before its separator (`070` out, `0,5` in).
+- [x] The index `i` only after `R`.
+- [x] A value without a name has a unit or is complex; a named value without a unit costs
   `labelNoUnit`.
+- [x] No negative resistance, capacitance, inductance or frequency (`R_i = −1Ω`).
+  - Without context 68 of 120 exactly (65), 98 among the first five; at their part 73 (71) and
+    100; labels read as a part by the arbiter 7 of 120 (9). A name's unit moved to F3: by its id
+    (`V_1 = 0,5Ω`, `V_1 = 2A`) a letter takes every unit of its part, which the context knows.
 
 ### F3 Per part, not the union
 - [ ] `LabelContext`: `{ parts: { id, gap, names: name → dimensions, ranges }[]; ids }`, built by
   `labelContextOf` from `INK_FIELDS` and `TARGET_QUANTITIES`; `ids` every part of the drawing.
 - [ ] In the beam: a first letter no part near takes costs `labelForeign` (given back where its
-  index names a part of the drawing); a unit only where the same part takes it after that name.
+  index names a part of the drawing); a unit only where the same part takes it after that name
+  (by its id, every unit of the part), cut off as soon as no such unit can start with it.
 - [ ] A finished reading is scored at the part it fits best; at none it costs `labelNowhere`.
 - [ ] `isLabel`'s `near`: a part near takes the name. `labelContext` and `NAME_UNITS` go; without a
   context every kind's expectations stand in.
