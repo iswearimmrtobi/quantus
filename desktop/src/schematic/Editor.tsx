@@ -360,6 +360,23 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
       batch.pen('away');
     }
   };
+  // iPadOS: the Apple Pencil dragged on the canvas would select text elsewhere on the page and take
+  // the stroke from it; refusing its touches keeps the stroke on the canvas. Fingers are left as
+  // they are. React's touch listeners are passive, so this one is set by hand.
+  useEffect(() => {
+    const element = canvas.current;
+    if (!element) return;
+    const pencil = (event: TouchEvent) => {
+      if ([...event.changedTouches].some((touch) => (touch as Touch & { touchType?: string }).touchType === 'stylus')) event.preventDefault();
+    };
+    element.addEventListener('touchstart', pencil, { passive: false });
+    element.addEventListener('touchmove', pencil, { passive: false });
+    return () => {
+      element.removeEventListener('touchstart', pencil);
+      element.removeEventListener('touchmove', pencil);
+    };
+    // The full window puts the canvas elsewhere, a new element.
+  }, [fullscreen.full]);
   // On Linux the page sees no event when the pen leaves its range; the shell says so instead.
   useEffect(() => {
     const changed = () => {

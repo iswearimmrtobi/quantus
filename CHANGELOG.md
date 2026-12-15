@@ -412,6 +412,8 @@ and the versions follow [Semantic Versioning](https://semver.org/).
 
 - Circuit editor: a palm resting on the screen before the pen came near no longer swallows the
   pen's strokes; with the pen down or near, a touch still down is the palm and lets go of the canvas.
+- Circuit editor on the iPad: the Apple Pencil dragged on the canvas no longer selects text elsewhere
+  on the page, which took the stroke away; fingers work as before.
 - Core: comparing circuits, a part left open that is drawn with the value it works out to is no
   longer taken for a given part of the same value (a balanced bridge's sensor beside its R₂).
 - Core in the browser (WebAssembly): the curve sketch, its table and the sampling of a graph no
