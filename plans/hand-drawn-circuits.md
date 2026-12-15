@@ -1206,8 +1206,13 @@ something else. What the reader expects comes from `INK_FIELDS` and `TARGET_QUAN
     104 among the first five; at their part 82 (75) and 105; the arbiter unchanged at 7 and 0.
 
 ### F5 Indices from the drawing
-- [ ] An index naming a part of the drawing is cheaper (`labelIndexKnown`): `V_4` with `V4`, `I_R2`
-  with `R2`, `R_1 = ?` beside `R1`; a quantity's index no part ends in costs a little.
+- [x] An index naming a part of the drawing costs nothing: `V_4` with `V4`, `I_R2` with `R2`,
+  `R_1 = ?` beside `R1`; one reaching a part by its number only (`P_1` at R1) half of
+  `labelIndex`, one naming none (`V_5` where V4 is) all of it. `LabelContext.ids`.
+  - `labelIndex` 0.4 (0.2 read 86, 0.8 read 86). The report's drawing gave `P_9` a power load
+    (a `P` alone names a potentiometer) and its second part an id ending in 0 (`V_0` reached it):
+    fixed. At their part 88 of 120 exactly (82), 106 among the first five; without context
+    unchanged; the arbiter and the editor's time unchanged.
 
 ### F6 Tuning, docs
 - [ ] The new `InkParams` documented with what they were measured at; the other writer and

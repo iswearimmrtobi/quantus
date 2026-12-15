@@ -199,7 +199,8 @@ function namesOf(part: EditorElement): Map<string, string[]> {
  * dimensions its value may have at a part it may mean, as `appliedLabel` places it. Without an
  * index, the parts within reach; with one, any part of the drawing (`U_1` at the part numbered 1,
  * `V_1` at V1), by what that name takes there; its id as a name (`V_1` where V1 is) all the part
- * takes, as `V_1 = 2A` is V1's current. And whether a reading goes to a part at all.
+ * takes, as `V_1 = 2A` is V1's current. And whether a reading goes to a part at all, and the ids an
+ * index may name.
  */
 export function labelContextOf(box: Rect, elements: readonly EditorElement[], options: LabelOptions = { targets: true }): LabelContext {
   const reach = options.reach ?? 3 * GRID;
@@ -224,5 +225,5 @@ export function labelContextOf(box: Rect, elements: readonly EditorElement[], op
   const dimensions = Object.fromEntries(Object.entries(sets).map(([key, set]) => [key, [...set]]));
   const list = [...elements];
   const fits = (label: ParsedLabel) => !('flash' in appliedLabel(label, box, list, { ...options, targets: true, anyOfTie: true }));
-  return { dimensions, fits };
+  return { dimensions, fits, ids: elements.filter(isPart).map((p) => p.id) };
 }

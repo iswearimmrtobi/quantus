@@ -187,6 +187,8 @@ export interface InkParams {
   labelDecade: number;
   /** Labels (F4): what a value costs per significant digit past two (`606W`). */
   labelMantissa: number;
+  /** Labels (F5): what an index costs that names no part of the drawing (`V_5` where V4 is); half where it reaches a part by its number only (`P_1` at R1). */
+  labelIndex: number;
   /** Labels: what a named value written without a unit (`f = 1066`) costs over one with it. */
   labelNoUnit: number;
 }
@@ -266,5 +268,6 @@ export const INK_PARAMS: InkParams = {
   labelNowhere: 0.6,
   labelDecade: 0.3,
   labelMantissa: 0.15,
+  labelIndex: 0.4,
   labelNoUnit: 0.3,
 };

@@ -33,8 +33,9 @@ const TARGET = { glyph: 0.95, label: 0.9, ms: 30 };
  * (32, 41) and 100. With F3's context per part (a unit fits its name, a foreign letter dear, a
  * reading that goes nowhere dearer): 70 and 100; at their part 75 (34, 41) and 101. With F4's
  * sizes (a unit's range, the significant digits): 77 and 104; at their part 82 (36, 46) and 105.
+ * With F5's indices weighed by the drawing's ids: at their part 88 and 106.
  */
-const GUARD = { glyphTop1: 0.79, glyphTop3: 0.93, labelExact: 77, labelTop5: 104, atPartExact: 82, atPartTop5: 105 };
+const GUARD = { glyphTop1: 0.79, glyphTop3: 0.93, labelExact: 77, labelTop5: 104, atPartExact: 88, atPartTop5: 106 };
 
 const pct = (x: number) => `${(100 * x).toFixed(1)} %`;
 const meets = (x: number, target: number) => (x >= target ? 'target met' : `target ${pct(target)} missed`);
@@ -48,6 +49,8 @@ describe('the drawing a corpus label was meant for', () => {
     ['V_3', 'voltageSource', 'V3'],
     ['R_i = 0,5Ω', 'voltageSource', 'V1'],
     ['P = 60kW', 'powerLoad', 'PL1'],
+    ['P_9', 'potentiometer', 'P9'],
+    ['P_6 = ?', 'resistor', 'R6'],
     ['φ = −30°', 'acVoltageSource', 'V1'],
     ['24V', 'voltageSource', 'V1'],
     ['440Hz', 'acVoltageSource', 'V1'],

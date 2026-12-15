@@ -120,6 +120,8 @@ export function drawingFor(text: string, box: Box): EditorElement[] {
   let id: string;
   if (index === 'i') [kind, id] = ['voltageSource', 'V1'];
   else if (/^[A-Z]\d$/.test(index)) [kind, id] = [KIND_OF_NAME[index[0]][0], index];
+  // A `P` alone names a potentiometer (`P_9`); with a value, the power at the part numbered so.
+  else if (name === 'P' && index && !text.includes('=')) [kind, id] = ['potentiometer', `P${index}`];
   else if (name && index && 'UIP'.includes(name)) [kind, id] = ['resistor', `R${index}`];
   else {
     const letter = name || (/[j∠]/.test(right) ? 'Z' : (KIND_OF_UNIT.find(([unit]) => unit.test(right))?.[1] ?? 'R'));
@@ -130,7 +132,8 @@ export function drawingFor(text: string, box: Box): EditorElement[] {
   const x = snap(box.x + box.w / 2);
   return [
     { id, kind, x, y: snap(box.y + box.h + 30), rotation: 0 },
-    { id: other === 'resistor' ? 'R0' : 'C0', kind: other, x, y: snap(box.y - 40), rotation: 0 },
+    // An id no index of the corpus (1 to 9) reaches.
+    { id: other === 'resistor' ? 'R10' : 'C10', kind: other, x, y: snap(box.y - 40), rotation: 0 },
   ] as EditorElement[];
 }
 

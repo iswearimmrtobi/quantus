@@ -59,6 +59,13 @@ describe('a label', () => {
     expect(nowhere[0].parsed.name).not.toBe('R');
   });
 
+  it('weighs an index by the part it names in the drawing (F5)', () => {
+    const prior = (ids: string[]) => readLabel(written('R_1 = ?'), SET, { ids }).find((r) => r.text === 'R_1 = ?')!.prior;
+    expect(prior(['R1'])).toBe(0);
+    expect(prior(['C1'])).toBeCloseTo(SET_PARAMS.labelIndex / 2);
+    expect(prior(['C2'])).toBeCloseTo(SET_PARAMS.labelIndex);
+  });
+
   it('reads no unit that does not fit its name: no one writes U = 10A', () => {
     for (const context of [{}, { dimensions: { U: ['voltage'], I: ['current'] } }]) {
       const read = readLabel(written('U = 10A'), SET, context);

@@ -72,6 +72,8 @@ export interface LabelContext {
   dimensions?: Readonly<Record<string, readonly string[]>>;
   /** Whether a label goes to a part: applied, it sets, targets, asks or names something there. */
   fits?: (label: ParsedLabel) => boolean;
+  /** The ids of the drawing's parts, which an index names (F5). */
+  ids?: readonly string[];
 }
 
 type Zone = 'main' | 'sub';
@@ -486,6 +488,14 @@ export function readLabel(strokes: readonly (readonly XY[])[], set: GlyphSet, co
       }
     }
   }
+  // An index names a part of the drawing: as its id (`R_1`, `I_R2`) for nothing, by its number
+  // (`P_1` at R1) for half, not at all (`V_5` where V4 is) for all of `labelIndex`.
+  const ids = context.ids && new Set(context.ids);
+  const indexCost = ({ name, index }: State) => {
+    if (!ids || !index || index === 'i') return 0;
+    if (ids.has(name + index) || ids.has(index)) return 0;
+    return [...ids].some((id) => new RegExp(`^[A-Za-z]+${index}$`).test(id)) ? params.labelIndex / 2 : params.labelIndex;
+  };
   // A value named but written without its unit (`f = 1066`) is rarer than one with it.
   const unitless = (h: Hypothesis) => (h.state.name && h.state.phase === 'value' && h.state.part === 'main' ? params.labelNoUnit : 0);
   // A unit read to its end fits the name too, not only its start (`uH` begins `uHz`).
@@ -496,7 +506,7 @@ export function readLabel(strokes: readonly (readonly XY[])[], set: GlyphSet, co
       const reading = finished(h.state);
       // A reading that goes to no part is kept, dearer: it becomes a note that says so.
       const nowhere = context.fits && !context.fits(reading.parsed) ? params.labelNowhere : 0;
-      const prior = h.prior + unitless(h) + sizeCost(h.state, params) + nowhere;
+      const prior = h.prior + unitless(h) + sizeCost(h.state, params) + nowhere + indexCost(h.state);
       return { ...reading, cost: h.cost - h.prior + prior, prior, glyphs: h.glyphs };
     });
   const seen = new Set<string>();
