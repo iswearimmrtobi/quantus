@@ -1215,10 +1215,15 @@ something else. What the reader expects comes from `INK_FIELDS` and `TARGET_QUAN
     unchanged; the arbiter and the editor's time unchanged.
 
 ### F6 Tuning, docs
-- [ ] The new `InkParams` documented with what they were measured at; the other writer and
+- [x] The new `InkParams` documented with what they were measured at; the other writer and
   `shapes.test.ts` (labels taken for parts 9/120, parts taken for text 0/222) no worse.
-- [ ] `design/ink.md` §6.2 and §6.3: the expectations and the priors.
-- [ ] Changelog. In `plans/plans.md`, tick stage F.
+  - Both writers gained (beside their part james 31 → 40, tobifrosch 40 → 48); labels taken for
+    parts 7 of 120, parts taken for text 0 of 222.
+- [x] `design/ink.md` §6.6 (new), with §6.2 to §6.5 brought along.
+- [x] Changelog. In `plans/plans.md`, tick stage F.
+  - Open: the manual run in the editor (`C = 10µF` beside a capacitor next to a resistor; `U = 10A`
+    beside a resistor). The rest of the misses are glyphs where both readings make sense
+    (`2,5mH`/`2,5nH`, `U_R7`/`V_R7`): more writers' templates or E2's personal ones.
 
 ## Later
 

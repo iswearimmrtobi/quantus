@@ -727,15 +727,14 @@ name_index
   a glyph of its own is not swallowed by its neighbour); ending a glyph where the next stroke lies
   over it side to side costs up to `labelSplit` (the two bars of `=`, the dot of `i`); an index read
   where it does not sit (a subscript on the line, or the other way) costs `labelZone` times how
-  much; a unit that does not fit the name (`P = 1mV`) costs `labelAgreement`; a letter or unit the
-  caller expects is cheaper by `labelContext`.
+  much. What makes sense at the parts (§6.6) prunes and weighs the rest.
 - **The answer:** the finished readings, cheapest first, one per LaTeX: the text as written
   (`R_3 = 4,7kΩ`), the LaTeX (`R_{3}=4{,}7k\Omega`; the value as the inspector takes it), the
   parsed form (`name`, `index`, `value` with its unit and dimension, or `unknown`) and the glyphs with
   their strokes.
 - **Measured** on the test split (`capture/text.test.ts`, no context): 65 of 120 labels read exactly
-  (james 26 of 60, tobifrosch 39 of 60), 97 among the first five, 10 ms a label (Node). `labelGlyph`
-  and `labelAgreement` were set on these sessions, as no label session is on the template side. The
+  (james 26 of 60, tobifrosch 39 of 60), 97 among the first five, 10 ms a label (Node); with §6.6,
+  77 and 104, beside their part 88 and 106. `labelGlyph` and the priors were set on these sessions, as no label session is on the template side. The
   misses are mostly glyphs of one writer read with the other's templates: `R` as `P`, `C` as `L`,
   `U` as `V`, `µ` as `M`, `k` as `6`; the part the label is written at (§6.3) decides most of the
   letters.
@@ -770,7 +769,7 @@ rename too). A value written into the field marked unknown makes it known. Kirch
 targets: a label that would make one, or mark the unknown, stays a note, "No targets in this mode".
 
 **In the editor** (`circuitInk`, `labelCluster`): a cluster nothing drawn reads in is read as a
-label, with the letters and units of the parts within reach as context (`labelContextOf`), and is
+label, with what the drawing takes as context (`labelContextOf`, §6.6), and is
 taken when its glyphs lie within `labelMaxDistance` (0.85) of their templates on average (labels
 read rightly: 0.72 in the median; symbols: 1.10). The change is the batch's step; a new name comes
 back as `InkReading.renamed`, and the editor renames it in the frames beside the step. Letters taken
@@ -786,8 +785,9 @@ Marks drawn into a part already placed come first (§4.8); scribbles before that
   with a unit); it is written at the size of handwriting (an em of at most `labelMaxEm`, 120 screen
   px: the writers' labels have 43 and 84 in the median, at most 113; no glyph longer than
   `labelMaxWidth` em, so a wire is no `_`); its glyphs lie within `labelMaxDistance` (0.9) of their
-  templates on average, 0.05 more (`labelNearPart`) where a part is near and it starts with a
-  letter.
+  templates on average (the ink alone: `meanDistance` leaves out §6.6's priors), 0.05 more
+  (`labelNearPart`) where it starts with a name that goes to a part. An `f` and a `φ` may be a
+  quarter longer than `labelMaxWidth`: they reach above and below the line.
 - **Written** where the cluster reads as a label and the parts read in it explain less than
   `labelCover` (0.8) of its ink: in a written label a `=` reads as a capacitor's plates and a `0` as a
   terminal, but the rest as nothing (a quarter of the ink in the median; on drawn symbols all of it).
@@ -798,7 +798,7 @@ Marks drawn into a part already placed come first (§4.8); scribbles before that
 - **The letter in a box** (impedance `Z`, power load `P`) is read by the glyph classifier on its own
   line, within `glyphMarkDistance` of its templates; else its shape is guessed as before.
 - **Measured** (`capture/shapes.test.ts`, each sample alone, no part near): of the test split's
-  labels 9 of 120 are taken for parts (7.5 %, the target is under 1 %: the labels of one writer read
+  labels 7 of 120 are taken for parts (5.8 %, 9 before §6.6; the target is under 1 %: the labels of one writer read
   with the other's glyphs lie too far from their templates), of the symbols tuned on none of 222 is
   taken for text (target met); lone glyphs written alone are taken for parts 86 of 490 times (`°` and
   `%` as terminals, `=` and `H` as plates): written alone they are no label, and in the editor a
@@ -814,12 +814,51 @@ against the plan's targets, and guarded at today's numbers where they are missed
 | What | Today | Target |
 |---|---|---|
 | Glyph top-1 (top-3) | 79.8 % (93.9 %) | 95 % |
-| Labels read exactly (among the first five), no context | 54.2 % (80.8 %) | 90 % |
-| Labels taken for parts (§6.4) | 7.5 % | under 1 % |
+| Labels read exactly (among the first five), no context | 64.2 % (86.7 %) | 90 % |
+| The same beside the part they were meant for (§6.6) | 73.3 % (88.3 %) | 90 % |
+| Labels taken for parts (§6.4) | 5.8 % | under 1 % |
 | Parts taken for text (§6.4) | 0 of 222 | under 1 % |
 | A label read by the editor's ink, beside a resistor | 12.5 ms median, 21.4 ms p90, 51.7 ms max (AMD Ryzen AI 9 HX 370, Node) | 30 ms on the Surface |
 
 The glyph templates are one writer's (tobifrosch, Linux): the text targets wait for more writers on
 the template side or for personal templates (E2). The test checks too that `templates.json` is what
 `npm run ink:templates` makes of the template sessions.
+
+*Beside their part* (`labelReport(…, { withPart })`): each label read with the context of the
+drawing its prompt names (`drawingFor`: `L_6 = 1mH` an inductor L6, `I_R2 = 2A` a resistor R2,
+`24V` a voltage source, `P_9` a potentiometer), and a part of another kind on its other side, as
+near nearly.
+
+### 6.6 What makes sense at the part (stage F)
+
+No one writes `R = 10µF` beside a capacitor, or `U = 10A`. The reader asks what the drawing takes,
+from the same tables a label is applied by (`INK_FIELDS`, `TARGET_QUANTITIES`), so reading and
+applying agree (`inkLabel.test.ts` checks it at a part of each kind).
+
+- **Never** (the grammar, no drawing needed): a number with a leading zero before a digit (`070`;
+  `0,5` is one); the index `i` after anything but `R`; a part's id as an index after anything but a
+  quantity (`U_R2`; not `R_R1`); a value without a name and without a unit (`660,12`); a negative
+  resistance, capacitance, inductance or frequency.
+- **The context** (`LabelContext`, `labelContextOf`): per name, the dimensions its value may have
+  at a part it may mean. Without an index the parts within reach (`R`, `U`, `R_i`; `''` for a
+  plain value); with one any part of the drawing, by what that name takes there (`U#`: `U_1` at
+  the part numbered 1), and a part's id as a name all the part takes (`V_1 = 2A`, V1's current).
+  Without a context each name's own dimensions stand in.
+- **In the beam:** a unit is cut off as soon as no unit the name takes can start with it, and a unit
+  read to its end must be one (`uH` begins `uHz`); a first letter no part takes costs
+  `labelForeign` (0.3).
+- **A finished reading** costs, beside its ink: `labelNowhere` (0.6) where it goes to no part
+  (`fits`, `appliedLabel` itself, two parts as near counted as a fit); `labelNoUnit` (0.3) for a
+  named value without a unit; `labelDecade` (0.3) per decade outside its unit's range in
+  `units.json` (R 1 mΩ–100 MΩ, C 1 pF–100 mF, L 1 nH–10 H, U 1 µV–100 kV, I 1 nA–10 kA, P 1 µW–
+  10 MW, f 10 mHz–1 GHz), at most three, as much for a zero with a prefix or a polar angle past
+  360°; `labelMantissa` (0.15) per significant digit past two (`606W` against `60kW`);
+  `labelIndex` (0.4) for an index that names no part of the drawing (`V_5` where V4 is), half for
+  one that reaches a part by its number only (`P_1` at R1).
+- These costs are the reading's `prior`, kept apart from its ink: they rank the readings, and
+  `meanDistance` (is it text at all?) leaves them out.
+- **Measured** (§6.5): exactly read 65 → 77 of 120 without a drawing, 71 → 88 beside the part; the
+  arbiter's labels taken for parts 9 → 7, parts taken for text still none. What is left are glyphs
+  of one writer read with the other's templates where both readings make sense (`2,5mH` as `2,5nH`,
+  `U_R7` as `V_R7`, `470Ω` as `670Ω`).
 

@@ -110,8 +110,9 @@ trained on our own stroke corpus. Plan and checklist in [hand-drawn-circuits.md]
   (glyph top-1 79.8 % for 95 %, labels read exactly 54 % for 90 %, labels taken for parts 7.5 % for
   1 %); more writers' `glyphs` sessions on the template side, or the personal templates of E2.
 - [ ] Stage E: alternatives, personal templates, eraser and scribble-delete, docs (E1–E4).
-- [ ] Stage F: labels read by what makes sense at the part: per-part letters and units, magnitudes,
-  the drawing's ids (F1–F6).
+- [x] Stage F: labels read by what makes sense at the part: per-part letters and units, magnitudes,
+  the drawing's ids (F1–F6). Labels beside their part read exactly 73.3 % (59.2 %), 64.2 % without
+  (54.2 %). Open: the manual run in the editor.
 
 ## 9. Later
 

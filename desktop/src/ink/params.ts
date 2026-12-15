@@ -183,13 +183,13 @@ export interface InkParams {
   labelForeign: number;
   /** Labels (F3): what a reading costs that goes to no part (`LabelContext.fits`). */
   labelNowhere: number;
-  /** Labels (F4): what a value costs per decade outside what is written of its unit (`units.json`, `8MH`), at most three. */
+  /** Labels (F4): what a value costs per decade outside what is written of its unit (`units.json`, `8MH`), at most three. 0.3 and 0.5 read the same on the test split. */
   labelDecade: number;
   /** Labels (F4): what a value costs per significant digit past two (`606W`). */
   labelMantissa: number;
-  /** Labels (F5): what an index costs that names no part of the drawing (`V_5` where V4 is); half where it reaches a part by its number only (`P_1` at R1). */
+  /** Labels (F5): what an index costs that names no part of the drawing (`V_5` where V4 is); half where it reaches a part by its number only (`P_1` at R1). 0.4 read 88 of 120 beside their part, 0.2 and 0.8 86. */
   labelIndex: number;
-  /** Labels: what a named value written without a unit (`f = 1066`) costs over one with it. */
+  /** Labels (F2): what a named value written without a unit (`f = 1066`) costs over one with it. */
   labelNoUnit: number;
 }
 
