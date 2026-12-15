@@ -37,6 +37,31 @@ impl Engine {
         self.with(|store| store.settings.language)
     }
 
+    /// Loads the settings and the sessions kept in `dir` and saves them there from now on: what
+    /// the app does with its config directory, and the web dev server (`quantus-web`) with its own.
+    pub fn persist_in(&self, dir: &Path) {
+        self.restore_settings_from(dir);
+        self.restore_sessions_from(dir);
+    }
+
+    /// `settings.json` in `dir`; a broken file is reported and replaced by the defaults.
+    fn restore_settings_from(&self, dir: &Path) {
+        let path = dir.join("settings.json");
+        let settings = load_settings(&path).unwrap_or_else(|error| {
+            eprintln!("Quantus: ignoring {}: {error}", path.display());
+            Settings::default()
+        });
+        self.with(|store| store.settings = settings);
+        let _ = self.settings_file.set(path);
+    }
+
+    /// `sessions/` in `dir`. After the settings: reading a session evaluates its variables with them.
+    fn restore_sessions_from(&self, dir: &Path) {
+        let dir = dir.join("sessions");
+        self.with(|store| load_sessions(&dir, store));
+        let _ = self.sessions_dir.set(dir);
+    }
+
     fn with<T>(&self, f: impl FnOnce(&mut SessionStore) -> T) -> T {
         // A poisoned lock only means an earlier command panicked; the store itself is intact.
         let mut store = self
@@ -95,10 +120,7 @@ pub fn load_sessions(dir: &Path, store: &mut SessionStore) {
 /// [`restore_settings`]: reading a session evaluates its variables with the settings.
 pub fn restore_sessions<R: Runtime>(app: &AppHandle<R>) {
     let Ok(dir) = app.path().app_config_dir() else { return };
-    let dir = dir.join("sessions");
-    let engine = app.state::<Engine>();
-    engine.with(|store| load_sessions(&dir, store));
-    let _ = engine.sessions_dir.set(dir);
+    app.state::<Engine>().restore_sessions_from(&dir);
 }
 
 /// Reads the settings file; a missing file means the defaults.
@@ -128,14 +150,7 @@ pub fn restore_settings<R: Runtime>(app: &AppHandle<R>) {
         eprintln!("Quantus: no config directory, settings will not be saved");
         return;
     };
-    let path = dir.join("settings.json");
-    let settings = load_settings(&path).unwrap_or_else(|error| {
-        eprintln!("Quantus: ignoring {}: {error}", path.display());
-        Settings::default()
-    });
-    let engine = app.state::<Engine>();
-    engine.with(|store| store.settings = settings);
-    let _ = engine.settings_file.set(path);
+    app.state::<Engine>().restore_settings_from(&dir);
 }
 
 #[derive(Serialize)]
