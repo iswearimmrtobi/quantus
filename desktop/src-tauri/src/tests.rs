@@ -730,3 +730,123 @@ fn a_circuit_file_may_carry_a_flipped_current() {
     );
 }
 
+
+/// A circuit in which `latex` is the field that takes `dimension` (a dimension of the ink's
+/// `units.json`), the rest fixed: solving it parses the field and checks its unit.
+fn circuit_taking(dimension: &str, latex: &str) -> Value {
+    let dc = |part: Value| json!({ "nodes": [0, 1], "elements": [{ "id": "V1", "kind": "voltageSource", "a": 1, "b": 0, "u": "10V" }, part] });
+    let ac = |part: Value| json!({ "nodes": [0, 1], "elements": [{ "id": "V1", "kind": "acVoltageSource", "a": 1, "b": 0, "u": "1V", "f": "50Hz" }, part] });
+    let resistor = json!({ "id": "R1", "kind": "resistor", "a": 1, "b": 0, "r": "1k\\Omega" });
+    match dimension {
+        "voltage" => json!({ "nodes": [0, 1], "elements": [{ "id": "V1", "kind": "voltageSource", "a": 1, "b": 0, "u": latex }, resistor] }),
+        "current" => json!({ "nodes": [0, 1], "elements": [{ "id": "I1", "kind": "currentSource", "a": 1, "b": 0, "i": latex }, resistor] }),
+        "power" => dc(json!({ "id": "PL1", "kind": "powerLoad", "a": 1, "b": 0, "p": latex })),
+        "resistance" => dc(json!({ "id": "R1", "kind": "resistor", "a": 1, "b": 0, "r": latex })),
+        "capacitance" => ac(json!({ "id": "C1", "kind": "capacitor", "a": 1, "b": 0, "c": latex })),
+        "inductance" => ac(json!({ "id": "L1", "kind": "inductor", "a": 1, "b": 0, "l": latex })),
+        "impedance" => ac(json!({ "id": "Z1", "kind": "impedance", "a": 1, "b": 0, "z": latex })),
+        "frequency" => json!({ "nodes": [0, 1], "elements": [{ "id": "V1", "kind": "acVoltageSource", "a": 1, "b": 0, "u": "1V", "f": latex }, resistor] }),
+        "angle" => json!({ "nodes": [0, 1], "elements": [{ "id": "V1", "kind": "acVoltageSource", "a": 1, "b": 0, "u": "1V", "f": "50Hz", "phase": latex }, resistor] }),
+        "ratio" => json!({
+            "nodes": [0, 1, 2],
+            "elements": [
+                { "id": "V1", "kind": "voltageSource", "a": 1, "b": 0, "u": "10V" },
+                { "id": "P1", "kind": "potentiometer", "a": 1, "b": 0, "wiper": 2, "rTotal": "1k\\Omega", "position": latex },
+                { "id": "R1", "kind": "resistor", "a": 2, "b": 0, "r": "1k\\Omega" },
+            ],
+        }),
+        other => panic!("no field takes the dimension {other}"),
+    }
+}
+
+/// A label's value as the ink writes it into a field (`label.ts`, `valueOf`): `4,7kΩ` → `4{,}7k\Omega`.
+fn ink_latex(value: &str) -> String {
+    let chars: Vec<char> = value.chars().collect();
+    let mut out = String::new();
+    for (k, &c) in chars.iter().enumerate() {
+        let after_digit = k > 0 && chars[k - 1].is_ascii_digit();
+        match c {
+            ',' => out.push_str("{,}"),
+            '−' => out.push('-'),
+            '∠' => out.push_str("\\angle "),
+            'Ω' => out.push_str("\\Omega"),
+            'µ' => out.push_str("\\mu "),
+            'u' if after_digit => out.push_str("\\mu "),
+            '%' => out.push_str("\\%"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// The dimension of a label's value: by its name's letter, or else by how it ends.
+fn ink_dimension(name: Option<&str>, value: &str) -> &'static str {
+    match name.and_then(|n| n.chars().next()) {
+        Some('U' | 'V' | 'E') => "voltage",
+        Some('I') => "current",
+        Some('P') => "power",
+        Some('R') => "resistance",
+        Some('C') => "capacitance",
+        Some('L') => "inductance",
+        Some('Z') => "impedance",
+        Some('f') => "frequency",
+        Some('φ') => "angle",
+        _ if value.contains('∠') || value.ends_with('j') => "impedance",
+        _ if value.ends_with("Hz") => "frequency",
+        _ if value.ends_with('°') => "angle",
+        _ if value.ends_with('V') => "voltage",
+        _ if value.ends_with('A') => "current",
+        _ if value.ends_with('W') => "power",
+        _ if value.ends_with('Ω') => "resistance",
+        _ if value.ends_with('F') => "capacitance",
+        _ if value.ends_with('H') => "inductance",
+        _ => panic!("no dimension for {value}"),
+    }
+}
+
+/// Ink and engine agree (plans/hand-drawn-circuits.md D4): every unit of the label grammar, with
+/// every prefix it takes, and the value of every label of the corpus' `labels` script, written as
+/// the ink writes it, is read by the engine in the field of its dimension; and a value of another
+/// dimension is refused there, so the check means something.
+#[test]
+fn ink_units_parse_in_the_engine() {
+    let w = window();
+    let solves = |dimension: &str, latex: &str| invoke(&w, "solve_circuit", json!({ "request": circuit_taking(dimension, latex) }));
+    let units: Value = serde_json::from_str(include_str!("../../src/ink/units.json")).unwrap();
+    let prefixes = units["prefixes"].as_object().unwrap();
+    for (unit, info) in units["units"].as_object().unwrap() {
+        let dimension = info["dimension"].as_str().unwrap();
+        let latex = info["latex"].as_str().unwrap();
+        let mut written = vec![format!("2{latex}")];
+        if info["prefixed"].as_bool().unwrap() {
+            written.extend(prefixes.values().map(|p| format!("2{}{latex}", p.as_str().unwrap())));
+        }
+        for value in written {
+            if let Err(error) = solves(dimension, &value) {
+                panic!("{unit}: {value} as {dimension}: {error}");
+            }
+        }
+        let other = if dimension == "voltage" { "2A" } else { "2V" };
+        assert!(solves(dimension, other).is_err(), "{dimension} takes {other}");
+    }
+    let script: Value = serde_json::from_str(include_str!("../../../test/ink/scripts/labels.json")).unwrap();
+    let mut checked = 0;
+    for prompt in script["prompts"].as_array().unwrap() {
+        let text = prompt["text"].as_str().unwrap();
+        let (name, value) = match text.split_once(" = ") {
+            Some((name, value)) => (Some(name), value),
+            None if text.contains('_') => continue,
+            None => (None, text),
+        };
+        if value == "?" {
+            continue;
+        }
+        let dimension = ink_dimension(name, value);
+        let latex = ink_latex(value);
+        if let Err(error) = solves(dimension, &latex) {
+            panic!("{text}: {latex} as {dimension}: {error}");
+        }
+        checked += 1;
+    }
+    assert!(checked >= 30, "{checked} label values");
+}

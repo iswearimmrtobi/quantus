@@ -1034,9 +1034,14 @@ of this was measured.
     without context: 65 of 120 read exactly, 97 among the first five (`capture/text.test.ts`, §6.2).
 
 ### D4 Agreement with the engine
-- [ ] `desktop/src/ink/units.json`: the grammar's units and prefixes, with their dimensions.
-- [ ] `tests.rs` `ink_units_parse_in_the_engine`: every prefixed unit and the sample labels go
+- [x] `desktop/src/ink/units.json`: the grammar's units and prefixes, with their dimensions.
+  - Landed with D3, which reads it.
+- [x] `tests.rs` `ink_units_parse_in_the_engine`: every prefixed unit and the sample labels go
   through `quantus_core` with the dimension checked.
+  - Through `solve_circuit`, as the editor's fields go: each value in the field of a small circuit
+    that takes its dimension (`%` as a potentiometer's position, `°` as a phase, complex and polar
+    values as an impedance), and a value of another dimension refused there. The labels are those
+    of `test/ink/scripts/labels.json`, written as `valueOf` writes them.
 
 ### D5 Applying labels
 - [ ] `INK_FIELDS` in `model.ts`, typed against `FIELDS`.

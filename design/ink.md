@@ -740,3 +740,8 @@ name_index
   `U` as `V`, `µ` as `M`, `k` as `6`; the part the label is written at (§6.3) decides most of the
   letters.
 
+**Units** (`src/ink/units.json`): the prefixes `p n µ u m k M G` (`u` is written as `\mu`) and the
+units `V A W Ω F H Hz` (prefixed), `°` and `%` (not), each with its dimension. `tests.rs`
+(`ink_units_parse_in_the_engine`) puts every one, with every prefix, and the values of the `labels`
+script into the field of a circuit that takes its dimension and solves it (D4).
+
