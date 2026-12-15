@@ -697,3 +697,46 @@ every class, for top-1, top-3 and the time per glyph (Node, the development mach
   the n-best list matters more than its first entry. A trained net (Later) only if the label targets
   are missed.
 
+### 6.2 Labels (`src/ink/label.ts`, D3)
+
+A label is read as a whole, against its grammar:
+
+```
+[name[_index]] = value
+name[_index] = ?
+value
+name_index
+```
+
+- **The line:** of the strokes at least half as tall as the tallest, the upper median of their
+  bottoms is the baseline (subscripts and descenders sit lower, so a tie goes to the higher), and
+  the em is the larger of the median top's distance to it and their median height. On the label
+  sessions the baseline lands within 0.15 em of the drawn line in the median, 0.3 em in nine of ten.
+- **Glyphs:** the strokes in x order (by their boxes' middles); a glyph is one to four strokes in a
+  row (`labelMaxStrokes`) that overlap side to side or nearly (`labelJoin`, em) and, past one
+  stroke, are at most `labelMaxWidth` em wide. Each is read against every template on the main line
+  and, where it could be a subscript (its middle low, under 0.9 em tall), also on its own line
+  (its bottom the baseline, its height the em).
+- **The grammar** is a state machine over the characters: a name letter (`U V E I P R C L Z f φ`), an
+  index (digits, a part's letter and digits, or `i`) written as a subscript, after `_`, or on the
+  line, `=`, then `?` or a value. A value is a number (a sign, a decimal comma or point) with a
+  prefix and unit from `units.json`, `%`, a complex number `a±bj` (with `Ω` after it, optionally) or
+  `bj`, or a polar one `a∠b°`.
+- **The search:** a beam (`labelBeam` hypotheses per stroke, one per grammar state) over the
+  segmentations. A glyph costs its distance plus `labelGlyph` (−0.8: below zero, so a stroke read as
+  a glyph of its own is not swallowed by its neighbour); ending a glyph where the next stroke lies
+  over it side to side costs up to `labelSplit` (the two bars of `=`, the dot of `i`); an index read
+  where it does not sit (a subscript on the line, or the other way) costs `labelZone` times how
+  much; a unit that does not fit the name (`P = 1mV`) costs `labelAgreement`; a letter or unit the
+  caller expects is cheaper by `labelContext`.
+- **The answer:** the finished readings, cheapest first, one per LaTeX: the text as written
+  (`R_3 = 4,7kΩ`), the LaTeX (`R_{3}=4{,}7k\Omega`; the value as the inspector takes it), the
+  parsed form (`name`, `index`, `value` with its unit and dimension, or `unknown`) and the glyphs with
+  their strokes.
+- **Measured** on the test split (`capture/text.test.ts`, no context): 65 of 120 labels read exactly
+  (james 26 of 60, tobifrosch 39 of 60), 97 among the first five, 10 ms a label (Node). `labelGlyph`
+  and `labelAgreement` were set on these sessions, as no label session is on the template side. The
+  misses are mostly glyphs of one writer read with the other's templates: `R` as `P`, `C` as `L`,
+  `U` as `V`, `µ` as `M`, `k` as `6`; the part the label is written at (§6.3) decides most of the
+  letters.
+

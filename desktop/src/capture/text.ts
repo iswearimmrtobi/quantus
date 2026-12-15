@@ -4,6 +4,7 @@
  */
 
 import { readGlyph, templateOf, type GlyphSet, type GlyphTemplate, type Line } from '../ink/glyphs';
+import { latexOfText, readLabel } from '../ink/label';
 import { boxOf, type Stroke } from '../ink/strokes';
 import { strokesOf, type CorpusFile, type Sample } from './corpus';
 
@@ -65,4 +66,33 @@ export function glyphReport(files: readonly CorpusFile[], set: GlyphSet): GlyphR
   }
   const ms = samples.length ? (performance.now() - start) / samples.length : 0;
   return { of, top1, top3, confusions: [...confusions].sort((a, b) => b[1] - a[1]), ms };
+}
+
+/** How the labels of some sessions read: exactly (the first reading's LaTeX is the prompt's), and among the first five. */
+export interface LabelReport {
+  of: number;
+  exact: number;
+  top5: number;
+  /** `wanted → read`, for the ones not read exactly. */
+  misses: string[];
+  /** ms a label. */
+  ms: number;
+}
+
+/** Each label sample of `files` read against `set`, without context. */
+export function labelReport(files: readonly CorpusFile[], set: GlyphSet): LabelReport {
+  const report: LabelReport = { of: 0, exact: 0, top5: 0, misses: [], ms: 0 };
+  const start = performance.now();
+  for (const file of files)
+    for (const sample of file.samples) {
+      if (sample.skipped || !sample.strokes.length || sample.prompt.type !== 'label') continue;
+      const read = readLabel(strokesOf(sample), set);
+      const want = latexOfText(sample.prompt.text ?? '');
+      report.of++;
+      if (read[0]?.latex === want) report.exact++;
+      else report.misses.push(`${sample.prompt.text} → ${read[0]?.text ?? '(none)'}`);
+      if (read.slice(0, 5).some((r) => r.latex === want)) report.top5++;
+    }
+  report.ms = report.of ? (performance.now() - start) / report.of : 0;
+  return report;
 }

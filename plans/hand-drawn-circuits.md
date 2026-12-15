@@ -1021,11 +1021,17 @@ of this was measured.
     the file against the TypeScript and guards the test split at 79.8 % top-1, 93.9 % top-3.
 
 ### D3 Labels (`ink/label.ts`)
-- [ ] Segmentation: 1–3 strokes per glyph, in x order. A subscript is found by size and baseline.
-- [ ] A beam search with the grammar (width in `InkParams`).
-- [ ] Context from the caller: the expected letters and units, which raise their scores.
-- [ ] Output: LaTeX, plus the parsed form `{ name?, index?, value? | unknown }`.
-- [ ] Tests with the corpus labels.
+- [x] Segmentation: 1–3 strokes per glyph, in x order. A subscript is found by size and baseline.
+- [x] A beam search with the grammar (width in `InkParams`).
+- [x] Context from the caller: the expected letters and units, which raise their scores.
+- [x] Output: LaTeX, plus the parsed form `{ name?, index?, value? | unknown }`.
+- [x] Tests with the corpus labels.
+  - Landed as `readLabel(strokes, set, context)`: up to 4 strokes a glyph (`E`, `H`), the line
+    estimated from the tall strokes, a grammar state machine, and costs for a glyph, a split
+    through overlapping strokes, an index off its zone, and a unit that does not fit its name
+    (`InkParams.label*`). The units and prefixes went into `ink/units.json` already (D4's first
+    box). `latexOfText` turns a prompt into the LaTeX a reading is compared by. On the test split,
+    without context: 65 of 120 read exactly, 97 among the first five (`capture/text.test.ts`, §6.2).
 
 ### D4 Agreement with the engine
 - [ ] `desktop/src/ink/units.json`: the grammar's units and prefixes, with their dimensions.

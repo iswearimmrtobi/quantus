@@ -146,6 +146,24 @@ export interface InkParams {
   glyphDirected: number;
   /** Glyphs: the weight of the line context (size and place on the line, in em) against the map. */
   glyphContext: number;
+  /** Labels: a glyph is at most this many strokes. */
+  labelMaxStrokes: number;
+  /** Labels: strokes this far apart side to side (em) may still be one glyph. */
+  labelJoin: number;
+  /** Labels: a glyph is at most this wide, em. */
+  labelMaxWidth: number;
+  /** Labels: the beam's width, hypotheses kept at each stroke. */
+  labelBeam: number;
+  /** Labels: what each glyph costs on top of its distance; more favours fewer, bigger glyphs. */
+  labelGlyph: number;
+  /** Labels: what it costs to read two strokes as two glyphs where the second lies wholly over the first side to side (`=`, `i`, `%`). */
+  labelSplit: number;
+  /** Labels: what an index costs that does not sit where it is read (a subscript read on the line, or the other way). */
+  labelZone: number;
+  /** Labels: what a value costs whose unit does not fit its name (`P = 1mV`). */
+  labelAgreement: number;
+  /** Labels: what a letter or unit the caller expects is cheaper by. */
+  labelContext: number;
 }
 
 /** The defaults: RInk's thresholds where it has them; tune them with the corpus. */
@@ -206,4 +224,13 @@ export const INK_PARAMS: InkParams = {
   glyphMinSize: 0.15,
   glyphDirected: 0.5,
   glyphContext: 0.2,
+  labelMaxStrokes: 4,
+  labelJoin: 0.15,
+  labelMaxWidth: 1.6,
+  labelBeam: 24,
+  labelGlyph: -0.8,
+  labelSplit: 0.5,
+  labelZone: 0.5,
+  labelAgreement: 0.5,
+  labelContext: 0.15,
 };

@@ -1,0 +1,23 @@
+{
+  "prefixes": {
+    "p": "p",
+    "n": "n",
+    "µ": "\\mu ",
+    "u": "\\mu ",
+    "m": "m",
+    "k": "k",
+    "M": "M",
+    "G": "G"
+  },
+  "units": {
+    "V": { "latex": "V", "dimension": "voltage", "prefixed": true },
+    "A": { "latex": "A", "dimension": "current", "prefixed": true },
+    "W": { "latex": "W", "dimension": "power", "prefixed": true },
+    "Ω": { "latex": "\\Omega", "dimension": "resistance", "prefixed": true },
+    "F": { "latex": "F", "dimension": "capacitance", "prefixed": true },
+    "H": { "latex": "H", "dimension": "inductance", "prefixed": true },
+    "Hz": { "latex": "Hz", "dimension": "frequency", "prefixed": true },
+    "°": { "latex": "°", "dimension": "angle", "prefixed": false },
+    "%": { "latex": "\\%", "dimension": "ratio", "prefixed": false }
+  }
+}
