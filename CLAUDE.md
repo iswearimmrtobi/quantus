@@ -35,6 +35,7 @@ cargo clippy --workspace --all-targets
 cd desktop && npm run typecheck
 cd desktop && npm test           # Vitest, the editors' pure modules
 cd desktop && npm run dev        # app with hot reload
+cd desktop && npm run web        # the app in a browser (engine over HTTP, dev only)
 cd desktop && npm run android:dev  # Android app (needs the SDK and NDK, see building.md)
 cargo run --release -p quantus-core --example run_cases   # the generated test set
 ```

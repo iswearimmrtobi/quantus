@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "tauri dev",
     "dev:renderer": "vite",
+    "web": "node scripts/web.mjs",
     "build:renderer": "vite build",
     "capture": "vite --host --port 5175 --open /capture.html",
     "capture:build": "vite build --config vite.capture.config.ts",

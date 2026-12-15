@@ -23,6 +23,7 @@ cd desktop
 npm install              # once; also copies the MathLive fonts to public/fonts
 npm run dev              # Vite dev server + Tauri window with hot reload
 npm run dev:renderer     # only the renderer in a browser, without the Tauri shell
+npm run web              # the whole app in a browser, see below
 npm run typecheck        # check the TypeScript
 npm run bundle           # build the packages
 npm run bundle:appimage  # only the AppImage (Linux)
@@ -32,6 +33,17 @@ npm run bundle:msi       # only the .msi (Windows)
 :::tip
 `npm install` has to run in `desktop/`, not in the repository root.
 :::
+
+### Web dev mode
+
+`npm run web` runs the app in any browser at `http://localhost:5173`, and `npm run web -- --host`
+also makes it reachable on the LAN, from a phone or tablet for example. A small engine server,
+`quantus-web` (`desktop/src-tauri/src/web.rs`, built with the `web` feature), answers on port
+5180. Vite forwards `/api` to it. It passes each call through the app's own Tauri commands on
+Tauri's mock runtime, so every command behaves as in the app. The settings and sessions are kept
+in `desktop/.web-data/`, apart from the app's. Circuit and logic files are downloaded and opened
+through the browser. This mode is only for development: anyone who can reach the server can use
+the engine.
 
 The number crates are compiled with `opt-level = 3` even in debug builds (see the root
 `Cargo.toml`); without that, integrals and the golden tests are several times slower.

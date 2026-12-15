@@ -45,6 +45,7 @@ pub fn main() {
         eprintln!("quantus-web: cannot listen on {address}: {error}");
         std::process::exit(1);
     });
+    let _ = std::fs::create_dir_all(&data);
     let data = data.canonicalize().unwrap_or(data);
     println!("quantus-web: engine on http://{address}/api, data in {}", data.display());
 
