@@ -143,7 +143,10 @@ and print what they read:
 - `src/capture/live.test.ts`: the still circuits and the live sessions, by parts and nets, with
   the nets read otherwise and the open pins under each;
 - `src/capture/composed.test.ts`: the circuits of `test/circuits/` drawn from each writer's
-  recorded symbols.
+  recorded symbols;
+- `src/capture/shapes.test.ts`: the shape report, precision and recall of symbols (per kind),
+  scribbles and wires; the test sessions of `test/ink/split.json` are held to the targets of the
+  plan, the sessions tuned on and the composed circuits to today's numbers.
 
 Each guards its totals, so a change may not read fewer. The thresholds in `src/ink/params.ts` can
 be searched on one writer and checked on the others:

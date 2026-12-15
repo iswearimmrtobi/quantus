@@ -627,3 +627,26 @@ recogniser in use (batches, pauses, a part's lead read before its body), not onl
   join their ends and what lies on them). `isRight`: every part, none extra, every net.
 - **Replayed** (`replayed`): the reads applied again with today's recogniser; `live.test.ts`
   prints the score next to the verdict and the score at recording.
+
+### 5.4 The shape report (`src/capture/shapes.ts`, `shapes.test.ts`)
+
+Precision and recall per class, printed per side of `test/ink/split.json`:
+
+- **Symbol** (`symbolReport`): each `symbol` and `shape` sample read alone, its first reading
+  against its prompt's kind (a dot or scribble should read as none), per kind and in all. Texts
+  (`glyph`, `label`) read as a part are counted apart, as the arbiter's (D6).
+- **Scribble** (`scribbleReport`): a sample is one where a stroke is (`isScratch`); the `scribble`
+  prompts against every other sample. The others read as one are the false deletes, an upper
+  bound: the editor deletes only what a scribble covers.
+- **Wire** (`wireReport`): the composed circuits drawn in order (§4.8) and read as the editor reads
+  them, each stroke by what its cluster last made (the ghosts' ids, §4.2): a wire's stroke is read
+  where its cluster made or changed a wire, and a part's counts against wires where its cluster
+  made wires and no part.
+
+The test split is held to the targets (symbol 95 %, wire 98 %, scribble false delete under 1 %) for
+what it holds; it holds only texts so far, so only the false deletes are measured there (0 of 610).
+The sessions tuned on and the composed circuits (drawn from them) are guarded at today's numbers:
+symbols 94.6 % read, 95.5 % precise (inductors 79 %, the lowest); scribbles 3 of 6 read, 5 false
+(battery plates drawn back and forth, a box's fill), none of the fills drawn into a resistor
+covers enough of it to delete it; wires 94.0 % and 98.7 % read, 99.1 % and 98.4 % precise (james,
+tobifrosch). A writer's `symbols` session on the test side is what will measure symbols.

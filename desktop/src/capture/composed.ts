@@ -355,6 +355,8 @@ export interface MarksBatch {
 export interface InOrder {
   strokes: Stroke[];
   batches: (number[] | MarksBatch)[];
+  /** The strokes that drew wires (indices); the rest drew parts and their marks. */
+  wires: number[];
 }
 
 /**
@@ -371,9 +373,11 @@ export function composedInOrder(target: readonly EditorElement[], samples: reado
   const eager = rnd() < 0.5;
   const strokes: Stroke[] = [];
   const batches: (number[] | MarksBatch)[] = [];
+  const wires: number[] = [];
   let t0 = 0;
-  const emit = (batch: Stroke[]) => {
+  const emit = (batch: Stroke[], wire = false) => {
     if (!batch.length) return;
+    if (wire) wires.push(...batch.map((_, k) => strokes.length + k));
     const first = batch[0][0].t;
     batches.push(batch.map((stroke) => {
       strokes.push(stroke.map((p) => ({ ...p, t: p.t - first + t0 })));
@@ -393,7 +397,7 @@ export function composedInOrder(target: readonly EditorElement[], samples: reado
         if (eager ? !a && !b : !a || !b) continue;
         left.splice(left.indexOf(wire), 1);
         const stroke = drawn.strokes[wire.stroke];
-        emit([a ? stroke : reversed(stroke)]);
+        emit([a ? stroke : reversed(stroke)], true);
         paths.push(wire.path);
         progress = true;
       }
@@ -406,8 +410,8 @@ export function composedInOrder(target: readonly EditorElement[], samples: reado
     wiresNow();
     if (apart) batches.push({ local: part.local!, u: part.u!, near: part.centre! });
   }
-  for (const wire of left) emit([drawn.strokes[wire.stroke]]);
-  return { strokes, batches };
+  for (const wire of left) emit([drawn.strokes[wire.stroke]], true);
+  return { strokes, batches, wires };
 }
 
 /** A circuit file by name. */

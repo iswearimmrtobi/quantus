@@ -104,7 +104,8 @@ trained on our own stroke corpus. Plan and checklist in [hand-drawn-circuits.md]
 - [x] Stage A: values on the canvas, typed targets, ink notes (A1–A4). Open: the manual check of
   the label room in A1.
 - [ ] Stage B: touch gestures, pen input, ink notes, the capture app and the first corpus (B1–B7).
-- [ ] Stage C: shapes (C1–C7).
+- [x] Stage C: shapes (C1–C7). Open: the manual pen run of C4d, a `symbols` session on the test
+  side of the split (C7).
 - [ ] Stage D: text (D1–D7).
 - [ ] Stage E: alternatives, personal templates, eraser and scribble-delete, docs (E1–E4).
 
