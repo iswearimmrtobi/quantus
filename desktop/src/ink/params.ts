@@ -140,6 +140,12 @@ export interface InkParams {
    * parts are about half the size hands draw symbols at (the writers' 2 to 3), so the marks too.
    */
   markZoom: number;
+  /** Glyphs: a glyph's box is scaled as if it were at least this fraction of the em, so a dot stays a dot. */
+  glyphMinSize: number;
+  /** Glyphs: the weight of the directed half of the map (which way a stroke runs) against the undirected. */
+  glyphDirected: number;
+  /** Glyphs: the weight of the line context (size and place on the line, in em) against the map. */
+  glyphContext: number;
 }
 
 /** The defaults: RInk's thresholds where it has them; tune them with the corpus. */
@@ -197,4 +203,7 @@ export const INK_PARAMS: InkParams = {
   tidyReach: 40,
   tidyStep: 20,
   markZoom: 2,
+  glyphMinSize: 0.15,
+  glyphDirected: 0.5,
+  glyphContext: 0.2,
 };

@@ -678,8 +678,8 @@ every class, for top-1, top-3 and the time per glyph (Node, the development mach
 
 - **The map:** the strokes are scaled by their box's longer side (at least 0.15 em, so a dot stays
   a dot), cut into steps, and each step's length is spread over a 4 × 4 grid (bilinear) and over 8
-  directions (with sign) and 4 orientations (without), the directed half weighted 0.5. The square
-  root of each cell, of the share of the ink in it. 192 numbers.
+  directions (with sign) and 8 orientations (without), the directed half weighted 0.5. The square
+  root of each cell, of the share of the ink in it. 256 numbers.
 - **The line context:** the glyph's height, width, and its bottom's and top's height over the
   baseline, in em (the line's letter height). It tells `−` from `_`, `P` from `p`, `I` from `,`,
   `u` from `U` and `z` from `Z`, which no shape can. Its distance (heights weighted 1, widths and

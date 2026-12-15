@@ -1001,18 +1001,24 @@ of this was measured.
   V/v, m/M, 5/S, 2/z/Z, Ω.
 - [x] Choose the method. Write it into `design/ink.md` §2. The spike code is not committed.
   - Written into §6.1 (§2 holds the touch gestures). Chosen: a directional feature map (4 × 4 grid,
-    8 directions and 4 orientations) with the line context (height, width, top and bottom over the
+    8 directions and 8 orientations) with the line context (height, width, top and bottom over the
     baseline, in em), nearest template per class; 80.8 % top-1 and 93.3 % top-3 on the test split
     from the one template session, 0.25 ms a glyph. `$P` and DTW were 10 points worse and 50 to 100
     times slower. 95 % top-1 only on a writer with templates of their own: the grammar has to
     make up the rest.
 
 ### D2 Glyphs (`ink/glyphs.ts`)
-- [ ] The chosen classifier with an n-best list. Personal templates can be added at load (used in
+- [x] The chosen classifier with an n-best list. Personal templates can be added at load (used in
   E2).
-- [ ] `desktop/scripts/ink-templates.mjs` (`npm run ink:templates`) builds `templates.json` from the
+- [x] `desktop/scripts/ink-templates.mjs` (`npm run ink:templates`) builds `templates.json` from the
   template split, within the size budget.
-- [ ] Tests.
+- [x] Tests.
+  - Landed as `glyphSet(templates, personal)` and `readGlyph(strokes, line, set, n)`, a `Line`
+    being the baseline and the em; `InkParams` gets `glyphMinSize`, `glyphDirected` and
+    `glyphContext`. Templates keep the strokes (hundredths of an em, from the left edge and the
+    baseline), not the features, so a personal template is the same thing: 245 of 49 glyphs, 83 KB,
+    28 KB gzipped. The script is plain Node and repeats `templateOf`; `capture/text.test.ts` checks
+    the file against the TypeScript and guards the test split at 79.8 % top-1, 93.9 % top-3.
 
 ### D3 Labels (`ink/label.ts`)
 - [ ] Segmentation: 1–3 strokes per glyph, in x order. A subscript is found by size and baseline.

@@ -20,6 +20,7 @@
     "test": "vitest run",
     "copy-fonts": "node scripts/copy-mathlive-fonts.mjs",
     "licenses": "node scripts/third-party-licenses.mjs",
+    "ink:templates": "node scripts/ink-templates.mjs",
     "postinstall": "npm run copy-fonts"
   },
   "dependencies": {
