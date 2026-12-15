@@ -1,9 +1,8 @@
 import type { TextKey } from '../i18n';
 import type { LabelContext, ParsedLabel } from '../ink/label';
-import UNITS from '../ink/units.json';
 import { renamed } from '../schematic/frames';
 import { GRID, type Rect } from '../schematic/geometry';
-import { body, INK_FIELDS, kindsWithPrefix, reverseParameter, TARGET_QUANTITIES, TARGET_SYMBOL, withTarget, withUnknown, type EditorElement, type InkField, type Quantity, type Target } from './model';
+import { body, INK_FIELDS, kindsWithPrefix, reverseParameter, TARGET_QUANTITIES, withTarget, withUnknown, type EditorElement, type InkField, type Quantity, type Target } from './model';
 
 /**
  * Labels written at parts (plans/hand-drawn-circuits.md D5, `design/ink.md` §6.3): which part a
@@ -16,6 +15,8 @@ export interface LabelOptions {
   targets: boolean;
   /** How far from a part's body a label without an index may be written, drawing px (3 grid steps). */
   reach?: number;
+  /** Two parts as near: take the first, not the message (`labelContextOf`'s `fits` asks only whether a part fits). */
+  anyOfTie?: boolean;
 }
 
 /** A label applied: the drawing afterwards, the part it went to, and a new name it gave. */
@@ -27,7 +28,6 @@ export interface LabelChange {
 
 const QUANTITY_OF_NAME: Record<string, Target['quantity']> = { U: 'voltage', V: 'voltage', E: 'voltage', I: 'current', P: 'power' };
 const QUANTITY_OF_DIMENSION: Record<string, Target['quantity']> = { voltage: 'voltage', current: 'current', power: 'power' };
-const UNIT_OF_DIMENSION = new Map(Object.entries(UNITS.units).map(([unit, info]) => [info.dimension, unit]));
 
 /** The parts a label may be meant for. */
 const isPart = (e: EditorElement) => INK_FIELDS[e.kind].length > 0 || !!TARGET_QUANTITIES[e.kind];
@@ -108,10 +108,10 @@ function done(elements: EditorElement[], id: string, action: Action, label: Pars
  * Of `candidates` (with their gap to the label), the nearest: null where none is, `tie` where the
  * next is as near (within a quarter grid step).
  */
-function nearest<T extends { gap: number }>(candidates: T[]): T | 'tie' | null {
+function nearest<T extends { gap: number }>(candidates: T[], anyOfTie = false): T | 'tie' | null {
   const sorted = [...candidates].sort((a, b) => a.gap - b.gap);
   if (!sorted.length) return null;
-  if (sorted.length > 1 && sorted[1].gap - sorted[0].gap < GRID / 4) return 'tie';
+  if (!anyOfTie && sorted.length > 1 && sorted[1].gap - sorted[0].gap < GRID / 4) return 'tie';
   return sorted[0];
 }
 
@@ -151,6 +151,7 @@ export function appliedLabel(label: ParsedLabel, box: Rect, elements: EditorElem
         .filter((p) => (!label.value && !label.unknown) || actionAt(p, label, byId, options) !== null)
         .map((part) => ({ part, gap: gapTo(part) }))
         .filter((c) => c.gap <= within),
+      options.anyOfTie,
     );
   const { name, index } = label;
   if (name && index && index !== 'i') {
@@ -182,24 +183,46 @@ export function appliedLabel(label: ParsedLabel, box: Rect, elements: EditorElem
   return found && found !== 'tie' ? apply(found.part, false) : which;
 }
 
-/** What the parts within reach of `box` would take: their field letters and quantities, and their units. */
-export function labelContextOf(box: Rect, elements: readonly EditorElement[], reach = 3 * GRID): LabelContext {
-  const letters = new Set<string>();
-  const units = new Set<string>();
+const NAMES_OF_QUANTITY: Record<Target['quantity'], string[]> = { voltage: ['U', 'V', 'E'], current: ['I'], power: ['P'] };
+
+/** What a part takes per name (`R`, `R_i`, `U`): its fields' and its targets' dimensions. */
+function namesOf(part: EditorElement): Map<string, string[]> {
+  const names = new Map<string, string[]>();
+  const add = (name: string, dimensions: readonly string[]) => names.set(name, [...new Set([...(names.get(name) ?? []), ...dimensions])]);
+  for (const field of INK_FIELDS[part.kind]) for (const name of field.names) add(name, field.dimensions);
+  for (const quantity of TARGET_QUANTITIES[part.kind] ?? []) for (const name of NAMES_OF_QUANTITY[quantity]) add(name, [quantity]);
+  return names;
+}
+
+/**
+ * What the drawing takes for a label written in `box` (F3, `design/ink.md` §6.2): per name, the
+ * dimensions its value may have at a part it may mean, as `appliedLabel` places it. Without an
+ * index, the parts within reach; with one, any part of the drawing (`U_1` at the part numbered 1,
+ * `V_1` at V1), by what that name takes there; its id as a name (`V_1` where V1 is) all the part
+ * takes, as `V_1 = 2A` is V1's current. And whether a reading goes to a part at all.
+ */
+export function labelContextOf(box: Rect, elements: readonly EditorElement[], options: LabelOptions = { targets: true }): LabelContext {
+  const reach = options.reach ?? 3 * GRID;
+  const sets: Record<string, Set<string>> = {};
+  const add = (key: string, dimensions: Iterable<string>) => {
+    const set = (sets[key] ??= new Set());
+    for (const d of dimensions) set.add(d);
+  };
   for (const part of elements.filter(isPart)) {
-    if (gap(box, body(part)) > reach) continue;
-    for (const field of INK_FIELDS[part.kind]) {
-      for (const name of field.names) letters.add(name[0]);
-      for (const dimension of field.dimensions) {
-        const unit = UNIT_OF_DIMENSION.get(dimension);
-        if (unit) units.add(unit);
-      }
+    const names = namesOf(part);
+    const near = gap(box, body(part)) <= reach;
+    for (const [name, dimensions] of names) {
+      if (!name.includes('_')) add(`${name}#`, dimensions);
+      if (near) add(name, dimensions);
     }
-    for (const quantity of TARGET_QUANTITIES[part.kind] ?? []) {
-      letters.add(TARGET_SYMBOL[quantity]);
-      units.add(UNIT_OF_DIMENSION.get(quantity) ?? '');
-    }
+    const all = [...names.values()].flat();
+    if (near) add('', all);
+    // Its id as a name: `V_1` at V1 takes all it takes.
+    const id = /^([RCLZVIP])(\d+)$/.exec(part.id);
+    if (id) add(`${id[1]}_${id[2]}`, all);
   }
-  units.delete('');
-  return { letters: [...letters], units: [...units] };
+  const dimensions = Object.fromEntries(Object.entries(sets).map(([key, set]) => [key, [...set]]));
+  const list = [...elements];
+  const fits = (label: ParsedLabel) => !('flash' in appliedLabel(label, box, list, { ...options, targets: true, anyOfTie: true }));
+  return { dimensions, fits };
 }

@@ -30,9 +30,10 @@ const TARGET = { glyph: 0.95, label: 0.9, ms: 30 };
  * 80.8 % and 93.3 %); without context, 65 of 120 labels read exactly (james 26, tobifrosch 39), 97
  * among the first five; beside the part they were meant for (F1), 71 (31, 40) and 97. With F2's
  * grammar (no `070`, no `P_i`, no bare number, no negative resistance): 68 and 98; at their part 73
- * (32, 41) and 100.
+ * (32, 41) and 100. With F3's context per part (a unit fits its name, a foreign letter dear, a
+ * reading that goes nowhere dearer): 70 and 100; at their part 75 (34, 41) and 101.
  */
-const GUARD = { glyphTop1: 0.79, glyphTop3: 0.93, labelExact: 68, labelTop5: 98, atPartExact: 73, atPartTop5: 100 };
+const GUARD = { glyphTop1: 0.79, glyphTop3: 0.93, labelExact: 70, labelTop5: 100, atPartExact: 75, atPartTop5: 101 };
 
 const pct = (x: number) => `${(100 * x).toFixed(1)} %`;
 const meets = (x: number, target: number) => (x >= target ? 'target met' : `target ${pct(target)} missed`);

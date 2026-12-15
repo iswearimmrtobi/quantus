@@ -19,7 +19,7 @@ export interface Arbitration {
 
 /** What the caller knows of where the cluster lies. */
 export interface ArbiterContext {
-  /** The letters and units of the parts near it (`labelContextOf`); none: no part near. */
+  /** What the drawing takes (`labelContextOf`); none: any part may be meant, and none is near. */
   context?: LabelContext;
   zoom?: number;
 }
@@ -41,7 +41,7 @@ function inkShare(strokes: readonly Stroke[], used: ReadonlySet<number>): number
  * name, an unknown, a value with a unit); written at the size of handwriting (an em of at most
  * `labelMaxEm` screen px, no glyph longer than `labelMaxWidth` em: wires are longer); its glyphs
  * near their templates (`labelMaxDistance`,
- * more where a part is near and it starts with a letter).
+ * more where it starts with a name that goes to a part).
  */
 export function isLabel(reading: LabelReading | undefined, strokes: readonly Stroke[], { context, zoom = 1 }: ArbiterContext, params: InkParams = INK_PARAMS): reading is LabelReading {
   if (!reading || reading.glyphs.length < 2) return false;
@@ -54,7 +54,8 @@ export function isLabel(reading: LabelReading | undefined, strokes: readonly Str
     const box = boxOf(glyph.strokes.flatMap((i) => strokes[i]));
     if (Math.max(box.w, box.h) > params.labelMaxWidth * em) return false;
   }
-  const near = !!context?.letters?.length && !!name;
+  // A name that goes to a part of the drawing.
+  const near = !!name && !!context?.fits?.(reading.parsed);
   return meanDistance(reading, params) <= params.labelMaxDistance + (near ? params.labelNearPart : 0);
 }
 

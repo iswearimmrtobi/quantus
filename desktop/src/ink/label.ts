@@ -13,8 +13,9 @@
  *
  * A value is a number with a metric prefix and a unit, a complex number (`3+4j`, `5∠30°`), or a
  * percentage. An index is written smaller and lower (a subscript), or on the line after an
- * underscore or straight after the name. The caller's context (the letters and units the parts
- * nearby take) makes what it expects cheaper.
+ * underscore or straight after the name. What the parts of the drawing take (`LabelContext`, F3)
+ * decides the rest: a value's unit must fit its name at some part, a letter no part takes is dear,
+ * and a reading that goes to no part dearer still.
  */
 
 import { featuresOf, readFeatures, type GlyphSet, type Line } from './glyphs';
@@ -55,27 +56,42 @@ export interface LabelReading {
   glyphs: { char: string; strokes: number[]; sub: boolean }[];
 }
 
-/** What the caller expects: the letters and units of the parts the label may be meant for. */
+/**
+ * What the drawing takes (plans/hand-drawn-circuits.md F3; built by `labelContextOf`). Without it,
+ * any part of any kind may be meant.
+ */
 export interface LabelContext {
-  letters?: readonly string[];
-  units?: readonly string[];
+  /**
+   * Per name, the dimensions its value may have at a part it may mean: `R` and `U` as written
+   * beside a part, `R_i` for the index `i`, `U#` for any other index (`U_1`, `U_R2`, `V_1`), `''`
+   * for a value without a name. A name not listed is no part's. `impedance` admits a complex value.
+   * A part's id written as a name (`V_1` for V1) adds every dimension the part takes (`V_1 = 2A`).
+   */
+  dimensions?: Readonly<Record<string, readonly string[]>>;
+  /** Whether a label goes to a part: applied, it sets, targets, asks or names something there. */
+  fits?: (label: ParsedLabel) => boolean;
 }
 
 type Zone = 'main' | 'sub';
 
-/** The unit each name's value takes; a reading whose unit disagrees costs `labelAgreement`. */
-const NAME_UNITS: Record<string, string[]> = {
-  U: ['V'],
-  V: ['V'],
-  E: ['V'],
-  I: ['A'],
-  P: ['W', 'Ω'],
-  R: ['Ω'],
-  C: ['F'],
-  L: ['H'],
-  Z: ['Ω'],
-  f: ['Hz'],
-  φ: ['°'],
+/**
+ * The dimensions a name's value may have at a part of any kind: what stands in for a context. With
+ * an index the same: `V_1 = 12V`, `P_1 = 5W`. (`appliedLabel` takes more by a part's id, `V_1 = 2A`
+ * as a current target, but no one writes that for `I_V1 = 2A`.)
+ */
+const NAME_DIMENSIONS: Record<string, readonly string[]> = {
+  U: ['voltage'],
+  V: ['voltage'],
+  E: ['voltage'],
+  I: ['current'],
+  P: ['power'],
+  R: ['resistance'],
+  C: ['capacitance'],
+  L: ['inductance'],
+  Z: ['impedance', 'resistance'],
+  f: ['frequency'],
+  φ: ['angle'],
+  R_i: ['resistance'],
 };
 
 /** The letters a name may start with: quantities and the parts' id letters. */
@@ -97,6 +113,27 @@ for (const [unit, info] of Object.entries(UNIT_TABLE)) {
   if (info.prefixed) for (const prefix of Object.keys(PREFIXES)) WRITTEN.set(prefix + unit, { prefix, unit });
 }
 const WRITTEN_STARTS = new Set([...WRITTEN.keys()].flatMap((w) => [...w].map((_, i) => w.slice(0, i + 1))));
+const startsOf = (written: string[]) => new Set(written.flatMap((w) => [...w].map((_, i) => w.slice(0, i + 1))));
+/** Per dimension, how a unit of it may begin, prefix included: `resistance` → `k`, `kΩ`, `Ω`, … */
+const STARTS_OF_DIMENSION = new Map(
+  [...new Set(Object.values(UNIT_TABLE).map((u) => u.dimension))].map((d) => [d, startsOf([...WRITTEN.keys()].filter((w) => UNIT_TABLE[WRITTEN.get(w)!.unit].dimension === d))]),
+);
+const ALL = [...STARTS_OF_DIMENSION.keys(), 'impedance'];
+
+/** The key of a name and its index in `LabelContext.dimensions`. */
+export const nameKey = (name: string, index: string) => (!index ? name : index === 'i' ? `${name}_i` : `${name}#`);
+
+/** What a name's value may be, where no context says. */
+function defaultDimensions(key: string): readonly string[] {
+  return key ? (NAME_DIMENSIONS[key.replace(/#$/, '')] ?? []) : ALL;
+}
+
+/** Whether a value read so far in `s` may still be one of `dimensions`: its unit, or a complex value for `impedance`. */
+function valueFits(s: State, dimensions: readonly string[]): boolean {
+  if (s.part === 'main') return true;
+  if (s.part === 'unit') return dimensions.some((d) => STARTS_OF_DIMENSION.get(d)?.has(s.unit));
+  return dimensions.includes('impedance');
+}
 
 /** Where the grammar is, and what it has read so far. */
 interface State {
@@ -118,8 +155,12 @@ const START: State = { phase: 'start', name: '', index: '', value: '', part: 'ma
 const isIndexChar = (c: string) => DIGITS.includes(c) || INDEX_LETTERS.includes(c) || c === 'i';
 const indexViable = (index: string) => /^(\d*|[RCLVIPZ]\d*|i)$/.test(index);
 const indexDone = (index: string) => /^(\d+|[RCLVIPZ]\d+|i)$/.test(index);
-/** Whether an index after `name` may start with `c`: `i` only for a source's internal resistance, `R_i`. */
-const indexStarts = (name: string, c: string) => isIndexChar(c) && indexViable(c) && (c !== 'i' || name === 'R');
+/**
+ * Whether an index after `name` may start with `c`: `i` only for a source's internal resistance,
+ * `R_i`; a part's id only after a quantity, `U_R2`.
+ */
+const indexStarts = (name: string, c: string) => isIndexChar(c) && indexViable(c) && (c === 'i' ? name === 'R' : DIGITS.includes(c) || QUANTITY_NAMES.includes(name));
+const QUANTITY_NAMES = 'UVEIP';
 
 /** The number reader: the next state of a number on `c`, or null. */
 function numberStep(number: State['number'], c: string, signed: boolean): State['number'] | null {
@@ -334,7 +375,7 @@ interface Hypothesis {
 
 /**
  * The n-best readings of a label written as `strokes`, cheapest first; none when the grammar allows
- * no reading. `context` makes the letters and units it names cheaper.
+ * no reading. `context` says what the drawing takes; without it, any part may be meant.
  */
 export function readLabel(strokes: readonly (readonly XY[])[], set: GlyphSet, context: LabelContext = {}, params: InkParams = INK_PARAMS): LabelReading[] {
   const live = strokes.map((s, i) => ({ s, i, box: boxOf(s) })).filter((e) => e.s.length > 0);
@@ -375,8 +416,14 @@ export function readLabel(strokes: readonly (readonly XY[])[], set: GlyphSet, co
       groups[from].push({ from, count, strokes: members.map((m) => m.i), main: reading(line), sub, subness, split });
     }
   }
-  const letters = new Set(context.letters ?? []);
-  const units = new Set(context.units ?? []);
+  const dimensions = context.dimensions;
+  const allowed = (s: State) => {
+    const key = nameKey(s.name, s.index);
+    const known = [...(dimensions?.[key] ?? []), ...(key.endsWith('#') ? (dimensions?.[`${s.name}_${s.index}`] ?? []) : [])];
+    return known.length ? known : defaultDimensions(key);
+  };
+  // The letters some part takes, as a name or as its id letter.
+  const letters = dimensions && new Set(Object.keys(dimensions).map((k) => k.replace(/(#|_\w+)$/, '')));
   const beams: Hypothesis[][] = Array.from({ length: n + 1 }, () => []);
   beams[0] = [{ state: START, cost: 0, glyphs: [] }];
   for (let at = 0; at < n; at++) {
@@ -391,29 +438,31 @@ export function readLabel(strokes: readonly (readonly XY[])[], set: GlyphSet, co
             if (!next) continue;
             let cost = h.cost + distance + params.labelGlyph + group.split;
             if (next.phase === 'index' && next.index.length === h.state.index.length + 1) cost += params.labelZone * (zone === 'main' ? group.subness : 1 - group.subness);
-            if (next.phase === 'name' && h.state.phase === 'start' && letters.has(char)) cost -= params.labelContext;
-            if (next.part === 'unit' && WRITTEN.has(next.unit) && units.has(WRITTEN.get(next.unit)!.unit)) cost -= params.labelContext;
+            // A value's unit fits its name: no one writes `U = 10A`.
+            if (next.phase === 'value' && !valueFits(next, allowed(next))) continue;
+            if (next.phase === 'name' && letters && !letters.has(char)) cost += params.labelForeign;
             beams[at + group.count].push({ state: next, cost, glyphs: [...h.glyphs, { char, strokes: group.strokes, sub: zone === 'sub' }] });
           }
         }
       }
     }
   }
-  const seen = new Set<string>();
-  const readings: LabelReading[] = [];
-  const agreeing = (h: Hypothesis) => {
-    const { name, phase, part, unit } = h.state;
-    if (!name || phase !== 'value' || part !== 'unit') return 0;
-    return NAME_UNITS[name]?.includes(WRITTEN.get(unit)?.unit ?? '') ? 0 : params.labelAgreement;
-  };
   // A value named but written without its unit (`f = 1066`) is rarer than one with it.
   const unitless = (h: Hypothesis) => (h.state.name && h.state.phase === 'value' && h.state.part === 'main' ? params.labelNoUnit : 0);
-  const done = beams[n].filter((h) => isDone(h.state)).map((h) => ({ ...h, cost: h.cost + agreeing(h) + unitless(h) }));
-  for (const h of done.sort((a, b) => a.cost - b.cost)) {
-    const done = finished(h.state);
-    if (seen.has(done.latex)) continue;
-    seen.add(done.latex);
-    readings.push({ ...done, cost: h.cost, glyphs: h.glyphs });
+  const done = beams[n]
+    .filter((h) => isDone(h.state))
+    .map((h) => {
+      const reading = finished(h.state);
+      // A reading that goes to no part is kept, dearer: it becomes a note that says so.
+      const nowhere = context.fits && !context.fits(reading.parsed) ? params.labelNowhere : 0;
+      return { ...reading, cost: h.cost + unitless(h) + nowhere, glyphs: h.glyphs };
+    });
+  const seen = new Set<string>();
+  const readings: LabelReading[] = [];
+  for (const reading of done.sort((a, b) => a.cost - b.cost)) {
+    if (seen.has(reading.latex)) continue;
+    seen.add(reading.latex);
+    readings.push(reading);
   }
   return readings;
 }

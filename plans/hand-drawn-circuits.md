@@ -1176,15 +1176,20 @@ something else. What the reader expects comes from `INK_FIELDS` and `TARGET_QUAN
     (`V_1 = 0,5Ω`, `V_1 = 2A`) a letter takes every unit of its part, which the context knows.
 
 ### F3 Per part, not the union
-- [ ] `LabelContext`: `{ parts: { id, gap, names: name → dimensions, ranges }[]; ids }`, built by
-  `labelContextOf` from `INK_FIELDS` and `TARGET_QUANTITIES`; `ids` every part of the drawing.
-- [ ] In the beam: a first letter no part near takes costs `labelForeign` (given back where its
-  index names a part of the drawing); a unit only where the same part takes it after that name
-  (by its id, every unit of the part), cut off as soon as no such unit can start with it.
-- [ ] A finished reading is scored at the part it fits best; at none it costs `labelNowhere`.
-- [ ] `isLabel`'s `near`: a part near takes the name. `labelContext` and `NAME_UNITS` go; without a
-  context every kind's expectations stand in.
-- [ ] `inkLabel.test.ts`: what the context lets through, `actionAt` applies, and the other way round.
+- [x] `LabelContext`: `{ dimensions, fits }`, built by `labelContextOf` from `INK_FIELDS` and
+  `TARGET_QUANTITIES`: per name (`R`, `R_i`, `U#` for an index, `''` for a plain value) the
+  dimensions its value may have at a part it may mean; `fits` asks `appliedLabel` itself.
+- [x] In the beam: a first letter no part takes costs `labelForeign`; a unit only where a part takes
+  it after that name, cut off as soon as no such unit can start with it.
+- [x] A finished reading that goes to no part costs `labelNowhere`.
+- [x] `isLabel`'s `near`: the reading's name goes to a part. `labelContext`, `labelAgreement` and
+  `NAME_UNITS` gone; without a context, each name's own dimensions stand in.
+- [x] `inkLabel.test.ts`: at a part of each kind, what the context lets through `fits`, and nothing
+  else.
+  - An index takes what its name takes at the part it reaches (`V_1 = 12V`, `P_1 = 5W`); a part's
+    id as a name (`V_1` where V1 is) all the part takes (`V_1 = 5mA`, its current). A letter index
+    only after a quantity (`U_R2`; `R_R1` out). Without context 70 of 120 exactly (68), 100 among the
+    first five; at their part 75 (73) and 101. The arbiter's numbers and the editor's time unchanged.
 
 ### F4 Magnitudes
 - [ ] `InkField.range` and `TARGET_RANGE`, in SI: R 1 mΩ–100 MΩ, C 1 pF–100 mF, L 1 nH–10 H,

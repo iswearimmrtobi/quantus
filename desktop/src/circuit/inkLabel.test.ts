@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ParsedLabel } from '../ink/label';
+import UNITS from '../ink/units.json';
 import type { Rect } from '../schematic/geometry';
 import { appliedLabel, labelContextOf, type LabelOptions } from './inkLabel';
 import { body, FIELDS, INK_FIELDS, type EditorElement, type EditorKind } from './model';
@@ -121,11 +122,35 @@ describe('the fields ink writes', () => {
     }
   });
 
-  it('give the context of a label: the letters and units of the parts near it', () => {
-    const context = labelContextOf(above('V1'), CIRCUIT);
-    expect(context.letters).toEqual(expect.arrayContaining(['U', 'V', 'E', 'R', 'I', 'P']));
-    expect(context.units).toEqual(expect.arrayContaining(['V', 'Ω', 'A', 'W']));
-    expect(context.units).not.toContain('F');
-    expect(labelContextOf(FAR, CIRCUIT)).toEqual({ letters: [], units: [] });
+  it('give the context of a label: per name, the dimensions of the parts near it', () => {
+    const { dimensions } = labelContextOf(above('V1'), CIRCUIT);
+    expect(dimensions).toMatchObject({ U: ['voltage'], E: ['voltage'], R_i: ['resistance'], I: ['current'], P: ['power'] });
+    expect(dimensions?.['']).toEqual(expect.arrayContaining(['voltage', 'resistance', 'current', 'power']));
+    expect(dimensions?.C).toBeUndefined();
+    // By an index, any part of the drawing, by what the name takes there: R2's resistance, the power at PL1.
+    expect(dimensions?.['R#']).toEqual(['resistance']);
+    expect(dimensions?.['P#']).toEqual(['power']);
+    const far = labelContextOf(FAR, CIRCUIT).dimensions ?? {};
+    // Far off, only what an index reaches: `R#`, and each id as a name (`R_1`).
+    expect(Object.keys(far).filter((k) => !/#$|_\d+$/.test(k))).toEqual([]);
+    expect(far.V_1).toEqual(expect.arrayContaining(['voltage', 'resistance', 'current', 'power']));
+  });
+
+  it('let through what applies at a part, and nothing else (F3)', () => {
+    const unitOf = Object.fromEntries(Object.entries(UNITS.units).map(([unit, info]) => [info.dimension, unit]));
+    const dimensions = [...Object.keys(unitOf), 'impedance'];
+    for (const kind of Object.keys(INK_FIELDS) as EditorKind[]) {
+      const drawing = [part('X1', kind, 0, 0)];
+      const box = { x: -15, y: -50, w: 30, h: 20 };
+      const context = labelContextOf(box, drawing);
+      const names = ['', ...new Set([...INK_FIELDS[kind].flatMap((f) => f.names), 'U', 'V', 'E', 'I', 'P', 'R', 'C', 'L', 'Z', 'f', 'φ'])];
+      for (const name of names)
+        for (const dimension of dimensions) {
+          const [letter, index] = name.split('_');
+          const label: ParsedLabel = { ...(letter && { name: letter }), ...(index && { index }), value: value('1', dimension, unitOf[dimension]) };
+          const read = !!context.dimensions?.[name]?.includes(dimension);
+          expect(context.fits!(label), `${kind}: ${name || 'a value'} as ${dimension}`).toBe(read);
+        }
+    }
   });
 });

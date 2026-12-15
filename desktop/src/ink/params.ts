@@ -162,8 +162,6 @@ export interface InkParams {
   labelSplit: number;
   /** Labels: what an index costs that does not sit where it is read (a subscript read on the line, or the other way). */
   labelZone: number;
-  /** Labels: what a value costs whose unit does not fit its name (`P = 1mV`). */
-  labelAgreement: number;
   /**
    * Labels: a reading whose glyphs are further from their templates than this on average is no
    * label. Measured: labels read rightly 0.72 in the median, at most 0.94; symbols 1.10, 0.88 in
@@ -181,8 +179,10 @@ export interface InkParams {
    * less than this share of their ink: a part drawn there is as big as the text around it.
    */
   labelSplitCover: number;
-  /** Labels: what a letter or unit the caller expects is cheaper by. */
-  labelContext: number;
+  /** Labels (F3): what a name costs whose letter no part of the drawing takes (`L_7` where there is no coil). */
+  labelForeign: number;
+  /** Labels (F3): what a reading costs that goes to no part (`LabelContext.fits`). */
+  labelNowhere: number;
   /** Labels: what a named value written without a unit (`f = 1066`) costs over one with it. */
   labelNoUnit: number;
 }
@@ -253,12 +253,12 @@ export const INK_PARAMS: InkParams = {
   labelGlyph: -0.8,
   labelSplit: 0.5,
   labelZone: 0.5,
-  labelAgreement: 0.5,
   labelMaxDistance: 0.9,
   labelNearPart: 0.05,
   labelMaxEm: 120,
   labelCover: 0.8,
   labelSplitCover: 0.5,
-  labelContext: 0.15,
+  labelForeign: 0.3,
+  labelNowhere: 0.6,
   labelNoUnit: 0.3,
 };

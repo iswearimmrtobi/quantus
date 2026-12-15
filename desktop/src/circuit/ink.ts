@@ -246,7 +246,7 @@ function writtenCluster(strokes: Stroke[], reading: LabelReading, elements: Edit
  * the message why, where it reads as one but goes nowhere.
  */
 export function labelCluster(cluster: Stroke[], elements: EditorElement[], options: LabelOptions, zoom = 1, params: InkParams = INK_PARAMS): ClusterReading | null {
-  const context = labelContextOf(boxOf(cluster.flat()), elements);
+  const context = labelContextOf(boxOf(cluster.flat()), elements, options);
   const reading = readLabel(cluster, builtInGlyphs(), context, params)[0];
   return isLabel(reading, cluster, { context, zoom }, params) ? writtenCluster(cluster, reading, elements, options) : null;
 }
@@ -257,7 +257,7 @@ export function labelCluster(cluster: Stroke[], elements: EditorElement[], optio
  * where it means it.
  */
 export function arbitratedCluster(cluster: Stroke[], elements: EditorElement[], kit: Kit, options: LabelOptions, zoom = 1, params: InkParams = INK_PARAMS): ClusterReading {
-  const context = labelContextOf(boxOf(cluster.flat()), elements);
+  const context = labelContextOf(boxOf(cluster.flat()), elements, options);
   const { label, split } = arbitrate(cluster, builtInGlyphs(), { context, zoom }, params);
   if (!label) return readCluster(cluster, elements, kit, zoom, params);
   if (!split) return writtenCluster(cluster, label, elements, options);
@@ -265,7 +265,7 @@ export function arbitratedCluster(cluster: Stroke[], elements: EditorElement[], 
   // The part did not go in: the label has nothing of its own to go to, and the cluster is read as drawn.
   if (!drawn.parts) return readCluster(cluster, elements, kit, zoom, params);
   const strokes = cluster.slice(split);
-  const written = writtenCluster(strokes, readLabel(strokes, builtInGlyphs(), labelContextOf(boxOf(strokes.flat()), drawn.elements), params)[0] ?? label, drawn.elements, options);
+  const written = writtenCluster(strokes, readLabel(strokes, builtInGlyphs(), labelContextOf(boxOf(strokes.flat()), drawn.elements, options), params)[0] ?? label, drawn.elements, options);
   return { ...written, read: [...drawn.read, ...written.read], parts: true, ...(!written.flash && drawn.flash && { flash: drawn.flash, flashKind: drawn.flashKind }) };
 }
 

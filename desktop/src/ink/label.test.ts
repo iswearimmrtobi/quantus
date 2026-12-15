@@ -11,7 +11,7 @@ const BASELINE = 200;
 const written = (text: string, n = 0) => writtenText(text, { baseline: BASELINE, em: EM, n });
 
 describe('a label', () => {
-  it.each(['R_3 = 4,7kΩ', 'U = 12V', 'V_1 = 5mA', 'C_2 = ?', 'R_2', '470µF', 'f = 50Hz', 'φ = −30°', 'U_R2 = 3V', 'R_i = 0.5Ω', '36∠30°', '4+6j', 'P = 20W'])('reads %s', (text) => {
+  it.each(['R_3 = 4,7kΩ', 'U = 12V', 'C_2 = ?', 'R_2', '470µF', 'f = 50Hz', 'φ = −30°', 'U_R2 = 3V', 'R_i = 0.5Ω', '36∠30°', '4+6j', 'P = 20W'])('reads %s', (text) => {
     expect(readLabel(written(text), SET)[0]?.text).toBe(text);
   });
 
@@ -50,10 +50,23 @@ describe('a label', () => {
     expect(readLabel([], SET)).toEqual([]);
   });
 
-  it('prefers the letters and units the caller expects', () => {
+  it('makes a letter no part takes dear, and a reading that goes to no part', () => {
     const strokes = written('R_1 = ?');
-    const asP = readLabel(strokes, SET, { letters: ['P'] }, { ...SET_PARAMS, labelContext: 5 });
+    const asP = readLabel(strokes, SET, { dimensions: { P: ['power'] } }, { ...SET_PARAMS, labelForeign: 5 });
     expect(asP[0].parsed.name).toBe('P');
+    const nowhere = readLabel(strokes, SET, { fits: (label) => label.name !== 'R' }, { ...SET_PARAMS, labelNowhere: 5 });
+    expect(nowhere[0].parsed.name).not.toBe('R');
+  });
+
+  it('reads no unit that does not fit its name: no one writes U = 10A', () => {
+    for (const context of [{}, { dimensions: { U: ['voltage'], I: ['current'] } }]) {
+      const read = readLabel(written('U = 10A'), SET, context);
+      expect(read.filter((r) => r.parsed.name === 'U' && r.parsed.value?.unit === 'A')).toEqual([]);
+    }
+    // By its id, a part of the drawing takes all it takes: V1's current.
+    expect(readLabel(written('V_1 = 5mA'), SET, { dimensions: { V_1: ['voltage', 'current', 'power', 'resistance'] } })[0]?.text).toBe('V_1 = 5mA');
+    // A part's id as an index only after a quantity.
+    expect(readLabel(written('I_R1 = 20A'), SET).filter((r) => /^[^UVEIP]_[A-Z]/.test(r.text))).toEqual([]);
   });
 });
 
