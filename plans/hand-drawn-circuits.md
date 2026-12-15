@@ -1156,12 +1156,14 @@ something else. What the reader expects comes from `INK_FIELDS` and `TARGET_QUAN
 `actionAt` applies a label by, so reading and applying agree.
 
 ### F1 The report with the part
-- [ ] `labelReport(files, set, { withPart })` (`capture/text.ts`): each label read beside the part it
+- [x] `labelReport(files, set, { withPart })` (`capture/text.ts`): each label read beside the part it
   was meant for, built from its prompt (R → resistor, C → capacitor, L → inductor, Z or a complex
   value → impedance, U/V/E → voltage source, I → current source, P → power load, f/φ → AC voltage
   source; an index gives the id, `I_R2` a resistor `R2`, a plain value by its dimension), with a
   part of another kind within reach beside it.
-- [ ] `text.test.ts` prints and guards both: without context and with the part.
+- [x] `text.test.ts` prints and guards both: without context and with the part.
+  - With D3's context (the union, a flat bonus), at their part: 71 of 120 exactly (james 31,
+    tobifrosch 40), 97 among the first five; without: 65 and 97.
 
 ### F2 The grammar: out what can never be meant
 - [ ] A number has no leading zero but before its separator (`070` out, `0,5` in).
