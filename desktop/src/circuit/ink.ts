@@ -50,8 +50,8 @@ export function noteOf(batch: Stroke[], elements: EditorElement[]): EditorElemen
 /** Whether two boxes overlap by more than a sliver. */
 const overlap = (a: Rect, b: Rect) => a.x + 1 < b.x + b.w && b.x + 1 < a.x + a.w && a.y + 1 < b.y + b.h && b.y + 1 < a.y + a.h;
 
-/** A part placed into the drawing: the drawing afterwards and its pins; or the message why not. */
-type Placed = { elements: EditorElement[]; part: EditorElement; pins: Point[] } | { flash: TextKey | null };
+/** A part placed into the drawing: the drawing afterwards and its pins; or the message why not, and the kind it names. */
+type Placed = { elements: EditorElement[]; part: EditorElement; pins: Point[] } | { flash: TextKey; kind?: EditorKind };
 
 /**
  * Where the part `reading` reads goes, turned as drawn: of the grid points within `placeReach` of
@@ -101,8 +101,8 @@ export function placeOf(reading: SymbolReading, elements: readonly EditorElement
  */
 export function placed(reading: SymbolReading, elements: EditorElement[], kit: Kit, params: InkParams = INK_PARAMS): Placed {
   const kind = reading.kind as EditorKind;
-  // C6 names the kind the mode lacks. A source whose kind is not drawn yet goes where sources do.
-  if (kind === 'source' ? !kit.palette.some((k) => k === 'voltageSource' || k === 'currentSource') : !kit.palette.includes(kind)) return { flash: null };
+  // A source whose kind is not drawn yet goes where sources do.
+  if (kind === 'source' ? !kit.palette.some((k) => k === 'voltageSource' || k === 'currentSource') : !kit.palette.includes(kind)) return { flash: 'ink.notInMode', kind };
   if (kit.canAdd && !kit.canAdd(elements, kind)) return { flash: 'ink.twoTerminals' };
   let part: EditorElement | null;
   if (kind === 'ground' || kind === 'terminal') {
@@ -133,11 +133,12 @@ function leftOver(pieces: readonly Piece[], stroke: number, used: ReadonlySet<nu
   return runs;
 }
 
-/** What one cluster became: the drawing afterwards, the strokes read (the ghosts), a message, whether it placed a part. */
+/** What one cluster became: the drawing afterwards, the strokes read (the ghosts), a message and the kind it names, whether it placed a part. */
 interface ClusterReading {
   elements: EditorElement[];
   read: Stroke[];
   flash?: TextKey;
+  flashKind?: EditorKind;
   parts?: boolean;
 }
 
@@ -149,7 +150,7 @@ interface ClusterReading {
  * as a note.
  */
 export function readCluster(cluster: Stroke[], elements: EditorElement[], kit: Kit, zoom = 1, params: InkParams = INK_PARAMS): ClusterReading {
-  const note = (flash?: TextKey | null): ClusterReading => ({ elements: [...elements, noteOf(cluster, elements)], read: [], ...(flash && { flash }) });
+  const note = (flash?: TextKey, flashKind?: EditorKind): ClusterReading => ({ elements: [...elements, noteOf(cluster, elements)], read: [], ...(flash && { flash }), ...(flashKind && { flashKind }) });
   const { pieces, chosen } = readSymbols(cluster, zoom, params);
   let next = elements;
   const used = new Set<number>();
@@ -157,7 +158,7 @@ export function readCluster(cluster: Stroke[], elements: EditorElement[], kit: K
   const wires: { vertices: XY[]; stroke: number | null; done?: boolean }[] = [];
   for (const reading of chosen) {
     const part = placed(reading, next, kit, params);
-    if ('flash' in part) return note(part.flash);
+    if ('flash' in part) return note(part.flash, part.kind);
     next = part.elements;
     for (const k of [...reading.pieces, ...reading.leadPieces]) if (k !== null) used.add(k);
     // Leads drawn out beyond the pins, and a wiper drawn on, are wires from the pins.
@@ -270,7 +271,9 @@ export function markedPart(cluster: Stroke[], elements: EditorElement[], kit: Ki
   if (!reading || reading.score < params.symbolMinScore) return null;
   const read = reading.kind as EditorKind;
   const kind = SECOND_MARK[part.kind]?.[read] ?? read;
-  if (!MARKED[part.kind]?.into.includes(kind) || !kit.palette.includes(kind)) return null;
+  if (!MARKED[part.kind]?.into.includes(kind)) return null;
+  // Marks that make a part the mode does not have (a fill in Kirchhoff) are kept as a note, saying so.
+  if (!kit.palette.includes(kind)) return { elements: [...elements, noteOf(cluster, elements)], read: [], flash: 'ink.notInMode', flashKind: kind };
   // The pins stay where they are: a source's arrow or signs along its axis, either way.
   const rotation = kind === 'potentiometer' || read === kind ? reading.rotation : part.rotation;
   if (rotation % 2 !== part.rotation % 2) return null;
@@ -292,12 +295,13 @@ function tidiedMerged(elements: EditorElement[], next: EditorElement[], kit: Kit
 }
 
 /** The ink of a circuit mode, whose parts and wires `kit` knows, read with `params`. */
-export function circuitInk(kit: Kit, params: InkParams = INK_PARAMS): InkAdapter<EditorElement> {
+export function circuitInk(kit: Kit, params: InkParams = INK_PARAMS): InkAdapter<EditorElement, EditorKind> {
   return {
     read(batch, elements, { zoom }) {
       let next = elements;
       const ghosts: InkGhost[] = [];
       let flash: TextKey | undefined;
+      let flashKind: EditorKind | undefined;
       let settled = false;
       for (const cluster of clusters(batch.filter((stroke) => stroke.length), zoom, params)) {
         const reading = markedPart(cluster, next, kit, zoom, params) ?? readCluster(cluster, next, kit, zoom, params);
@@ -306,10 +310,10 @@ export function circuitInk(kit: Kit, params: InkParams = INK_PARAMS): InkAdapter
         const ids = reading.elements.filter((e) => !was.has(e)).map((e) => e.id);
         if (reading.read.length) ghosts.push({ strokes: reading.read, ids });
         next = reading.elements;
-        flash = reading.flash ?? flash;
+        if (reading.flash) [flash, flashKind] = [reading.flash, reading.flashKind];
         settled ||= !!reading.parts;
       }
-      return { elements: next, ghosts, ...(flash && { flash }), ...(settled && { settled }) };
+      return { elements: next, ghosts, ...(flash && { flash }), ...(flashKind && { flashKind }), ...(settled && { settled }) };
     },
     // The eraser end goes through the editor's `tapTarget` (E3).
     erase: () => [],

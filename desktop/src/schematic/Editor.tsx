@@ -171,7 +171,7 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
   const dragging = useRef(false);
 
   /** The editor's own short message, such as what ink could not be read as. */
-  const [flash, setFlash] = useState<TextKey | null>(null);
+  const [flash, setFlash] = useState<{ key: TextKey; kind?: K } | null>(null);
   useEffect(() => {
     if (!flash) return;
     const timer = setTimeout(() => setFlash(null), FLASH);
@@ -208,7 +208,7 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
     // A read that changed nothing made no step to take the place of.
     if (again && last.before !== last.after) history.amend(reading.elements);
     else if (reading.elements !== elements) history.change(reading.elements);
-    if (reading.flash) setFlash(reading.flash);
+    if (reading.flash) setFlash({ key: reading.flash, kind: reading.flashKind });
     showGhosts(reading.ghosts, all);
   };
   /** The strokes drawn since the last read, drawn as they are until the batch is read. */
@@ -282,7 +282,7 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
     batch.drop(strokes);
     if (ids.length) {
       remove(ids);
-      setFlash('schematic.scribbled');
+      setFlash({ key: 'schematic.scribbled' });
     }
     return true;
   };
@@ -792,7 +792,7 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
           )}
         </div>
         {/* The editor's own message shows where the host has no note of its own. */}
-        {!hide.status && <StatusBar {...props.status} {...(!props.status?.note && flash ? { note: t(flash), error: false } : {})} />}
+        {!hide.status && <StatusBar {...props.status} {...(!props.status?.note && flash ? { note: t(flash.key, flash.kind ? { kind: kit.paletteLabel(flash.kind, t) } : undefined), error: false } : {})} />}
         {props.below}
       </div>
     </div>,

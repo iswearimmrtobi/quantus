@@ -70,7 +70,7 @@ export function liveRead(state: LiveState, fresh: number[], strokes: readonly St
   const reading = ink.read(of(all), before, { zoom });
   return {
     state: { elements: reading.elements, last: { strokes: all, before, after: reading.elements, ...(reading.settled && { settled: true }) }, reads: [...state.reads, { strokes: fresh, again }] },
-    ...(reading.flash && { flash: reading.flash }),
+    ...(reading.flash && { flash: reading.flashKind ? `${reading.flash} (${reading.flashKind})` : reading.flash }),
   };
 }
 

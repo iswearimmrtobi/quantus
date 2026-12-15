@@ -107,7 +107,7 @@ export function Recognise() {
     setNoted((list) => [...list.filter((s) => !batch.includes(s)), ...batch.filter((s) => !read.includes(s))]);
     if (!again) setHistory((list) => [...list, current]);
     setReports((list) => [
-      { n: (list[0]?.n ?? 0) + 1, clusters: parts, again, added: now.filter((e) => !was.includes(e)), removed: was.filter((e) => !now.includes(e)), ...(reading.flash && { flash: reading.flash }) },
+      { n: (list[0]?.n ?? 0) + 1, clusters: parts, again, added: now.filter((e) => !was.includes(e)), removed: was.filter((e) => !now.includes(e)), ...(reading.flash && { flash: reading.flashKind ? `${reading.flash} (${reading.flashKind})` : reading.flash }) },
       ...list,
     ]);
   }, []);

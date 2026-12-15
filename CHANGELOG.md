@@ -86,7 +86,9 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   settled: what is drawn next is read against it, not again with it. A line that meets no part and
   no wire stays a note, as a wire starts at one. A build from before refuses a file holding an
   unfinished source.
-  The ink read stays on the canvas for a moment over what it became, fading out.
+  The ink read stays on the canvas for a moment over what it became, fading out. A part the mode
+  does not have (a capacitor in Kirchhoff, or a resistor filled in there) stays a note, and a
+  message names it.
   Drawn wires are tidied: a lead drawn on into a part ends at its pin, a wire drawn through a part
   is cut at its pins, and small steps where a wire meets a pin a grid line off are straightened.
   Drawn ink is not read while the pen is down, and waits longer while the pen hovers over the

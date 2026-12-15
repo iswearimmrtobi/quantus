@@ -166,6 +166,13 @@ describe('circuit ink: parts', () => {
     expect(full.elements.at(-1)?.kind).toBe('ink');
     expect(full.flash).toBe('ink.twoTerminals');
   });
+
+  it('keeps a part the mode does not have as a note, naming its kind', () => {
+    const reading = parts.read(drawn('capacitor', 'plates', 200, 100), [], { zoom: 1 });
+    expect(kinds(reading.elements)).toEqual(['ink']);
+    expect(reading.flash).toBe('ink.notInMode');
+    expect(reading.flashKind).toBe('capacitor');
+  });
 });
 
 describe('circuit ink: marks drawn into a part', () => {
@@ -191,6 +198,13 @@ describe('circuit ink: marks drawn into a part', () => {
     expect(reading.settled).toBe(true);
     // The fill's ghost names the part it became, not the wire left as it was.
     expect(reading.ghosts.map((g) => g.ids)).toEqual([[inductor.id]]);
+  });
+
+  it('keeps marks that would make a part the mode does not have as a note, naming its kind', () => {
+    const kirchhoff = circuitInk(circuitKit(['resistor', 'voltageSource', 'currentSource', 'wire', 'terminal']));
+    const reading = kirchhoff.read([zigzag(T(-17, 0), T(17, 0), 9, 5, hand(1))], wired, { zoom: 1 });
+    expect(kindsOf(reading.elements)).toEqual(['resistor', 'ink']);
+    expect([reading.flash, reading.flashKind]).toEqual(['ink.notInMode', 'inductor']);
   });
 
   it('makes a resistor turned upright and filled an inductor turned the same', () => {

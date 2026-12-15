@@ -960,8 +960,16 @@ of this was measured.
     elements it made or changed (a part marked into another names the new part only).
 
 ### C6 Kirchhoff and the palette
-- [ ] A recognised kind outside `kit.palette` → a note, with a flash naming the kind.
-- [ ] Locales for every flash.
+- [x] A recognised kind outside `kit.palette` → a note, with a flash naming the kind.
+  - Landed as `ink.notInMode` ("{kind}: not in this mode, kept as a note"); the reading carries the
+    kind (`InkReading.flashKind`, `InkAdapter<E, K>`) and the editor names it through
+    `kit.paletteLabel`. Marks that would make such a kind (a resistor filled in Kirchhoff) leave
+    the part and are kept as a note with the same message.
+- [x] Locales for every flash.
+  - `ink.notInMode`, `ink.noRoom`, `ink.twoTerminals`, `ink.unfinishedSource` and
+    `schematic.scribbled` in `en.json` and `de.json`. "Which part? Kept as a note" (Messages) has
+    no reading to say it yet: a cluster nothing reads is a note without a message; it comes with
+    the arbiter (D6) or the alternatives (E1).
 
 ### C7 Shape report
 - [ ] `ink/corpus.test.ts`: it reads `test/ink/split.json`, runs the test sessions and prints the

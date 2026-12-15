@@ -25,12 +25,14 @@ export interface InkGhost {
   ids: string[];
 }
 
-/** What a batch of strokes became. */
-export interface InkReading<E> {
+/** What a batch of strokes became; `K` the kinds of parts. */
+export interface InkReading<E, K extends string = string> {
   /** The whole drawing afterwards, entered as one step of the history. */
   elements: E[];
   /** A short message for the status bar, such as "Which part? Kept as a note". */
   flash?: TextKey;
+  /** The kind the message names (its `{kind}`), such as one the mode does not have. */
+  flashKind?: K;
   /** The strokes that became parts, wires or values, by cluster, with what they became. */
   ghosts: InkGhost[];
   /**
@@ -41,9 +43,9 @@ export interface InkReading<E> {
 }
 
 /** How a mode reads pen strokes (`kit.ink`); a mode without one takes no ink. */
-export interface InkAdapter<E> {
+export interface InkAdapter<E, K extends string = string> {
   /** Reads `batch` into `elements`: parts, wires, values, or notes for what is not read. */
-  read(batch: Stroke[], elements: E[], context: InkContext): InkReading<E>;
+  read(batch: Stroke[], elements: E[], context: InkContext): InkReading<E, K>;
   /** The ids of what an eraser passing through `points` (drawing coordinates) removes. */
   erase(points: Point[], elements: E[]): string[];
 }
@@ -106,7 +108,7 @@ export interface PartKit<E extends Placeable, K extends string, S = undefined> {
   keys?(context: KitContext<E>): KeyBinding[];
 
   /** Pen input: the ink tool and pen strokes; without it a pen works as the mouse. */
-  ink?: InkAdapter<E>;
+  ink?: InkAdapter<E, K>;
 
   /** The mode's own CSS of an exported picture, after the shared one; no export without it. */
   pictureStyle?(colors: PictureColors): string;

@@ -461,7 +461,8 @@ potentiometer drawn without its wiper. A whole circuit reads in 4 to 18 ms (on t
    so the body counts too). Where both pins lie on one straight piece of a wire, the wire is cut there and the piece
    between the pins dropped (`insertedIntoWire`). A part is not placed where its body overlaps
    another part's (`ink.noRoom`), past two terminals (`canAdd`, `ink.twoTerminals`), or where the
-   mode has no such kind (C6); then the whole cluster stays a note, with the message.
+   mode has no such kind (`ink.notInMode`, naming it: the reading's `flashKind`, which the editor
+   names through `kit.paletteLabel`); then the whole cluster stays a note, with the message.
 2. **Leads.** A lead drawn more than half a grid step beyond its pin, and a potentiometer's wiper
    drawn on, become wires from the pin, snapped at the far end as §4.5.
 3. **Wires.** The straight runs left in the parts' strokes and the other strokes that read as
@@ -541,6 +542,8 @@ People draw a circuit in an order the reader leans on:
   The new part is fresh (no values) at the same place; its turn is the old one, or for a
   potentiometer and a source the one its wiper, signs or arrow give along the same axis, so the
   pins stay where they are and its wires stay joined. A wiper drawn out beyond its pin is a wire.
+  Marks that make a kind the mode lacks (a fill in Kirchhoff, an inductor) leave the part as it is
+  and are kept as a note, with `ink.notInMode` naming the kind.
 - **The unfinished source** (kind `source`): a circle with leads on both sides and nothing in it
   (score 0.7, below every marked reading). It is placed where the mode has a source, drawn as a
   circle with its leads, offered by no palette, and left out of both requests; while the drawing has

@@ -145,6 +145,7 @@
     "app.schematic.moves": "verschieben die gewählten Teile um einen Rasterschritt, mit Umschalt um fünf",
     "app.schematic.scribbled": "Weggekritzelt; Strg+Z holt es zurück",
     "app.ink.twoTerminals": "Nur zwei Klemmen, A und B: als Notiz behalten",
+    "app.ink.notInMode": "{kind}: gibt es in diesem Modus nicht, als Notiz behalten",
     "app.ink.noRoom": "Kein Platz für das Teil hier: als Notiz behalten",
     "app.ink.unfinishedSource": "In den Kreis zeichnen, welche Quelle es ist: +/−, ~ oder ein Pfeil; die Schaltung wird berechnet, sobald das da ist.",
     "app.schematic.export.title": "BILD",
