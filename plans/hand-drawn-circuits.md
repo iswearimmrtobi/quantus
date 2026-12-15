@@ -1192,11 +1192,18 @@ something else. What the reader expects comes from `INK_FIELDS` and `TARGET_QUAN
     first five; at their part 75 (73) and 101. The arbiter's numbers and the editor's time unchanged.
 
 ### F4 Magnitudes
-- [ ] `InkField.range` and `TARGET_RANGE`, in SI: R 1 mΩ–100 MΩ, C 1 pF–100 mF, L 1 nH–10 H,
-  U 1 µV–100 kV, I 1 nA–10 kA, P 1 µW–10 MW, f 10 mHz–10 GHz, φ ±360°.
-- [ ] Outside the range costs `labelDecade` a decade, capped; a mantissa of more than three
-  significant digits costs, an E-series or round one less (`labelMantissa`).
-- [ ] A test: the generator's values and the sample labels lie within the ranges.
+- [x] A range per unit in SI, in `ink/units.json`: R 1 mΩ–100 MΩ, C 1 pF–100 mF, L 1 nH–10 H,
+  U 1 µV–100 kV, I 1 nA–10 kA, P 1 µW–10 MW, f 10 mHz–1 GHz, angles to 360°.
+- [x] Outside the range costs `labelDecade` a decade, at most three, as much a zero with a prefix
+  (`0MH`) or a polar angle past 360°; a significant digit past two costs `labelMantissa`.
+- [x] A test: the sample labels' values cost nothing (`sizeCostOf`).
+  - Per unit, not per field as planned: the reader weighs a value without a drawing too, and a
+    field's range (R_i against R) told nothing apart on the corpus. 0.3 and 0.15; 0.5 and 0.3 read
+    the same. The priors are kept apart from the ink (`LabelReading.prior`), so the arbiter's
+    `meanDistance` stays the glyphs'. A unit read to its end fits its name, not only its start
+    (`f = 10uH` was let through, `uH` beginning `uHz`). An `f` or a `φ` may be a quarter taller than
+    `labelMaxWidth` before the arbiter takes it for a wire. Without context 77 of 120 exactly (70),
+    104 among the first five; at their part 82 (75) and 105; the arbiter unchanged at 7 and 0.
 
 ### F5 Indices from the drawing
 - [ ] An index naming a part of the drawing is cheaper (`labelIndexKnown`): `V_4` with `V4`, `I_R2`

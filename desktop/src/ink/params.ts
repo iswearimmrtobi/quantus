@@ -183,6 +183,10 @@ export interface InkParams {
   labelForeign: number;
   /** Labels (F3): what a reading costs that goes to no part (`LabelContext.fits`). */
   labelNowhere: number;
+  /** Labels (F4): what a value costs per decade outside what is written of its unit (`units.json`, `8MH`), at most three. */
+  labelDecade: number;
+  /** Labels (F4): what a value costs per significant digit past two (`606W`). */
+  labelMantissa: number;
   /** Labels: what a named value written without a unit (`f = 1066`) costs over one with it. */
   labelNoUnit: number;
 }
@@ -260,5 +264,7 @@ export const INK_PARAMS: InkParams = {
   labelSplitCover: 0.5,
   labelForeign: 0.3,
   labelNowhere: 0.6,
+  labelDecade: 0.3,
+  labelMantissa: 0.15,
   labelNoUnit: 0.3,
 };

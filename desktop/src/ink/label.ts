@@ -52,6 +52,8 @@ export interface LabelReading {
   parsed: ParsedLabel;
   /** Lower is likelier. */
   cost: number;
+  /** The part of `cost` that is not the ink: what makes sense (F3, F4). */
+  prior: number;
   /** The glyphs read: each character with the indices of its strokes. */
   glyphs: { char: string; strokes: number[]; sub: boolean }[];
 }
@@ -103,9 +105,12 @@ interface UnitInfo {
   latex: string;
   dimension: string;
   prefixed: boolean;
+  /** What is written, in SI: from, to (F4). */
+  range: readonly number[];
 }
 const PREFIXES: Record<string, string> = UNITS.prefixes;
 const UNIT_TABLE: Record<string, UnitInfo> = UNITS.units;
+const FACTOR: Record<string, number> = { p: 1e-12, n: 1e-9, µ: 1e-6, u: 1e-6, m: 1e-3, '': 1, k: 1e3, M: 1e6, G: 1e9 };
 /** Every unit as it may be written, prefix included, with its prefix and unit. */
 const WRITTEN = new Map<string, { prefix: string; unit: string }>();
 for (const [unit, info] of Object.entries(UNIT_TABLE)) {
@@ -292,6 +297,31 @@ function valueOf(s: State): LabelValue {
   return { latex: latex.trim(), ...(unit && { unit }), ...(dimension && { dimension }) };
 }
 
+/**
+ * What a value's size costs (F4): per decade outside its unit's range (`units.json`), at most
+ * three, as much for a zero with a prefix (`0MH`); per significant digit past two (`606W` against
+ * `60kW`; `4,7k`, `230`, `0,25` are free). A complex value is weighed only by its angle, at most 360°.
+ */
+function sizeCost(s: State, params: InkParams): number {
+  if (s.phase !== 'value') return 0;
+  if (s.part === 'angle' || s.part === 'degree') {
+    const angle = Math.abs(Number(s.value.slice(s.value.indexOf('∠') + 1).replace(/[°]/g, '').replace(',', '.').replace('−', '-')));
+    return angle > 360 ? 3 * params.labelDecade : 0;
+  }
+  if (s.part !== 'main' && s.part !== 'unit') return 0;
+  const digits = s.part === 'unit' ? s.value.slice(0, s.value.length - s.unit.length) : s.value;
+  const significant = digits.replace(/[^0-9]/g, '').replace(/^0+/, '').replace(/0+$/, '').length;
+  let cost = params.labelMantissa * Math.max(0, significant - 2);
+  if (s.part === 'unit') {
+    const { prefix, unit } = WRITTEN.get(s.unit)!;
+    const [from, to] = UNIT_TABLE[unit].range;
+    const size = Math.abs(Number(digits.replace(',', '.').replace('−', '-'))) * FACTOR[prefix];
+    const decades = size === 0 ? (prefix ? 3 : 0) : Math.max(0, from > 0 ? Math.log10(from / size) : 0, Math.log10(size / to));
+    cost += params.labelDecade * Math.min(3, decades);
+  }
+  return cost;
+}
+
 /** The reading of a finished state. */
 function finished(s: State): Pick<LabelReading, 'text' | 'latex' | 'parsed'> {
   const parsed: ParsedLabel = {};
@@ -338,6 +368,13 @@ export function latexOfText(text: string): string {
   return s && valueDone(s) ? latex + valueOf(s).latex : latex + right;
 }
 
+/** What a value written as `text` (`4,7kΩ`, `36∠30°`) costs by its size (F4); null where it is no value. */
+export function sizeCostOf(text: string, params: InkParams = INK_PARAMS): number | null {
+  let s: State | null = { ...START, phase: 'value' };
+  for (const c of text) s = s && valueStep(s, c);
+  return s && valueDone(s) ? sizeCost(s, params) : null;
+}
+
 /** The main line of a label: estimated from its strokes' tall ones (`design/ink.md` §6.2). */
 export function lineOfStrokes(boxes: readonly Box[]): Line {
   const tallest = Math.max(...boxes.map((b) => b.h), 1);
@@ -370,6 +407,8 @@ interface Group {
 interface Hypothesis {
   state: State;
   cost: number;
+  /** The part of `cost` for what makes sense, not for the ink. */
+  prior: number;
   glyphs: LabelReading['glyphs'];
 }
 
@@ -425,7 +464,7 @@ export function readLabel(strokes: readonly (readonly XY[])[], set: GlyphSet, co
   // The letters some part takes, as a name or as its id letter.
   const letters = dimensions && new Set(Object.keys(dimensions).map((k) => k.replace(/(#|_\w+)$/, '')));
   const beams: Hypothesis[][] = Array.from({ length: n + 1 }, () => []);
-  beams[0] = [{ state: START, cost: 0, glyphs: [] }];
+  beams[0] = [{ state: START, cost: 0, prior: 0, glyphs: [] }];
   for (let at = 0; at < n; at++) {
     const beam = pruned(beams[at], params.labelBeam);
     for (const h of beam) {
@@ -440,8 +479,8 @@ export function readLabel(strokes: readonly (readonly XY[])[], set: GlyphSet, co
             if (next.phase === 'index' && next.index.length === h.state.index.length + 1) cost += params.labelZone * (zone === 'main' ? group.subness : 1 - group.subness);
             // A value's unit fits its name: no one writes `U = 10A`.
             if (next.phase === 'value' && !valueFits(next, allowed(next))) continue;
-            if (next.phase === 'name' && letters && !letters.has(char)) cost += params.labelForeign;
-            beams[at + group.count].push({ state: next, cost, glyphs: [...h.glyphs, { char, strokes: group.strokes, sub: zone === 'sub' }] });
+            const foreign = next.phase === 'name' && letters && !letters.has(char) ? params.labelForeign : 0;
+            beams[at + group.count].push({ state: next, cost: cost + foreign, prior: h.prior + foreign, glyphs: [...h.glyphs, { char, strokes: group.strokes, sub: zone === 'sub' }] });
           }
         }
       }
@@ -449,13 +488,16 @@ export function readLabel(strokes: readonly (readonly XY[])[], set: GlyphSet, co
   }
   // A value named but written without its unit (`f = 1066`) is rarer than one with it.
   const unitless = (h: Hypothesis) => (h.state.name && h.state.phase === 'value' && h.state.part === 'main' ? params.labelNoUnit : 0);
+  // A unit read to its end fits the name too, not only its start (`uH` begins `uHz`).
+  const unitFits = ({ state }: Hypothesis) => state.part !== 'unit' || allowed(state).includes(UNIT_TABLE[WRITTEN.get(state.unit)!.unit].dimension);
   const done = beams[n]
-    .filter((h) => isDone(h.state))
+    .filter((h) => isDone(h.state) && unitFits(h))
     .map((h) => {
       const reading = finished(h.state);
       // A reading that goes to no part is kept, dearer: it becomes a note that says so.
       const nowhere = context.fits && !context.fits(reading.parsed) ? params.labelNowhere : 0;
-      return { ...reading, cost: h.cost + unitless(h) + nowhere, glyphs: h.glyphs };
+      const prior = h.prior + unitless(h) + sizeCost(h.state, params) + nowhere;
+      return { ...reading, cost: h.cost - h.prior + prior, prior, glyphs: h.glyphs };
     });
   const seen = new Set<string>();
   const readings: LabelReading[] = [];
@@ -467,8 +509,8 @@ export function readLabel(strokes: readonly (readonly XY[])[], set: GlyphSet, co
   return readings;
 }
 
-/** The mean distance of a reading's glyphs to their templates: how sure the reading is (`labelMaxDistance`). */
-export const meanDistance = (reading: LabelReading, params: InkParams = INK_PARAMS) => reading.cost / Math.max(reading.glyphs.length, 1) - params.labelGlyph;
+/** The mean distance of a reading's glyphs to their templates, without what makes sense: how sure the ink is (`labelMaxDistance`). */
+export const meanDistance = (reading: LabelReading, params: InkParams = INK_PARAMS) => (reading.cost - reading.prior) / Math.max(reading.glyphs.length, 1) - params.labelGlyph;
 
 /** The `width` cheapest hypotheses, one per grammar state and text read. */
 function pruned(beam: Hypothesis[], width: number): Hypothesis[] {

@@ -9,15 +9,16 @@
     "M": "M",
     "G": "G"
   },
+  "//": "range: what is written in SI, from to; a value outside costs per decade (plans/hand-drawn-circuits.md F4). An angle and a ratio by their size.",
   "units": {
-    "V": { "latex": "V", "dimension": "voltage", "prefixed": true },
-    "A": { "latex": "A", "dimension": "current", "prefixed": true },
-    "W": { "latex": "W", "dimension": "power", "prefixed": true },
-    "Ω": { "latex": "\\Omega", "dimension": "resistance", "prefixed": true },
-    "F": { "latex": "F", "dimension": "capacitance", "prefixed": true },
-    "H": { "latex": "H", "dimension": "inductance", "prefixed": true },
-    "Hz": { "latex": "Hz", "dimension": "frequency", "prefixed": true },
-    "°": { "latex": "°", "dimension": "angle", "prefixed": false },
-    "%": { "latex": "\\%", "dimension": "ratio", "prefixed": false }
+    "V": { "latex": "V", "dimension": "voltage", "prefixed": true, "range": [1e-6, 1e5] },
+    "A": { "latex": "A", "dimension": "current", "prefixed": true, "range": [1e-9, 1e4] },
+    "W": { "latex": "W", "dimension": "power", "prefixed": true, "range": [1e-6, 1e7] },
+    "Ω": { "latex": "\\Omega", "dimension": "resistance", "prefixed": true, "range": [1e-3, 1e8] },
+    "F": { "latex": "F", "dimension": "capacitance", "prefixed": true, "range": [1e-12, 0.1] },
+    "H": { "latex": "H", "dimension": "inductance", "prefixed": true, "range": [1e-9, 10] },
+    "Hz": { "latex": "Hz", "dimension": "frequency", "prefixed": true, "range": [0.01, 1e9] },
+    "°": { "latex": "°", "dimension": "angle", "prefixed": false, "range": [0, 360] },
+    "%": { "latex": "\\%", "dimension": "ratio", "prefixed": false, "range": [0, 100] }
   }
 }

@@ -49,10 +49,12 @@ export function isLabel(reading: LabelReading | undefined, strokes: readonly Str
   if (!name && !unknown && !value?.dimension) return false;
   const { em } = lineOfStrokes(strokes.map((s) => boxOf(s)));
   if (em * zoom > params.labelMaxEm) return false;
-  // No glyph longer than a glyph is: a wire read as an `_` or a `−`.
+  // No glyph longer than a glyph is: a wire read as an `_` or a `−`. An `f` and a `φ` reach above
+  // and below the line, a quarter more.
   for (const glyph of reading.glyphs) {
     const box = boxOf(glyph.strokes.flatMap((i) => strokes[i]));
-    if (Math.max(box.w, box.h) > params.labelMaxWidth * em) return false;
+    const tall = glyph.char === 'f' || glyph.char === 'φ' ? 1.25 : 1;
+    if (Math.max(box.w, box.h) > tall * params.labelMaxWidth * em) return false;
   }
   // A name that goes to a part of the drawing.
   const near = !!name && !!context?.fits?.(reading.parsed);

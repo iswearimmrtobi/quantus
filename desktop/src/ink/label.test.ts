@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { glyphSet } from './glyphs';
-import { latexOfText, lineOfStrokes, readLabel } from './label';
+import { latexOfText, lineOfStrokes, readLabel, sizeCostOf } from './label';
+import LABELS from '../../../test/ink/scripts/labels.json';
 import { writtenText } from './syntheticText';
 import { INK_PARAMS as SET_PARAMS } from './params';
 import TEMPLATES from './templates.json';
@@ -65,6 +66,8 @@ describe('a label', () => {
     }
     // By its id, a part of the drawing takes all it takes: V1's current.
     expect(readLabel(written('V_1 = 5mA'), SET, { dimensions: { V_1: ['voltage', 'current', 'power', 'resistance'] } })[0]?.text).toBe('V_1 = 5mA');
+    // A unit's start may fit where the unit does not: `uH` begins `uHz`.
+    expect(readLabel(written('f = 10µH'), SET).filter((r) => r.parsed.name === 'f' && r.parsed.value?.unit === 'H')).toEqual([]);
     // A part's id as an index only after a quantity.
     expect(readLabel(written('I_R1 = 20A'), SET).filter((r) => /^[^UVEIP]_[A-Z]/.test(r.text))).toEqual([]);
   });
@@ -91,6 +94,22 @@ describe('what no label means (F2)', () => {
 
   it('reads no negative resistance, capacitance, inductance or frequency', () => {
     for (const text of ['R_i = 1Ω', 'C = 10nF', 'L = 1mH', 'f = 50Hz']) expect(all(text).filter((t) => /−[\d,.]+(.?Ω|.?F|.?H|.?Hz)$|^[RCLf](_\w+)? = −[\d,.]+$/.test(t))).toEqual([]);
+  });
+});
+
+describe('the size of a value (F4)', () => {
+  it('costs nothing for the values of the sample labels', () => {
+    for (const { text } of LABELS.prompts) {
+      const value = text.includes('=') ? text.split('=')[1].trim() : text;
+      if (value === '?' || /^[A-Za-z]_/.test(value)) continue;
+      expect(sizeCostOf(value), text).toBe(0);
+    }
+  });
+
+  it('costs for what no one writes: far out of range, a zero with a prefix, an angle past 360°, many digits', () => {
+    for (const value of ['8MH', '2GV', '0MH', '1nW', '10GHz', '11∠451°', '606W']) expect(sizeCostOf(value), value).toBeGreaterThan(0);
+    for (const value of ['10mF', '0V', '4,7kΩ', '1,5kV', '−45°', '470µF']) expect(sizeCostOf(value), value).toBe(0);
+    expect(sizeCostOf('8MH')).toBeGreaterThan(sizeCostOf('10GHz')!);
   });
 });
 
