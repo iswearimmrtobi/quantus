@@ -154,3 +154,26 @@ describe('the fields ink writes', () => {
     }
   });
 });
+
+describe('where a label written by hand goes', () => {
+  const R = { name: 'R', value: OHM('100\\Omega') };
+  const goes = (box: Rect) => {
+    const applied = appliedLabel(R, box, CIRCUIT, ELECTRONICS);
+    return 'flash' in applied ? applied.flash : applied.ids;
+  };
+  // R1's body is 180…220 by −7…7, R2's 380…420.
+  it('reaches as far as one and a half of its heights: big handwriting, or written zoomed out', () => {
+    expect(goes({ x: 150, y: -147, w: 100, h: 60 })).toEqual(['R1']);
+  });
+  it('at least three grid steps, as before', () => {
+    expect(goes({ x: 185, y: -67, w: 30, h: 20 })).toEqual(['R1']);
+    expect(goes({ x: 185, y: -107, w: 30, h: 20 })).toEqual('ink.whichPart');
+  });
+  it('of two parts as near its edge, goes to the one nearer its middle', () => {
+    expect(goes({ x: 190, y: -40, w: 200, h: 30 })).toEqual(['R1']);
+    expect(goes({ x: 210, y: -40, w: 200, h: 30 })).toEqual(['R2']);
+  });
+  it('asks which part where both are as near its middle too', () => {
+    expect(goes({ x: 200, y: -40, w: 200, h: 30 })).toEqual('ink.whichPart');
+  });
+});

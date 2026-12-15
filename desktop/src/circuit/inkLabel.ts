@@ -13,7 +13,7 @@ import { body, INK_FIELDS, kindsWithPrefix, reverseParameter, TARGET_QUANTITIES,
 /** What the mode allows: targets and the unknown (Electronics; not Kirchhoff). */
 export interface LabelOptions {
   targets: boolean;
-  /** How far from a part's body a label without an index may be written, drawing px (3 grid steps). */
+  /** How far from a part's body a label without an index may be written, drawing px (else `reachOf`). */
   reach?: number;
   /** Two parts as near: take the first, not the message (`labelContextOf`'s `fits` asks only whether a part fits). */
   anyOfTie?: boolean;
@@ -38,6 +38,20 @@ function gap(a: Rect, b: Rect): number {
   const dy = Math.max(0, a.y - (b.y + b.h), b.y - (a.y + a.h));
   return Math.hypot(dx, dy);
 }
+
+/** The distance from `p` to the box `r`, 0 inside it. */
+function pointGap(p: { x: number; y: number }, r: Rect): number {
+  return Math.hypot(Math.max(0, r.x - p.x, p.x - (r.x + r.w)), Math.max(0, r.y - p.y, p.y - (r.y + r.h)));
+}
+
+/** How many of its own heights from a part a label may be written. */
+const REACH_HEIGHTS = 1.5;
+
+/**
+ * How far from a part's body the label written in `box` may be, drawing px: 3 grid steps, or more
+ * for handwriting bigger in the drawing (large, or written zoomed out), 1.5 times its height.
+ */
+export const reachOf = (box: Rect, options: LabelOptions) => options.reach ?? Math.max(3 * GRID, REACH_HEIGHTS * box.h);
 
 /** What a label does at a part. */
 type Action =
@@ -105,14 +119,16 @@ function done(elements: EditorElement[], id: string, action: Action, label: Pars
 }
 
 /**
- * Of `candidates` (with their gap to the label), the nearest: null where none is, `tie` where the
- * next is as near (within a quarter grid step).
+ * Of `candidates` (with their gap to the label and the distance from its middle), the nearest:
+ * null where none is. Where the next is as near (within a quarter grid step), the one nearer the
+ * label's middle (a wide label reaches towards the next part); `tie` where that is as near too.
  */
-function nearest<T extends { gap: number }>(candidates: T[], anyOfTie = false): T | 'tie' | null {
+function nearest<T extends { gap: number; middle: number }>(candidates: T[], anyOfTie = false): T | 'tie' | null {
   const sorted = [...candidates].sort((a, b) => a.gap - b.gap);
   if (!sorted.length) return null;
-  if (!anyOfTie && sorted.length > 1 && sorted[1].gap - sorted[0].gap < GRID / 4) return 'tie';
-  return sorted[0];
+  const close = sorted.filter((c) => c.gap - sorted[0].gap < GRID / 4).sort((a, b) => a.middle - b.middle);
+  if (!anyOfTie && close.length > 1 && close[1].middle - close[0].middle < GRID / 4) return 'tie';
+  return close[0];
 }
 
 /**
@@ -121,12 +137,14 @@ function nearest<T extends { gap: number }>(candidates: T[], anyOfTie = false): 
  *    with no such part, the nearest of that kind within reach, which takes the name;
  * 2. a quantity with an index (`U_1`, `I_R2`) means the part named by the index, or the nearest
  *    whose id ends in its number;
- * 3. without an index, the nearest part within reach that the label means something at;
+ * 3. without an index, the nearest part within reach (`reachOf`) that the label means something at,
+ *    of two as near the one nearer its middle;
  * 4. a plain value, likewise, by its dimension;
  * 5. no such part, or two as near: a message, and the label stays a note.
  */
 export function appliedLabel(label: ParsedLabel, box: Rect, elements: EditorElement[], options: LabelOptions): LabelChange | { flash: TextKey } {
-  const reach = options.reach ?? 3 * GRID;
+  const reach = reachOf(box, options);
+  const middle = { x: box.x + box.w / 2, y: box.y + box.h / 2 };
   const parts = elements.filter(isPart);
   const which = { flash: 'ink.whichPart' as TextKey };
   const gapTo = (part: EditorElement) => gap(box, body(part));
@@ -149,7 +167,7 @@ export function appliedLabel(label: ParsedLabel, box: Rect, elements: EditorElem
     nearest(
       list
         .filter((p) => (!label.value && !label.unknown) || actionAt(p, label, byId, options) !== null)
-        .map((part) => ({ part, gap: gapTo(part) }))
+        .map((part) => ({ part, gap: gapTo(part), middle: pointGap(middle, body(part)) }))
         .filter((c) => c.gap <= within),
       options.anyOfTie,
     );
@@ -203,7 +221,7 @@ function namesOf(part: EditorElement): Map<string, string[]> {
  * index may name.
  */
 export function labelContextOf(box: Rect, elements: readonly EditorElement[], options: LabelOptions = { targets: true }): LabelContext {
-  const reach = options.reach ?? 3 * GRID;
+  const reach = reachOf(box, options);
   const sets: Record<string, Set<string>> = {};
   const add = (key: string, dimensions: Iterable<string>) => {
     const set = (sets[key] ??= new Set());

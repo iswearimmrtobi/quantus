@@ -754,11 +754,15 @@ makes targets of are `TARGET_QUANTITIES`, as in the inspector.
 **Where a label goes** (`appliedLabel`): the box of its strokes against the parts' bodies.
 1. A name whose letter is a kind's id letter, with an index (`R_3`, `V_1`, `P_1`), is the part of
    that id; V, I and P are quantities too, and the part comes first. With no such part, the nearest
-   of that kind within reach (3 grid steps) takes the name.
+   of that kind within reach takes the name. The reach is 3 grid steps, or 1.5 times the label's
+   height where that is more (big handwriting, or written zoomed out: a label is as big on the
+   screen whatever the zoom).
 2. A quantity with an index (`U_1`, `I_R2`): the part the index names, or, for a number, the
    nearest whose id ends in it.
-3. Without an index, and 4. a plain value: the nearest part within reach at which it means something.
-5. Nothing, or two parts as near (a quarter grid step): the label stays a note, "Which part?".
+3. Without an index, and 4. a plain value: the nearest part within reach at which it means something;
+   of two as near its box (a quarter grid step), the one nearer its middle (a wide label reaches
+   towards the next part).
+5. Nothing, or two parts as near its box and its middle: the label stays a note, "Which part?".
 
 **What it does** there: a field whose name and dimension fit takes the value (where the label named
 the part by its id, the dimension alone decides: `V_1 = 2A` is no voltage); else a result whose letter
