@@ -11,6 +11,8 @@ desktop/dist/
 desktop/dist-capture/
 # copied from node_modules (npm run copy-fonts)
 desktop/public/fonts/
+# the settings and sessions of the web dev mode (npm run web)
+desktop/.web-data/
 
 # Rust
 /target/

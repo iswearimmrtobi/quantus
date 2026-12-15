@@ -10,6 +10,8 @@ mod themes;
 mod pen;
 #[cfg(desktop)]
 mod shell;
+#[cfg(feature = "web")]
+pub mod web;
 
 fn app<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
     let builder = builder

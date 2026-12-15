@@ -13,6 +13,16 @@ name = "quantus_desktop_lib"
 # staticlib/cdylib: the Android app loads the shell as a shared library; rlib: the desktop binary.
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+# The web dev mode (`npm run web`): `quantus-web` answers the renderer's calls over HTTP. Not
+# part of the app.
+[features]
+web = ["tauri/test", "dep:tiny_http"]
+
+[[bin]]
+name = "quantus-web"
+path = "src/bin/quantus-web.rs"
+required-features = ["web"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
@@ -26,6 +36,7 @@ serde_json = "1"
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
+tiny_http = { version = "0.12", optional = true }
 
 # Desktop only: Android has neither a second instance nor GTK.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
