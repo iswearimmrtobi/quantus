@@ -15,6 +15,8 @@ export default defineConfig({
     hmr: host ? { protocol: 'ws', host, port: 5174 } : undefined,
     // The texts are shared by every program, in `locales/` next to `desktop/`.
     fs: { allow: ['..'] },
+    // The web dev mode (`npm run web`): the engine server `quantus-web`. The app never asks for /api.
+    proxy: { '/api': 'http://127.0.0.1:5180' },
   },
   build: {
     outDir: 'dist',

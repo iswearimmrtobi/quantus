@@ -1205,9 +1205,34 @@ interface ErrorPayload {
   reason?: string;
 }
 
+/** As `inShell` in `shell.ts`, which imports this module. */
+const inShell = '__TAURI_INTERNALS__' in window;
+
+/**
+ * In a plain browser, the web dev mode (`npm run web`): the same command over HTTP to
+ * `quantus-web`, which Vite forwards `/api` to. A failure there carries the same payload as one
+ * from `invoke`.
+ */
+async function overHttp<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  const notRunning = 'The engine server is not running (npm run web).';
+  const response = await fetch(`/api/${command}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(args ?? {}),
+  }).catch(() => {
+    throw notRunning;
+  });
+  // Vite answers with an empty error of its own when it cannot reach the server.
+  const body: unknown = await response.json().catch(() => {
+    throw notRunning;
+  });
+  if (!response.ok) throw body;
+  return body as T;
+}
+
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   try {
-    return await invoke<T>(command, args);
+    return inShell ? await invoke<T>(command, args) : await overHttp<T>(command, args);
   } catch (failure) {
     if (typeof failure === 'object' && failure !== null && 'error' in failure) {
       const { error, position, span, reason } = failure as ErrorPayload;
