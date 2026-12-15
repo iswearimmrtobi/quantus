@@ -96,8 +96,7 @@ pub fn run() {
     app(builder)
         // Here rather than in `app()`, so the tests never read or write the user's settings and sessions.
         .setup(|app| {
-            commands::restore_settings(app.handle());
-            commands::restore_sessions(app.handle());
+            commands::restore(app.handle());
             #[cfg(desktop)]
             shell::set_menu_language(app.handle(), app.state::<commands::Engine>().language());
             // WebKitGTK passes a pen on as a mouse; GTK says which tool it is.

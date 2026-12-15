@@ -2,8 +2,8 @@
 //! keeps no thread-local state, so only the store needs the mutex.
 //!
 //! The settings live in the store as well and are kept in a JSON file in the app's config
-//! directory, which [`restore_settings`] reads at startup and `set_settings` rewrites. Each
-//! session is a file of its own in `sessions/` next to it: [`restore_sessions`] reads them all,
+//! directory, which [`restore`] reads at startup and `set_settings` rewrites. Each
+//! session is a file of its own in `sessions/` next to it: [`restore`] reads them all,
 //! and every command that changes a session writes its file again.
 
 use std::path::{Path, PathBuf};
@@ -37,15 +37,11 @@ impl Engine {
         self.with(|store| store.settings.language)
     }
 
-    /// Loads the settings and the sessions kept in `dir` and saves them there from now on: what
-    /// the app does with its config directory, and the web dev server (`quantus-web`) with its own.
+    /// Loads the settings and the sessions kept in `dir` and saves them there from now on: the
+    /// app's config directory, or the web dev server's own (`quantus-web`). A broken settings
+    /// file is reported and replaced by the defaults rather than stopping the app. The settings
+    /// come first: reading a session evaluates its variables with them.
     pub fn persist_in(&self, dir: &Path) {
-        self.restore_settings_from(dir);
-        self.restore_sessions_from(dir);
-    }
-
-    /// `settings.json` in `dir`; a broken file is reported and replaced by the defaults.
-    fn restore_settings_from(&self, dir: &Path) {
         let path = dir.join("settings.json");
         let settings = load_settings(&path).unwrap_or_else(|error| {
             eprintln!("Quantus: ignoring {}: {error}", path.display());
@@ -53,13 +49,9 @@ impl Engine {
         });
         self.with(|store| store.settings = settings);
         let _ = self.settings_file.set(path);
-    }
-
-    /// `sessions/` in `dir`. After the settings: reading a session evaluates its variables with them.
-    fn restore_sessions_from(&self, dir: &Path) {
-        let dir = dir.join("sessions");
-        self.with(|store| load_sessions(&dir, store));
-        let _ = self.sessions_dir.set(dir);
+        let sessions = dir.join("sessions");
+        self.with(|store| load_sessions(&sessions, store));
+        let _ = self.sessions_dir.set(sessions);
     }
 
     fn with<T>(&self, f: impl FnOnce(&mut SessionStore) -> T) -> T {
@@ -116,11 +108,12 @@ pub fn load_sessions(dir: &Path, store: &mut SessionStore) {
     }
 }
 
-/// Loads the saved sessions and remembers their directory for later saves. Call it after
-/// [`restore_settings`]: reading a session evaluates its variables with the settings.
-pub fn restore_sessions<R: Runtime>(app: &AppHandle<R>) {
-    let Ok(dir) = app.path().app_config_dir() else { return };
-    app.state::<Engine>().restore_sessions_from(&dir);
+/// Loads the settings and sessions saved in the app's config directory (see [`Engine::persist_in`]).
+pub fn restore<R: Runtime>(app: &AppHandle<R>) {
+    match app.path().app_config_dir() {
+        Ok(dir) => app.state::<Engine>().persist_in(&dir),
+        Err(_) => eprintln!("Quantus: no config directory, settings and sessions will not be saved"),
+    }
 }
 
 /// Reads the settings file; a missing file means the defaults.
@@ -141,16 +134,6 @@ pub fn save_settings(path: &Path, settings: &Settings) -> io::Result<()> {
     }
     let text = serde_json::to_string_pretty(settings).map_err(io::Error::other)?;
     fs::write(path, text)
-}
-
-/// Loads the saved settings into the engine and remembers the file for later saves. A broken
-/// file is reported and replaced by the defaults rather than stopping the app.
-pub fn restore_settings<R: Runtime>(app: &AppHandle<R>) {
-    let Ok(dir) = app.path().app_config_dir() else {
-        eprintln!("Quantus: no config directory, settings will not be saved");
-        return;
-    };
-    app.state::<Engine>().restore_settings_from(&dir);
 }
 
 #[derive(Serialize)]
