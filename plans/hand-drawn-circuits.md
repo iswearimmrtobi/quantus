@@ -1140,6 +1140,64 @@ of this was measured.
   - the iPad through Quantus Learning's dev server, with the submodule on this commit.
 - [ ] Changelog. In `plans/plans.md`, tick stage E and section 8.
 
+---
+
+## Stage F: what makes sense at the part
+
+Many of D7's misses are readings no one writes: `L_1 = 8MH`, `2GV`, `070Ω`, `φ = −308` (no unit),
+`R_i` read as `P_i`, `C_7` as `L_7` beside a capacitor, `V_5` where only `V4` exists. D3's context
+was the union of the letters and units of every part in reach, with a flat bonus, so a resistor
+beside a capacitor made `R = 10µF` cheaper too; the name and its unit were held against each other
+only once a reading was done.
+
+Hard rules where a reading can mean nothing; costs where it is only unlikely. A reading that fits
+no part near is kept, dearer, so it becomes a note with `ink.whichPart` and is not misread as
+something else. What the reader expects comes from `INK_FIELDS` and `TARGET_QUANTITIES`, the tables
+`actionAt` applies a label by, so reading and applying agree.
+
+### F1 The report with the part
+- [ ] `labelReport(files, set, { withPart })` (`capture/text.ts`): each label read beside the part it
+  was meant for, built from its prompt (R → resistor, C → capacitor, L → inductor, Z or a complex
+  value → impedance, U/V/E → voltage source, I → current source, P → power load, f/φ → AC voltage
+  source; an index gives the id, `I_R2` a resistor `R2`, a plain value by its dimension), with a
+  part of another kind within reach beside it.
+- [ ] `text.test.ts` prints and guards both: without context and with the part.
+
+### F2 The grammar: out what can never be meant
+- [ ] A number has no leading zero but before its separator (`070` out, `0,5` in).
+- [ ] A name's unit fits the name, inside the beam: a unit no unit of the name can start with is cut
+  off, the prefix free.
+- [ ] The index `i` only after `R`.
+- [ ] A value without a name has a unit or is complex; a named value without a unit costs
+  `labelNoUnit`.
+
+### F3 Per part, not the union
+- [ ] `LabelContext`: `{ parts: { id, gap, names: name → dimensions, ranges }[]; ids }`, built by
+  `labelContextOf` from `INK_FIELDS` and `TARGET_QUANTITIES`; `ids` every part of the drawing.
+- [ ] In the beam: a first letter no part near takes costs `labelForeign` (given back where its
+  index names a part of the drawing); a unit only where the same part takes it after that name.
+- [ ] A finished reading is scored at the part it fits best; at none it costs `labelNowhere`.
+- [ ] `isLabel`'s `near`: a part near takes the name. `labelContext` and `NAME_UNITS` go; without a
+  context every kind's expectations stand in.
+- [ ] `inkLabel.test.ts`: what the context lets through, `actionAt` applies, and the other way round.
+
+### F4 Magnitudes
+- [ ] `InkField.range` and `TARGET_RANGE`, in SI: R 1 mΩ–100 MΩ, C 1 pF–100 mF, L 1 nH–10 H,
+  U 1 µV–100 kV, I 1 nA–10 kA, P 1 µW–10 MW, f 10 mHz–10 GHz, φ ±360°.
+- [ ] Outside the range costs `labelDecade` a decade, capped; a mantissa of more than three
+  significant digits costs, an E-series or round one less (`labelMantissa`).
+- [ ] A test: the generator's values and the sample labels lie within the ranges.
+
+### F5 Indices from the drawing
+- [ ] An index naming a part of the drawing is cheaper (`labelIndexKnown`): `V_4` with `V4`, `I_R2`
+  with `R2`, `R_1 = ?` beside `R1`; a quantity's index no part ends in costs a little.
+
+### F6 Tuning, docs
+- [ ] The new `InkParams` documented with what they were measured at; the other writer and
+  `shapes.test.ts` (labels taken for parts 9/120, parts taken for text 0/222) no worse.
+- [ ] `design/ink.md` §6.2 and §6.3: the expectations and the priors.
+- [ ] Changelog. In `plans/plans.md`, tick stage F.
+
 ## Later
 
 - Logic gates by hand: IEC boxes with `&`, `≥1`, `=1`, and the ANSI shapes.
