@@ -74,7 +74,7 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   pins near them; a part drawn across a wire is set into it, and its leads drawn on, and lines
   from it to other parts, become wires. Drawn lines become wires; a dot on a crossing joins the
   two wires. What is not read, and a part with no room or a third terminal (with a message), stays
-  a note. A pen loop chooses parts only when one lies wholly inside it. Values and names come later.
+  a note. A pen loop chooses parts only when one lies wholly inside it.
   Strokes drawn on within moments of a read and close to it are read again together with it, so a
   part's lead drawn first and read as a wire becomes the part's lead once its body is drawn.
 - Electronics, Kirchhoff: drawing into a part changes it. A resistor filled in becomes an inductor,
@@ -98,6 +98,19 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   drawn on from it meet its pins. A wire or lead drawn to a part's free pin and stopping a little
   short of it, also one drawn before the part, is taken on to the pin. Strokes drawn a little
   farther apart are read together, so a lead drawn apart from its part belongs to it.
+- Electronics, Kirchhoff: write values, targets and names next to parts. A label written with the
+  pen beside a part is read as a whole: `U = 12V` beside a source sets its U, `R = 4,7kΩ` beside a
+  resistor its R, `R_i = 0,5Ω` a source's internal resistance, `f = 50Hz` and `φ = −30°` an AC
+  source's frequency and phase, `Z = 3+4j` or `5∠30°` an impedance; a value alone (`12V`) goes to
+  the field of its unit. A result written at a part (`U = 5V` at a resistor) becomes the circuit's
+  target, `R = ?` marks the value to solve for, and `I = ?` shows that result; Kirchhoff has no
+  targets and keeps such a label as a note, saying so. `R_3` alone names the part R3, its frames
+  following; `R_2 = 1kΩ` or `U_R2 = 3V` go to R2 wherever they are written, and `R_5 = 1kΩ` beside
+  a resistor that is not R5 yet names it so. The units V, A, W, Ω, F, H, Hz with the prefixes p to G
+  (µ also as u), °, % and a decimal comma or point are read. A label that means no part near it, or
+  two parts as near, stays a note with "Which part?". A part drawn and its label written right after
+  it are told apart, and the letter in a box (Z or P) is read as a letter. Recognition is our own,
+  offline, from the glyphs of the stroke corpus; writing like the corpus' writers reads best for now.
 - Circuit and logic editors: pan with one finger, pinch to zoom. One finger on empty canvas moves
   it, and held still for a moment it draws a selection rectangle; on a part it works as the mouse
   does. A part held still and let go without moving is chosen but its inspector stays closed (with

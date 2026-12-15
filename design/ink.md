@@ -12,7 +12,7 @@ and measured, section by section as the steps land.
 | 3 | Pen routing | B3 |
 | 4 | Strokes, batches and notes | B4, B5 |
 | 5 | The capture app and the corpus format | B6, B7 |
-| 6 | Text: glyphs, labels, applying them | D1–D7 |
+| 6 | Text: glyphs, labels, applying them, the arbiter, the report | D1–D7 |
 
 ---
 
@@ -805,4 +805,21 @@ Marks drawn into a part already placed come first (§4.8); scribbles before that
   small circle is a terminal. Scribbles' false deletes, wires and symbols are as in §5.4. Reading a
   cluster's symbols twice (the arbiter, then the editor) is saved by `readSymbols` keeping its last
   reading per list of strokes.
+
+### 6.5 The label report (`src/capture/text.test.ts`, D7)
+
+On the test split of `test/ink/split.json` (tobifrosch's iPad and james's `glyphs` and `labels`),
+against the plan's targets, and guarded at today's numbers where they are missed:
+
+| What | Today | Target |
+|---|---|---|
+| Glyph top-1 (top-3) | 79.8 % (93.9 %) | 95 % |
+| Labels read exactly (among the first five), no context | 54.2 % (80.8 %) | 90 % |
+| Labels taken for parts (§6.4) | 7.5 % | under 1 % |
+| Parts taken for text (§6.4) | 0 of 222 | under 1 % |
+| A label read by the editor's ink, beside a resistor | 12.5 ms median, 21.4 ms p90, 51.7 ms max (AMD Ryzen AI 9 HX 370, Node) | 30 ms on the Surface |
+
+The glyph templates are one writer's (tobifrosch, Linux): the text targets wait for more writers on
+the template side or for personal templates (E2). The test checks too that `templates.json` is what
+`npm run ink:templates` makes of the template sessions.
 

@@ -1,43 +1,83 @@
+import { cpus } from 'node:os';
 import { describe, expect, it } from 'vitest';
+import { circuitInk } from '../circuit/ink';
+import { circuitKit } from '../circuit/kit';
+import type { EditorElement } from '../circuit/model';
 import { glyphSet, type GlyphTemplate } from '../ink/glyphs';
+import { boxOf } from '../ink/strokes';
 import TEMPLATES from '../ink/templates.json';
-import type { CorpusFile } from './corpus';
+import { snap } from '../schematic/geometry';
+import { strokesOf, type CorpusFile } from './corpus';
 import { glyphReport, glyphTemplatesOf, labelReport } from './text';
+
+// The label report (D7): glyphs and labels of the test split of `test/ink/split.json`, held against
+// the plan's targets, and guarded at today's numbers where they are missed; the time a label takes
+// in the editor.
 
 const FILES = import.meta.glob<CorpusFile>('../../../test/ink/sessions/*.json', { eager: true, import: 'default' });
 const SPLIT = import.meta.glob<{ templates: string[]; tests: string[] }>('../../../test/ink/split.json', { eager: true, import: 'default' });
 const split = Object.values(SPLIT)[0] ?? { templates: [], tests: [] };
 const sessions = (names: string[]) => Object.entries(FILES).filter(([path]) => names.some((name) => path.endsWith(`/${name}`))).map(([, file]) => file);
+const TESTS = sessions(split.tests);
+const SET = glyphSet(TEMPLATES as GlyphTemplate[]);
 
-describe.skipIf(!Object.keys(FILES).length)('glyph templates', () => {
-  it('are what the template sessions make: run `npm run ink:templates` after changing them', () => {
+/** The targets of the plan (Targets): glyph top-1, labels read exactly, a batch in the editor, ms. */
+const TARGET = { glyph: 0.95, label: 0.9, ms: 30 };
+/**
+ * Today's numbers on the test split, never to fall below, while the targets are missed: the one
+ * template session's glyphs read the other sessions' at 79.8 % top-1 and 93.9 % top-3 (D1's spike:
+ * 80.8 % and 93.3 %); without context, 65 of 120 labels read exactly (james 26, tobifrosch 39), 97
+ * among the first five.
+ */
+const GUARD = { glyphTop1: 0.79, glyphTop3: 0.93, labelExact: 65, labelTop5: 97 };
+
+const pct = (x: number) => `${(100 * x).toFixed(1)} %`;
+const meets = (x: number, target: number) => (x >= target ? 'target met' : `target ${pct(target)} missed`);
+
+describe.skipIf(!Object.keys(FILES).length)('label report', () => {
+  it('builds the templates from the template sessions: run `npm run ink:templates` after changing them', () => {
     expect(glyphTemplatesOf(sessions(split.templates))).toEqual(TEMPLATES);
   });
 
-  it('read the glyphs of the test sessions', () => {
-    // D1's spike with the one template session: 80.8 % top-1, 93.3 % top-3; as built 79.8 % and 93.9 %.
-    const report = glyphReport(sessions(split.tests), glyphSet(TEMPLATES as GlyphTemplate[]));
-    const pct = (n: number) => `${((100 * n) / report.of).toFixed(1)} %`;
-    console.log(
-      `glyphs of the test split: top-1 ${pct(report.top1)}, top-3 ${pct(report.top3)} of ${report.of}, ${report.ms.toFixed(2)} ms a glyph; ` +
-        report.confusions
-          .slice(0, 12)
-          .map(([k, n]) => `${k} ${n}`)
-          .join(', '),
-    );
-    expect(report.top1 / report.of).toBeGreaterThanOrEqual(0.79);
-    expect(report.top3 / report.of).toBeGreaterThanOrEqual(0.93);
+  it('reads the glyphs of the test split', () => {
+    const report = glyphReport(TESTS, SET);
+    const [top1, top3] = [report.top1 / report.of, report.top3 / report.of];
+    const confusions = report.confusions.slice(0, 12).map(([k, n]) => `${k} ${n}`);
+    console.log(`glyphs of the test split: top-1 ${pct(top1)} (${meets(top1, TARGET.glyph)}), top-3 ${pct(top3)} of ${report.of}, ${report.ms.toFixed(2)} ms a glyph; ${confusions.join(', ')}`);
+    if (GUARD.glyphTop1 >= TARGET.glyph) expect(top1).toBeGreaterThanOrEqual(TARGET.glyph);
+    expect(top1).toBeGreaterThanOrEqual(GUARD.glyphTop1);
+    expect(top3).toBeGreaterThanOrEqual(GUARD.glyphTop3);
   });
 
-  it('read the labels of the test sessions', () => {
-    // Without context, as written: 65 of 120 read exactly (james 26, tobifrosch 39), 97 among the first five.
-    const set = glyphSet(TEMPLATES as GlyphTemplate[]);
-    for (const file of sessions(split.tests).filter((f) => f.script === 'labels')) {
-      const report = labelReport([file], set);
+  it('reads the labels of the test split', () => {
+    for (const file of TESTS.filter((f) => f.script === 'labels')) {
+      const report = labelReport([file], SET);
       console.log(`labels of ${file.writer}: ${report.exact} of ${report.of} exactly, ${report.top5} among the first five, ${report.ms.toFixed(1)} ms a label; ${report.misses.slice(0, 10).join(', ')}`);
     }
-    const all = labelReport(sessions(split.tests), set);
-    expect(all.exact).toBeGreaterThanOrEqual(65);
-    expect(all.top5).toBeGreaterThanOrEqual(97);
+    const all = labelReport(TESTS, SET);
+    console.log(`labels of the test split: ${pct(all.exact / all.of)} exactly (${meets(all.exact / all.of, TARGET.label)}), ${pct(all.top5 / all.of)} among the first five`);
+    expect(all.exact).toBeGreaterThanOrEqual(GUARD.labelExact);
+    expect(all.top5).toBeGreaterThanOrEqual(GUARD.labelTop5);
+  });
+
+  it('reads a label in the editor within the time of a batch', () => {
+    // Each label of the test split written above a resistor, read as the editor reads a batch.
+    const ink = circuitInk(circuitKit(['resistor', 'voltageSource', 'currentSource', 'capacitor', 'inductor', 'impedance', 'powerLoad', 'potentiometer', 'acVoltageSource', 'acCurrentSource']));
+    const times: number[] = [];
+    for (const file of TESTS.filter((f) => f.script === 'labels'))
+      for (const sample of file.samples) {
+        if (sample.skipped || !sample.strokes.length) continue;
+        const strokes = strokesOf(sample);
+        const box = boxOf(strokes.flat());
+        const drawing: EditorElement[] = [{ id: 'R1', kind: 'resistor', x: snap(box.x + box.w / 2), y: snap(box.y + box.h + 40), rotation: 0 }];
+        const start = performance.now();
+        ink.read(strokes, drawing, { zoom: 1 });
+        times.push(performance.now() - start);
+      }
+    times.sort((a, b) => a - b);
+    const at = (q: number) => times[Math.floor(q * (times.length - 1))];
+    const cpu = cpus();
+    console.log(`a label in the editor: ${at(0.5).toFixed(1)} ms in the median, ${at(0.9).toFixed(1)} in nine of ten, ${at(1).toFixed(1)} at most (target ${TARGET.ms} ms), on ${cpu[0]?.model ?? 'an unknown CPU'} (${cpu.length} threads)`);
+    expect(at(0.5)).toBeLessThan(TARGET.ms);
   });
 });

@@ -1079,9 +1079,17 @@ of this was measured.
     Spec in `design/ink.md` §6.4.
 
 ### D7 Label report
-- [ ] `corpus.test.ts`: the exact-read rate of labels and glyph top-1, against the targets. A
+- [x] `corpus.test.ts`: the exact-read rate of labels and glyph top-1, against the targets. A
   timing check: a batch in under 30 ms, with the number of the machine it ran on printed.
-- [ ] Changelog: "Electronics, Kirchhoff: write values, targets and names next to parts". In
+  - Landed as `capture/text.test.ts` (the label report, beside C7's `shapes.test.ts`): glyph top-1
+    79.8 % (target 95 %), labels read exactly 54.2 % (target 90 %), 80.8 % among the first five;
+    both missed and guarded at today's numbers. A label of the test split read through the
+    editor's ink beside a resistor: 12.5 ms in the median, 21.4 ms in nine of ten, 51.7 ms at most
+    (AMD Ryzen AI 9 HX 370); the median is held under 30 ms. The Surface's number is E4's manual run.
+  - Open: the targets. With one writer's glyph templates the other writer's glyphs read at 4 in 5;
+    more `glyphs` sessions on the template side (B7) or the personal templates (E2) are the way,
+    a trained net (Later) only if those miss.
+- [x] Changelog: "Electronics, Kirchhoff: write values, targets and names next to parts". In
   `plans/plans.md`, tick stage D.
 
 ---

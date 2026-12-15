@@ -106,7 +106,9 @@ trained on our own stroke corpus. Plan and checklist in [hand-drawn-circuits.md]
 - [ ] Stage B: touch gestures, pen input, ink notes, the capture app and the first corpus (B1–B7).
 - [x] Stage C: shapes (C1–C7). Open: the manual pen run of C4d, a `symbols` session on the test
   side of the split (C7).
-- [ ] Stage D: text (D1–D7).
+- [x] Stage D: text (D1–D7). Open: the targets of text, missed with one writer's glyph templates
+  (glyph top-1 79.8 % for 95 %, labels read exactly 54 % for 90 %, labels taken for parts 7.5 % for
+  1 %); more writers' `glyphs` sessions on the template side, or the personal templates of E2.
 - [ ] Stage E: alternatives, personal templates, eraser and scribble-delete, docs (E1–E4).
 
 ## 9. Later
