@@ -993,13 +993,19 @@ of this was measured.
 ## Stage D: text
 
 ### D1 Spike: the glyph classifier
-- [ ] On the corpus, with 5, 10 and 20 templates per class, compare:
+- [x] On the corpus, with 5, 10 and 20 templates per class, compare:
   - `$P` point-cloud distance;
   - Detexify-style features with DTW and kNN;
   - a mix of the two.
-- [ ] Measure top-1, top-3 and the time per glyph. Look at the confusions: 1/l/I, 0/O, u/µ/U, k/K,
+- [x] Measure top-1, top-3 and the time per glyph. Look at the confusions: 1/l/I, 0/O, u/µ/U, k/K,
   V/v, m/M, 5/S, 2/z/Z, Ω.
-- [ ] Choose the method. Write it into `design/ink.md` §2. The spike code is not committed.
+- [x] Choose the method. Write it into `design/ink.md` §2. The spike code is not committed.
+  - Written into §6.1 (§2 holds the touch gestures). Chosen: a directional feature map (4 × 4 grid,
+    8 directions and 4 orientations) with the line context (height, width, top and bottom over the
+    baseline, in em), nearest template per class; 80.8 % top-1 and 93.3 % top-3 on the test split
+    from the one template session, 0.25 ms a glyph. `$P` and DTW were 10 points worse and 50 to 100
+    times slower. 95 % top-1 only on a writer with templates of their own: the grammar has to
+    make up the rest.
 
 ### D2 Glyphs (`ink/glyphs.ts`)
 - [ ] The chosen classifier with an n-best list. Personal templates can be added at load (used in

@@ -12,6 +12,7 @@ and measured, section by section as the steps land.
 | 3 | Pen routing | B3 |
 | 4 | Strokes, batches and notes | B4, B5 |
 | 5 | The capture app and the corpus format | B6, B7 |
+| 6 | Text: glyphs, labels, applying them | D1–D7 |
 
 ---
 
@@ -650,3 +651,49 @@ symbols 94.6 % read, 95.5 % precise (inductors 79 %, the lowest); scribbles 3 of
 (battery plates drawn back and forth, a box's fill), none of the fills drawn into a resistor
 covers enough of it to delete it; wires 94.0 % and 98.7 % read, 99.1 % and 98.4 % precise (james,
 tobifrosch). A writer's `symbols` session on the test side is what will measure symbols.
+
+---
+
+## 6. Text
+
+### 6.1 The glyph classifier (D1)
+
+Three methods were compared on the corpus' `glyphs` sessions (49 classes, 5 samples a class and
+session; tobifrosch Linux, tobifrosch iPad, james iPad), each glyph against the nearest template of
+every class, for top-1, top-3 and the time per glyph (Node, the development machine):
+
+| Method | Templates (writers) → tests | Top-1 | Top-3 | ms |
+|---|---|---|---|---|
+| `$P` point cloud (32 points) | 5 (tobifrosch Linux) → both iPad sessions | 68.4 % | 85.1 % | 19 |
+| DTW on x, y and direction (32 points, band 6) | same | 69.2 % | 82.9 % | 3.3 |
+| `$P` and DTW summed | same | 71.8 % | 84.7 % | 22 |
+| **Directional map and line context** | same | **80.8 %** | **93.3 %** | **0.25** |
+| `$P` | 10 (tobifrosch) → james, unseen | 67.8 % | 82.9 % | 38 |
+| **Directional map and line context** | same | **78.8 %** | **94.7 %** | 0.26 |
+| DTW | 10 (tobifrosch Linux, james) → tobifrosch iPad | 83.7 % | 97.1 % | 6.7 |
+| **Directional map and line context** | same | **85.7 %** | 95.5 % | 0.25 |
+| Directional map and line context | 20 (all, half of tobifrosch iPad held out) → that half | 95.2 % | 100 % | 0.18 |
+
+**Chosen: the directional map with line context, nearest template per class.**
+
+- **The map:** the strokes are scaled by their box's longer side (at least 0.15 em, so a dot stays
+  a dot), cut into steps, and each step's length is spread over a 4 × 4 grid (bilinear) and over 8
+  directions (with sign) and 4 orientations (without), the directed half weighted 0.5. The square
+  root of each cell, of the share of the ink in it. 192 numbers.
+- **The line context:** the glyph's height, width, and its bottom's and top's height over the
+  baseline, in em (the line's letter height). It tells `−` from `_`, `P` from `p`, `I` from `,`,
+  `u` from `U` and `z` from `Z`, which no shape can. Its distance (heights weighted 1, widths and
+  tops 0.5) is added to the map's at 0.2. The glyph sessions give the baseline; their em is the
+  median height of the writer's digits. In a label both come from the label (§6.3).
+- **Why:** the most accurate on every split, by 10 points on the first two; 50 to 100 times faster
+  than `$P` and DTW, so a label's segmentations (§6.3) fit the 30 ms budget; and it does not care in
+  which order the strokes of a glyph come, nor (for the undirected half) which way they run, where
+  writers differ most. Variants that lost: a 3 × 3 or 5 × 5 grid, directions only, orientations
+  only, slanted copies of the templates.
+- **What it misses:** with one writer's 5 templates the other writer gets 4 of 5 glyphs right;
+  95 % top-1 is reached only on a writer whose own glyphs are among the templates (personal
+  templates, E2). The confusions left are `Z`/`2`, `U`/`V`, `G`/`6`, `R`/`B`, `p`/`µ`, `f`/`I`,
+  `C`/`L`: the label grammar and the context of the part (§6.3) decide most of them, which is why
+  the n-best list matters more than its first entry. A trained net (Later) only if the label targets
+  are missed.
+
