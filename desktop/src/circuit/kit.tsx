@@ -98,8 +98,8 @@ export function LabelText({ id, lines }: { id?: string; lines: string[] }) {
   );
 }
 
-/** The kit of a mode offering `palette`. */
-export function circuitKit(palette: EditorKind[]): PartKit<EditorElement, EditorKind> {
+/** The kit of a mode offering `palette`; its ink sets targets and the unknown where `targets` (Electronics). */
+export function circuitKit(palette: EditorKind[], { targets = true }: { targets?: boolean } = {}): PartKit<EditorElement, EditorKind> {
   const kit: PartKit<EditorElement, EditorKind> = {
     id: 'circuit',
     palette,
@@ -165,7 +165,7 @@ export function circuitKit(palette: EditorKind[]): PartKit<EditorElement, Editor
       },
     ],
   };
-  return { ...kit, ink: circuitInk(kit) };
+  return { ...kit, ink: circuitInk(kit, undefined, { targets }) };
 }
 
 /** One period of a sine across the circle of an AC source. */

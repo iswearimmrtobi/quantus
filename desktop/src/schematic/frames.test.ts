@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { wireBetween, type Placeable, type Point, type Rect } from './geometry';
-import { cleanFrames, crossingFrames, FRAME_MARGIN, frameAround, frameLayouts, hiddenByFrames, renamedInFrames, type Frame, type FrameKit } from './frames';
+import { cleanFrames, crossingFrames, FRAME_MARGIN, frameAround, frameLayouts, hiddenByFrames, renamed, renamedInFrames, type Frame, type FrameKit } from './frames';
 
 /** An upright two-pin part 80 long, its body 14 wide. */
 const part = (id: string, x: number, y: number): Placeable => ({ id, kind: 'resistor', x, y, rotation: 1 });
@@ -88,6 +88,16 @@ describe('frame labels to choose from', () => {
     expect(labelOptions(['Battery', 'Lamp'], 'Lamp')).toEqual(['Battery', 'Lamp']);
     expect(labelOptions(['Battery', 'Lamp'], '')).toEqual(['', 'Battery', 'Lamp']);
     expect(labelOptions(['Battery', 'Lamp'], 'Device')).toEqual(['Device', 'Battery', 'Lamp']);
+  });
+});
+
+describe('renamed', () => {
+  it('names a part anew in the drawing and its frames, and refuses a name taken or no name', () => {
+    const frame = { id: 'F1', label: 'Load', members: ['R'], terminals: [] };
+    expect(renamed(circuit, [frame], 'R', 'R7')).toEqual({ elements: circuit.map((e) => (e.id === 'R' ? { ...e, id: 'R7' } : e)), frames: [{ ...frame, members: ['R7'] }] });
+    expect(renamed(circuit, [frame], 'R', 'V')).toBeNull();
+    expect(renamed(circuit, [frame], 'R', '7R')).toBeNull();
+    expect(renamed(circuit, [frame], 'R', 'R')).toEqual({ elements: circuit, frames: [frame] });
   });
 });
 

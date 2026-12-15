@@ -35,6 +35,8 @@ export interface InkReading<E, K extends string = string> {
   flashKind?: K;
   /** The strokes that became parts, wires or values, by cluster, with what they became. */
   ghosts: InkGhost[];
+  /** Parts the strokes named anew (a label `R_3` written at `R1`); their frames follow. */
+  renamed?: { from: string; to: string }[];
   /**
    * Whether the strokes became parts: strokes drawn next are read into the drawing they made (a
    * wire from a part, a mark into it), not again with them.

@@ -147,6 +147,8 @@
     "app.ink.twoTerminals": "Only two terminals, A and B: kept as a note",
     "app.ink.notInMode": "{kind}: not in this mode, kept as a note",
     "app.ink.noRoom": "No room for the part here: kept as a note",
+    "app.ink.whichPart": "Which part? Kept as a note",
+    "app.ink.noTargets": "No targets in this mode: kept as a note",
     "app.ink.unfinishedSource": "Draw into the circle which source it is: +/−, ~ or an arrow; the circuit is worked out once it is there.",
     "app.schematic.export.title": "PICTURE",
     "app.schematic.export.svg.hint": "Saves the drawing as an SVG picture, without the grid, black on white",

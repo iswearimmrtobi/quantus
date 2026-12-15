@@ -8,7 +8,7 @@ import { useSchematicEditing } from './editing';
 import { copyParts, pasteParts } from './clipboard';
 import { same, useHistory } from './history';
 import { ExportButtons } from './ExportButtons';
-import { boundsOf, connectedPointsOf, freeSpot, GRID, junctionDotsOf, movedBy, nameFree, wirePoints, type Placeable, type Point, type Rect } from './geometry';
+import { boundsOf, connectedPointsOf, freeSpot, GRID, junctionDotsOf, movedBy, wirePoints, type Placeable, type Point, type Rect } from './geometry';
 import { InspectorPopover } from './inspector';
 import { editorKeys, keyName, runKey } from './keys';
 import type { InkGhost, PartKit } from './kit';
@@ -18,7 +18,7 @@ import { schematicPicture } from './picture';
 import { scribbled, scribbledStrokes } from './scribble';
 import { setCanvasShortcuts } from './shortcuts';
 import { StatusBar } from './StatusBar';
-import { crossingFrames, frameAround, frameLayouts, hiddenByFrames, renamedInFrames, type Frame } from './frames';
+import { crossingFrames, frameAround, frameLayouts, hiddenByFrames, renamed, renamedInFrames, type Frame } from './frames';
 import { FrameInspector } from './FrameInspector';
 import { FrameMarks } from './FrameMarks';
 import { facesOf, sameTarget, tapTarget, type Face, type TapKind, type TapTarget } from './taps';
@@ -208,6 +208,9 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
     // A read that changed nothing made no step to take the place of.
     if (again && last.before !== last.after) history.amend(reading.elements);
     else if (reading.elements !== elements) history.change(reading.elements);
+    // Names written to parts: their frames follow, beside the step, as with the inspector's rename.
+    if (reading.renamed?.length && props.onFramesChange && props.frames)
+      props.onFramesChange(reading.renamed.reduce((frames, { from, to }) => renamedInFrames(frames, from, to), props.frames));
     if (reading.flash) setFlash({ key: reading.flash, kind: reading.flashKind });
     showGhosts(reading.ghosts, all);
   };
@@ -779,9 +782,10 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
                 change: (next, group) => history.change(next, group),
                 rename: (name) => {
                   if (name === chosen.id) return true;
-                  if (!nameFree(name, elements.map((e) => e.id))) return false;
-                  history.change(elements.map((e) => (e.id === chosen.id ? { ...e, id: name } : e)));
-                  if (props.onFramesChange && props.frames) props.onFramesChange(renamedInFrames(props.frames, chosen.id, name));
+                  const next = renamed(elements, props.frames ?? [], chosen.id, name);
+                  if (!next) return false;
+                  history.change(next.elements);
+                  if (props.onFramesChange && props.frames) props.onFramesChange(next.frames);
                   editing.inspect(name);
                   return true;
                 },

@@ -2,19 +2,21 @@ import type { TextKey } from '../i18n';
 import { clusters } from '../ink/batch';
 import { INK_PARAMS, type InkParams } from '../ink/params';
 import { primitives } from '../ink/primitives';
-import { distance, pathLength, type Stroke, type XY } from '../ink/strokes';
+import { meanDistance, readLabel } from '../ink/label';
+import { boxOf, distance, pathLength, type Stroke, type XY } from '../ink/strokes';
 import { marked, readSymbols, type Piece, type SymbolReading } from '../ink/symbols';
 import { GRID, pointKey, snap, type Point, type Rect } from '../schematic/geometry';
 import { drawnWire, endOn, joinedAtCrossing, wireEnd, wireVertices } from '../schematic/inkWires';
 import type { InkAdapter, InkGhost, PartKit } from '../schematic/kit';
 import { insertedIntoWire, mergedWires } from '../schematic/wiring';
+import { appliedLabel, builtInGlyphs, labelContextOf, type LabelOptions } from './inkLabel';
 import { openPinNear, tidied } from './inkTidy';
 import { body, freshId, HALF, type EditorElement, type EditorKind } from './model';
 
 /**
  * The electronics and Kirchhoff editors' ink (`circuitKit`'s `ink`). Each cluster of a batch is read
  * as parts with their leads and the wires drawn on from them (C3, C4), else as wires alone (C2),
- * else kept as an ink note. Values come in stage D.
+ * else as a label written at a part (D5), else kept as an ink note.
  */
 
 type Kit = PartKit<EditorElement, EditorKind>;
@@ -133,13 +135,28 @@ function leftOver(pieces: readonly Piece[], stroke: number, used: ReadonlySet<nu
   return runs;
 }
 
-/** What one cluster became: the drawing afterwards, the strokes read (the ghosts), a message and the kind it names, whether it placed a part. */
+/** What one cluster became: the drawing afterwards, the strokes read (the ghosts), a message and the kind it names, whether it placed a part, a part it named. */
 interface ClusterReading {
   elements: EditorElement[];
   read: Stroke[];
   flash?: TextKey;
   flashKind?: EditorKind;
   parts?: boolean;
+  renamed?: { from: string; to: string };
+}
+
+/**
+ * A cluster read as a label (`readLabel`, with what the parts near it take as context) and applied
+ * to the part it means (`appliedLabel`). Null where it reads as no label with confidence; a note,
+ * with the message why, where it reads as one but goes nowhere.
+ */
+export function labelCluster(cluster: Stroke[], elements: EditorElement[], options: LabelOptions, params: InkParams = INK_PARAMS): ClusterReading | null {
+  const box = boxOf(cluster.flat());
+  const reading = readLabel(cluster, builtInGlyphs(), labelContextOf(box, elements), params)[0];
+  if (!reading || meanDistance(reading, params) > params.labelMaxDistance) return null;
+  const applied = appliedLabel(reading.parsed, box, elements, options);
+  if ('flash' in applied) return { elements: [...elements, noteOf(cluster, elements)], read: [], flash: applied.flash };
+  return { elements: applied.elements, read: cluster, ...(applied.renamed && { renamed: applied.renamed }) };
 }
 
 /**
@@ -294,8 +311,11 @@ function tidiedMerged(elements: EditorElement[], next: EditorElement[], kit: Kit
   return kit.mergeable ? mergedWires(tidy, kit.pins, kit.joining, kit.mergeable).elements : tidy;
 }
 
-/** The ink of a circuit mode, whose parts and wires `kit` knows, read with `params`. */
-export function circuitInk(kit: Kit, params: InkParams = INK_PARAMS): InkAdapter<EditorElement, EditorKind> {
+/**
+ * The ink of a circuit mode, whose parts and wires `kit` knows, read with `params`; labels set
+ * targets and the unknown where `options.targets` (Electronics).
+ */
+export function circuitInk(kit: Kit, params: InkParams = INK_PARAMS, options: LabelOptions = { targets: true }): InkAdapter<EditorElement, EditorKind> {
   return {
     read(batch, elements, { zoom }) {
       let next = elements;
@@ -303,8 +323,12 @@ export function circuitInk(kit: Kit, params: InkParams = INK_PARAMS): InkAdapter
       let flash: TextKey | undefined;
       let flashKind: EditorKind | undefined;
       let settled = false;
+      const renamed: { from: string; to: string }[] = [];
       for (const cluster of clusters(batch.filter((stroke) => stroke.length), zoom, params)) {
-        const reading = markedPart(cluster, next, kit, zoom, params) ?? readCluster(cluster, next, kit, zoom, params);
+        let reading = markedPart(cluster, next, kit, zoom, params) ?? readCluster(cluster, next, kit, zoom, params);
+        // Nothing drawn read in it, so it may be written: a label at a part.
+        if (!reading.read.length && !reading.flash) reading = labelCluster(cluster, next, options, params) ?? reading;
+        if (reading.renamed) renamed.push(reading.renamed);
         // What the cluster made or changed: the elements that were not there as they are now.
         const was = new Set(next);
         const ids = reading.elements.filter((e) => !was.has(e)).map((e) => e.id);
@@ -313,7 +337,7 @@ export function circuitInk(kit: Kit, params: InkParams = INK_PARAMS): InkAdapter
         if (reading.flash) [flash, flashKind] = [reading.flash, reading.flashKind];
         settled ||= !!reading.parts;
       }
-      return { elements: next, ghosts, ...(flash && { flash }), ...(flashKind && { flashKind }), ...(settled && { settled }) };
+      return { elements: next, ghosts, ...(flash && { flash }), ...(flashKind && { flashKind }), ...(settled && { settled }), ...(renamed.length && { renamed }) };
     },
     // The eraser end goes through the editor's `tapTarget` (E3).
     erase: () => [],

@@ -1,37 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { glyphSet, strokesOfTemplate, type GlyphTemplate } from './glyphs';
+import { glyphSet } from './glyphs';
 import { latexOfText, lineOfStrokes, readLabel } from './label';
-import { boxOf, type Stroke } from './strokes';
+import { writtenText } from './syntheticText';
+import { INK_PARAMS as SET_PARAMS } from './params';
 import TEMPLATES from './templates.json';
 
 const SET = glyphSet(TEMPLATES);
 const EM = 40;
 const BASELINE = 200;
-
-/** `text` written with the templates' glyphs (the `n`th of each): the index after `_` smaller and lower. */
-function written(text: string, n = 0): Stroke[] {
-  const strokes: Stroke[] = [];
-  let x = 50;
-  let sub = false;
-  for (const char of text) {
-    if (char === ' ') {
-      sub = false;
-      continue;
-    }
-    if (char === '_') {
-      sub = true;
-      continue;
-    }
-    const templates = (TEMPLATES as GlyphTemplate[]).filter((t) => t.c === char);
-    const template = templates[n % templates.length];
-    const em = sub ? 0.6 * EM : EM;
-    const baseline = sub ? BASELINE + 0.3 * EM : BASELINE;
-    const glyph = strokesOfTemplate(template).map((s) => s.map((p) => ({ ...p, x: x + p.x * em, y: baseline + p.y * em })));
-    strokes.push(...glyph);
-    x = boxOf(glyph.flat()).x + boxOf(glyph.flat()).w + 0.3 * EM;
-  }
-  return strokes;
-}
+const written = (text: string, n = 0) => writtenText(text, { baseline: BASELINE, em: EM, n });
 
 describe('a label', () => {
   it.each(['R_3 = 4,7kΩ', 'U = 12V', 'V_1 = 5mA', 'C_2 = ?', 'R_2', '470µF', 'f = 50Hz', 'φ = −30°', 'U_R2 = 3V', 'R_i = 0.5Ω', '36∠30°', '4+6j', 'P = 20W'])('reads %s', (text) => {
@@ -96,4 +73,3 @@ describe('a prompt as LaTeX', () => {
   });
 });
 
-import { INK_PARAMS as SET_PARAMS } from './params';

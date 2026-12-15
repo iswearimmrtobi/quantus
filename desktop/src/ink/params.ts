@@ -162,6 +162,12 @@ export interface InkParams {
   labelZone: number;
   /** Labels: what a value costs whose unit does not fit its name (`P = 1mV`). */
   labelAgreement: number;
+  /**
+   * Labels: a reading whose glyphs are further from their templates than this on average is no
+   * label. Measured: labels read rightly 0.72 in the median, at most 0.94; symbols 1.10, 0.88 in
+   * the lowest tenth.
+   */
+  labelMaxDistance: number;
   /** Labels: what a letter or unit the caller expects is cheaper by. */
   labelContext: number;
 }
@@ -232,5 +238,6 @@ export const INK_PARAMS: InkParams = {
   labelSplit: 0.5,
   labelZone: 0.5,
   labelAgreement: 0.5,
+  labelMaxDistance: 0.85,
   labelContext: 0.15,
 };

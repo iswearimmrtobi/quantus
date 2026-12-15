@@ -745,3 +745,34 @@ units `V A W Ω F H Hz` (prefixed), `°` and `%` (not), each with its dimension.
 (`ink_units_parse_in_the_engine`) puts every one, with every prefix, and the values of the `labels`
 script into the field of a circuit that takes its dimension and solves it (D4).
 
+### 6.3 Applying labels (`src/circuit/inkLabel.ts`, D5)
+
+**`INK_FIELDS`** (`circuit/model.ts`): per kind, the fields a label sets, each with the names it
+goes by and the dimensions its value may have (resistor `R`→`r`; a source's `U`/`V`/`E`→`u` and
+`R_i`→`internalResistance`; `f`, `φ` at AC sources; `Z`→`z` complex or in Ω; …). Its results a label
+makes targets of are `TARGET_QUANTITIES`, as in the inspector.
+
+**Where a label goes** (`appliedLabel`): the box of its strokes against the parts' bodies.
+1. A name whose letter is a kind's id letter, with an index (`R_3`, `V_1`, `P_1`), is the part of
+   that id; V, I and P are quantities too, and the part comes first. With no such part, the nearest
+   of that kind within reach (3 grid steps) takes the name.
+2. A quantity with an index (`U_1`, `I_R2`): the part the index names, or, for a number, the
+   nearest whose id ends in it.
+3. Without an index, and 4. a plain value: the nearest part within reach at which it means something.
+5. Nothing, or two parts as near (a quarter grid step): the label stays a note, "Which part?".
+
+**What it does** there: a field whose name and dimension fit takes the value (where the label named
+the part by its id, the dimension alone decides: `V_1 = 2A` is no voltage); else a result whose letter
+or dimension fits becomes the target (every other target cleared, `withTarget`); `X = ?` marks a
+reversible field as the unknown (its value cleared, `withUnknown`), or shows a result
+(`shownAlso`); a name alone renames the part (`renamed`, `schematic/frames.ts`, the inspector's
+rename too). A value written into the field marked unknown makes it known. Kirchhoff has no
+targets: a label that would make one, or mark the unknown, stays a note, "No targets in this mode".
+
+**In the editor** (`circuitInk`, `labelCluster`): a cluster nothing drawn reads in is read as a
+label, with the letters and units of the parts within reach as context (`labelContextOf`), and is
+taken when its glyphs lie within `labelMaxDistance` (0.85) of their templates on average (labels
+read rightly: 0.72 in the median; symbols: 1.10). The change is the batch's step; a new name comes
+back as `InkReading.renamed`, and the editor renames it in the frames beside the step. Letters taken
+for parts (`=` as a capacitor's plates, `0` as a terminal) are the arbiter's (§6.4).
+

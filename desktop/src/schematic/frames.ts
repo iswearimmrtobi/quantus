@@ -1,4 +1,4 @@
-import { boundsOf, freshIdOf, pointKey, wirePoints, type Path, type Placeable, type Point, type Rect } from './geometry';
+import { boundsOf, freshIdOf, nameFree, pointKey, wirePoints, type Path, type Placeable, type Point, type Rect } from './geometry';
 
 /**
  * Component frames (quantus-learning design/layout.md § Component frames): a dashed, rounded
@@ -218,6 +218,16 @@ export function cleanFrames(frames: Frame[], elements: Placeable[]): Frame[] {
   return frames
     .map((frame) => ({ ...frame, members: frame.members.filter((id) => ids.has(id)), terminals: frame.terminals.filter((t) => ids.has(t.part)) }))
     .filter((frame) => frame.members.length || frame.box);
+}
+
+/**
+ * The drawing and its frames with the part `from` named `to` (the inspector's rename, and a name
+ * written by ink); null where `to` is no name or is taken (`nameFree`).
+ */
+export function renamed<E extends { id: string }>(elements: E[], frames: Frame[], from: string, to: string): { elements: E[]; frames: Frame[] } | null {
+  if (to === from) return { elements, frames };
+  if (!nameFree(to, elements.map((e) => e.id))) return null;
+  return { elements: elements.map((e) => (e.id === from ? { ...e, id: to } : e)), frames: renamedInFrames(frames, from, to) };
 }
 
 /** The frames with the part `from` renamed `to`, in their members and terminals. */

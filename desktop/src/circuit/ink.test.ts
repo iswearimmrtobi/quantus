@@ -4,8 +4,9 @@ import { arrow, box, circle, dot, handDrawn, head, line, polyline, zigzag } from
 import { strokesOf, type CorpusFile } from '../capture/corpus';
 import { onPath, pointKey, wirePoints, withPath } from '../schematic/geometry';
 import type { PartKit } from '../schematic/kit';
-import { circuitInk, noteOf } from './ink';
+import { circuitInk, labelCluster, noteOf } from './ink';
 import { drawnSymbol } from '../ink/syntheticSymbols';
+import { writtenText } from '../ink/syntheticText';
 import { circuitKit } from './kit';
 import { mergedWires } from '../schematic/wiring';
 import type { EditorElement, EditorKind } from './model';
@@ -172,6 +173,41 @@ describe('circuit ink: parts', () => {
     expect(kinds(reading.elements)).toEqual(['ink']);
     expect(reading.flash).toBe('ink.notInMode');
     expect(reading.flashKind).toBe('capacitor');
+  });
+});
+
+describe('circuit ink: labels', () => {
+  const source: EditorElement = { id: 'V1', kind: 'voltageSource', x: 0, y: 0, rotation: 1 };
+  const r1 = resistor('R1', 200, 0);
+  const drawing = [source, r1];
+  /** `text` written above the middle of R1, an em of 24. */
+  const atR1 = (text: string) => writtenText(text, { left: 170, baseline: -20, em: 24 });
+  const ELECTRONICS = { targets: true };
+
+  it('sets a value written at a part, the strokes read', () => {
+    const strokes = writtenText('U = 12V', { left: -40, baseline: -40, em: 24 });
+    const reading = labelCluster(strokes, drawing, ELECTRONICS);
+    expect(reading?.elements.find((e) => e.id === 'V1')).toMatchObject({ u: '12V' });
+    expect(reading?.elements).toHaveLength(2);
+    expect(reading?.read).toBe(strokes);
+  });
+
+  it('makes a target of a result, and names a part', () => {
+    expect(labelCluster(atR1('U = 5V'), drawing, ELECTRONICS)?.elements.find((e) => e.id === 'R1')).toMatchObject({ target: { quantity: 'voltage', value: '5V' } });
+    const named = labelCluster(atR1('R_3'), drawing, ELECTRONICS);
+    expect(named?.elements.map((e) => e.id)).toEqual(['V1', 'R3']);
+    expect(named?.renamed).toEqual({ from: 'R1', to: 'R3' });
+  });
+
+  it('keeps a label as a note where it means no part, saying so; Kirchhoff has no targets', () => {
+    const far = labelCluster(writtenText('R = 10Ω', { left: 600, baseline: 600, em: 24 }), drawing, ELECTRONICS);
+    expect(far?.elements.map((e) => e.kind)).toEqual(['voltageSource', 'resistor', 'ink']);
+    expect(far?.flash).toBe('ink.whichPart');
+    expect(labelCluster(atR1('U = 5V'), drawing, { targets: false })?.flash).toBe('ink.noTargets');
+  });
+
+  it('reads no label in a drawing', () => {
+    expect(labelCluster([zigzag({ x: 0, y: 300 }, { x: 80, y: 300 }, 4, 10, { seed: 1, wobble: 0.6, jitter: 0.25 })], drawing, ELECTRONICS)).toBeNull();
   });
 });
 

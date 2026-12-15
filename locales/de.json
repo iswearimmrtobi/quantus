@@ -147,6 +147,8 @@
     "app.ink.twoTerminals": "Nur zwei Klemmen, A und B: als Notiz behalten",
     "app.ink.notInMode": "{kind}: gibt es in diesem Modus nicht, als Notiz behalten",
     "app.ink.noRoom": "Kein Platz für das Teil hier: als Notiz behalten",
+    "app.ink.whichPart": "Welches Teil? Als Notiz behalten",
+    "app.ink.noTargets": "Keine Zielwerte in diesem Modus: als Notiz behalten",
     "app.ink.unfinishedSource": "In den Kreis zeichnen, welche Quelle es ist: +/−, ~ oder ein Pfeil; die Schaltung wird berechnet, sobald das da ist.",
     "app.schematic.export.title": "BILD",
     "app.schematic.export.svg.hint": "Speichert die Zeichnung als SVG-Bild, ohne Raster, schwarz auf weiß",

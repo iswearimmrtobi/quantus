@@ -1044,16 +1044,23 @@ of this was measured.
     of `test/ink/scripts/labels.json`, written as `valueOf` writes them.
 
 ### D5 Applying labels
-- [ ] `INK_FIELDS` in `model.ts`, typed against `FIELDS`.
-- [ ] Extract the rename (`Editor.tsx:534-541`) into `schematic/frames.ts` as
+- [x] `INK_FIELDS` in `model.ts`, typed against `FIELDS`.
+- [x] Extract the rename (`Editor.tsx:534-541`) into `schematic/frames.ts` as
   `renamed(elements, frames, from, to)`, used by the inspector and by ink.
-- [ ] `circuit/ink.ts`:
+- [x] `circuit/ink.ts`:
   - placement, by rules 1–5;
   - the action: field, target (clearing other targets), unknown, `shownAlso` or rename;
   - all in the batch's one step.
 
   Frames change beside the step, as they do in the inspector today.
-- [ ] `circuit/ink.test.ts`: a table of label, circuit and expected change.
+- [x] `circuit/ink.test.ts`: a table of label, circuit and expected change.
+  - Landed as `circuit/inkLabel.ts` (`appliedLabel`, `labelContextOf`) with its table in
+    `inkLabel.test.ts`, and `labelCluster` in `circuit/ink.ts`: a cluster nothing drawn reads in is
+    read as a label, taken within `InkParams.labelMaxDistance`. `INK_FIELDS` lists names and
+    dimensions per field, the targets are `TARGET_QUANTITIES`; `InkReading.renamed` tells the editor
+    which frames to rename; `circuitKit(palette, { targets })` gives Kirchhoff's ink no targets.
+    New messages `ink.whichPart` and `ink.noTargets`. Written labels still read as parts first
+    (`=` as a capacitor): the arbiter is D6. Spec in `design/ink.md` §6.3.
 
 ### D6 Text or shape (`ink/recognize.ts`)
 - [ ] One scorer over the readings wire, symbol, label, scribble and note. Text near a part that

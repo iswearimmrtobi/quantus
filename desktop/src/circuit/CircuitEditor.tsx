@@ -147,9 +147,9 @@ export function CircuitEditor({
   const { t } = useT();
   const rms = t('result.rms');
   const kit = useMemo(() => {
-    const all = circuitKit(palette);
+    const all = circuitKit(palette, { targets });
     return ink ? all : { ...all, ink: undefined };
-  }, [palette, ink]);
+  }, [palette, ink, targets]);
   const results = useMemo(() => new Map(resultList?.map((e) => [e.id, e])), [resultList]);
   // Kept while the editor is open, for every part's inspector.
   const [series, setSeries] = useState<Series>('e24');

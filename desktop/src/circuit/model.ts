@@ -452,6 +452,46 @@ export const FIELDS: Record<EditorKind, Field[]> = {
   source: [],
 };
 
+/**
+ * A field a written label sets (plans/hand-drawn-circuits.md D5): the names it goes by (`R_i` for an
+ * index) and the dimensions its value may have (`ink/units.json`). A key of `FIELDS` of its kind.
+ */
+export interface InkField {
+  key: keyof CircuitElement;
+  names: readonly string[];
+  dimensions: readonly string[];
+}
+
+const SOURCE_U: InkField = { key: 'u', names: ['U', 'V', 'E'], dimensions: ['voltage'] };
+const SOURCE_RI: InkField = { key: 'internalResistance', names: ['R_i'], dimensions: ['resistance'] };
+const AC: InkField[] = [
+  { key: 'f', names: ['f'], dimensions: ['frequency'] },
+  { key: 'phase', names: ['φ'], dimensions: ['angle'] },
+];
+
+/** The fields ink writes, per kind; the results it makes targets of are `TARGET_QUANTITIES`. */
+export const INK_FIELDS: Record<EditorKind, InkField[]> = {
+  resistor: [{ key: 'r', names: ['R'], dimensions: ['resistance'] }],
+  potentiometer: [{ key: 'rTotal', names: ['R'], dimensions: ['resistance'] }],
+  voltageSource: [SOURCE_U, SOURCE_RI],
+  currentSource: [{ key: 'i', names: ['I'], dimensions: ['current'] }],
+  powerLoad: [{ key: 'p', names: ['P'], dimensions: ['power'] }],
+  capacitor: [{ key: 'c', names: ['C'], dimensions: ['capacitance'] }],
+  inductor: [{ key: 'l', names: ['L'], dimensions: ['inductance'] }],
+  impedance: [{ key: 'z', names: ['Z'], dimensions: ['impedance', 'resistance'] }],
+  acVoltageSource: [SOURCE_U, ...AC, SOURCE_RI],
+  acCurrentSource: [{ key: 'i', names: ['I'], dimensions: ['current'] }, ...AC],
+  // Wire labels (material, length, area) are Later.
+  wire: [],
+  ground: [],
+  terminal: [],
+  ink: [],
+  source: [],
+};
+
+/** The kinds whose ids start with `prefix`: `R` → resistor, `V` → both voltage sources. */
+export const kindsWithPrefix = (prefix: string): EditorKind[] => (Object.keys(PREFIX) as EditorKind[]).filter((kind) => PREFIX[kind] === prefix);
+
 /** The Kirchhoff mode's wires are ideal, so they have no fields. */
 export const IDEAL_FIELDS: Record<EditorKind, Field[]> = { ...FIELDS, wire: [] };
 

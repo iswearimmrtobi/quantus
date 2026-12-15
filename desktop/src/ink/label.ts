@@ -398,6 +398,9 @@ export function readLabel(strokes: readonly (readonly XY[])[], set: GlyphSet, co
   return readings;
 }
 
+/** The mean distance of a reading's glyphs to their templates: how sure the reading is (`labelMaxDistance`). */
+export const meanDistance = (reading: LabelReading, params: InkParams = INK_PARAMS) => reading.cost / Math.max(reading.glyphs.length, 1) - params.labelGlyph;
+
 /** The `width` cheapest hypotheses, one per grammar state and text read. */
 function pruned(beam: Hypothesis[], width: number): Hypothesis[] {
   const best = new Map<string, Hypothesis>();
