@@ -5,6 +5,8 @@
  */
 
 import type { EditorElement } from '../circuit/model';
+import type { GlyphSet } from '../ink/glyphs';
+import { arbitrate } from '../ink/recognize';
 import { isScratch } from '../ink/scratch';
 import type { Stroke } from '../ink/strokes';
 import { readSymbols } from '../ink/symbols';
@@ -124,3 +126,34 @@ export function wireReport(files: readonly NamedCircuit[], samples: readonly Sym
 
 /** A tally as `precision / recall (hit, wrong, missed)`, in per cent. */
 export const shown = (t: Tally) => `precision ${(100 * precision(t)).toFixed(1)} %, recall ${(100 * recall(t)).toFixed(1)} % (${t.hit} right, ${t.wrong} wrong, ${t.missed} missed)`;
+
+/** Text and parts told apart by the arbiter (D6): labels and lone glyphs read as a part, parts read as text. */
+export interface ArbiterReport {
+  labels: { asPart: number; of: number };
+  glyphs: { asPart: number; of: number };
+  parts: { asText: number; of: number };
+}
+
+/**
+ * Each sample read alone as the editor's arbiter reads it (`arbitrate`, no part near): a label or
+ * a glyph is read as a part where it is taken as drawn and a part reads in it; a symbol is read as
+ * text where it is taken as written, wholly.
+ */
+export function arbiterReport(samples: readonly Sample[], set: GlyphSet): ArbiterReport {
+  const report: ArbiterReport = { labels: { asPart: 0, of: 0 }, glyphs: { asPart: 0, of: 0 }, parts: { asText: 0, of: 0 } };
+  for (const sample of samples) {
+    if (sample.skipped || !sample.strokes.length || sample.prompt.type === 'circuit' || sample.prompt.type === 'shape') continue;
+    const strokes = strokesOf(sample);
+    const { label, split } = arbitrate(strokes, set);
+    if (sample.prompt.type === 'symbol') {
+      report.parts.of++;
+      if (label && split === 0) report.parts.asText++;
+      continue;
+    }
+    const tally = sample.prompt.type === 'label' ? report.labels : report.glyphs;
+    tally.of++;
+    if (!(label && split === 0) && readSymbols(strokes).chosen.length) tally.asPart++;
+  }
+  return report;
+}
+

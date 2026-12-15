@@ -776,3 +776,33 @@ read rightly: 0.72 in the median; symbols: 1.10). The change is the batch's step
 back as `InkReading.renamed`, and the editor renames it in the frames beside the step. Letters taken
 for parts (`=` as a capacitor's plates, `0` as a terminal) are the arbiter's (§6.4).
 
+### 6.4 The arbiter (`src/ink/recognize.ts`, D6)
+
+Each cluster is read as drawn, as written, or as a part drawn and then its label written after it.
+Marks drawn into a part already placed come first (§4.8); scribbles before that, stroke by stroke
+(§4.3).
+
+- **A label** (`isLabel`) has two glyphs at least and means something (a name, `= ?`, or a value
+  with a unit); it is written at the size of handwriting (an em of at most `labelMaxEm`, 120 screen
+  px: the writers' labels have 43 and 84 in the median, at most 113; no glyph longer than
+  `labelMaxWidth` em, so a wire is no `_`); its glyphs lie within `labelMaxDistance` (0.9) of their
+  templates on average, 0.05 more (`labelNearPart`) where a part is near and it starts with a
+  letter.
+- **Written** where the cluster reads as a label and the parts read in it explain less than
+  `labelCover` (0.8) of its ink: in a written label a `=` reads as a capacitor's plates and a `0` as a
+  terminal, but the rest as nothing (a quarter of the ink in the median; on drawn symbols all of it).
+- **Split** where it is not: after the first part in drawing order, then after the next, the first
+  place where the strokes left read as a label that the parts read in them explain less than
+  `labelSplitCover` (0.5) of (a resistor's box drawn as big as the name beside it is no text). The
+  part is read first, then the label, with the part now near it as context.
+- **The letter in a box** (impedance `Z`, power load `P`) is read by the glyph classifier on its own
+  line, within `glyphMarkDistance` of its templates; else its shape is guessed as before.
+- **Measured** (`capture/shapes.test.ts`, each sample alone, no part near): of the test split's
+  labels 9 of 120 are taken for parts (7.5 %, the target is under 1 %: the labels of one writer read
+  with the other's glyphs lie too far from their templates), of the symbols tuned on none of 222 is
+  taken for text (target met); lone glyphs written alone are taken for parts 86 of 490 times (`°` and
+  `%` as terminals, `=` and `H` as plates): written alone they are no label, and in the editor a
+  small circle is a terminal. Scribbles' false deletes, wires and symbols are as in §5.4. Reading a
+  cluster's symbols twice (the arbiter, then the editor) is saved by `readSymbols` keeping its last
+  reading per list of strokes.
+

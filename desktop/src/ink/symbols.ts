@@ -12,6 +12,7 @@
  * y down; a resistor may end in a half (45°).
  */
 
+import { builtInGlyphs, readGlyph } from './glyphs';
 import { INK_PARAMS, type InkParams } from './params';
 import { fitCoil, fitZigzag, headedArrow, isClosed, prepared, primitives, type CoilPrimitive, type ZigzagPrimitive } from './primitives';
 import { boxOf, diagonalOf, distance, segmentDistance, simplify, turn, type EllipseFit, type InkPoint, type Stroke, type XY } from './strokes';
@@ -562,11 +563,30 @@ function dressed(body: Body, pieces: readonly Piece[], taken: ReadonlySet<number
 }
 
 /**
+ * The letter inside a box, Z (impedance) or P (power load): read as a glyph (D6), on its own line
+ * (its bottom the baseline, its height the em), where it reads as one of them; else guessed by its
+ * shape (`shapeLetterIn`).
+ */
+function letterIn(pieces: readonly Piece[], within: readonly number[], params: InkParams = INK_PARAMS): 'Z' | 'P' | null {
+  const byStroke = new Map<number, XY[]>();
+  for (const k of within) byStroke.set(pieces[k].strokes[0], [...(byStroke.get(pieces[k].strokes[0]) ?? []), ...pointsOf(pieces[k])]);
+  const strokes = [...byStroke.values()].filter((s) => s.length);
+  if (strokes.length) {
+    const box = boxOf(strokes.flat());
+    const read = readGlyph(strokes, { baseline: box.y + box.h, em: Math.max(box.h, 1) }, builtInGlyphs(), Infinity, params);
+    const nearest = (chars: string) => Math.min(...read.filter((r) => chars.includes(r.char)).map((r) => r.distance));
+    const [z, p] = [nearest('Zz2'), nearest('Pp')];
+    if (Math.min(z, p) <= params.glyphMarkDistance) return z < p ? 'Z' : 'P';
+  }
+  return shapeLetterIn(pieces, within);
+}
+
+/**
  * A rough guess at a Z or a P inside a box, null when neither shows: a Z is three long pieces in
  * one stroke, the first and last parallel; a P has a round bowl (an ellipse, a curved mark) or a
  * stem drawn down and back up.
  */
-function letterIn(pieces: readonly Piece[], within: readonly number[]): 'Z' | 'P' | null {
+function shapeLetterIn(pieces: readonly Piece[], within: readonly number[]): 'Z' | 'P' | null {
   const strokes = new Map<string, number[]>();
   for (const k of within) strokes.set(pieces[k].strokes.join(), [...(strokes.get(pieces[k].strokes.join()) ?? []), k]);
   let [z, p] = [false, false];
@@ -1007,11 +1027,19 @@ export function chosenSymbols(readings: readonly SymbolReading[], params: InkPar
   return out;
 }
 
+type Symbols = { pieces: Piece[]; all: SymbolReading[]; chosen: SymbolReading[] };
+/** The last reading of each list of strokes: the arbiter and the editor read the same cluster in turn. */
+const READ = new WeakMap<readonly Stroke[], { zoom: number; params: InkParams; read: Symbols }>();
+
 /** The parts drawn by the strokes of one cluster: its pieces, and the readings chosen among them. */
-export function readSymbols(strokes: readonly Stroke[], zoom = 1, params: InkParams = INK_PARAMS): { pieces: Piece[]; all: SymbolReading[]; chosen: SymbolReading[] } {
+export function readSymbols(strokes: readonly Stroke[], zoom = 1, params: InkParams = INK_PARAMS): Symbols {
+  const last = READ.get(strokes);
+  if (last && last.zoom === zoom && last.params === params) return last.read;
   const pieces = piecesOf(strokes, zoom, params);
   const all = symbols(pieces, zoom, params);
-  return { pieces, all, chosen: chosenSymbols(all, params) };
+  const read = { pieces, all, chosen: chosenSymbols(all, params) };
+  READ.set(strokes, { zoom, params, read });
+  return read;
 }
 
 /** A part already placed, as marks drawn into it see it: a box or a circle, its middle, its axis (pin a to pin b) and its size. */

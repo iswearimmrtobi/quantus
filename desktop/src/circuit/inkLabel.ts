@@ -1,7 +1,5 @@
 import type { TextKey } from '../i18n';
-import { glyphSet, type GlyphSet } from '../ink/glyphs';
 import type { LabelContext, ParsedLabel } from '../ink/label';
-import TEMPLATES from '../ink/templates.json';
 import UNITS from '../ink/units.json';
 import { renamed } from '../schematic/frames';
 import { GRID, type Rect } from '../schematic/geometry';
@@ -26,10 +24,6 @@ export interface LabelChange {
   ids: string[];
   renamed?: { from: string; to: string };
 }
-
-let GLYPHS: GlyphSet | null = null;
-/** The built-in glyph templates, read once. */
-export const builtInGlyphs = (): GlyphSet => (GLYPHS ??= glyphSet(TEMPLATES));
 
 const QUANTITY_OF_NAME: Record<string, Target['quantity']> = { U: 'voltage', V: 'voltage', E: 'voltage', I: 'current', P: 'power' };
 const QUANTITY_OF_DIMENSION: Record<string, Target['quantity']> = { voltage: 'voltage', current: 'current', power: 'power' };

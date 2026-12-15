@@ -2,21 +2,24 @@ import type { TextKey } from '../i18n';
 import { clusters } from '../ink/batch';
 import { INK_PARAMS, type InkParams } from '../ink/params';
 import { primitives } from '../ink/primitives';
-import { meanDistance, readLabel } from '../ink/label';
+import { readLabel, type LabelReading } from '../ink/label';
+import { arbitrate, isLabel } from '../ink/recognize';
 import { boxOf, distance, pathLength, type Stroke, type XY } from '../ink/strokes';
 import { marked, readSymbols, type Piece, type SymbolReading } from '../ink/symbols';
 import { GRID, pointKey, snap, type Point, type Rect } from '../schematic/geometry';
 import { drawnWire, endOn, joinedAtCrossing, wireEnd, wireVertices } from '../schematic/inkWires';
 import type { InkAdapter, InkGhost, PartKit } from '../schematic/kit';
 import { insertedIntoWire, mergedWires } from '../schematic/wiring';
-import { appliedLabel, builtInGlyphs, labelContextOf, type LabelOptions } from './inkLabel';
+import { appliedLabel, labelContextOf, type LabelOptions } from './inkLabel';
+import { builtInGlyphs } from '../ink/glyphs';
 import { openPinNear, tidied } from './inkTidy';
 import { body, freshId, HALF, type EditorElement, type EditorKind } from './model';
 
 /**
  * The electronics and Kirchhoff editors' ink (`circuitKit`'s `ink`). Each cluster of a batch is read
  * as parts with their leads and the wires drawn on from them (C3, C4), else as wires alone (C2),
- * else as a label written at a part (D5), else kept as an ink note.
+ * else as a label written at a part (D5); which of them, or a part and then its label, the arbiter
+ * decides (D6). What none reads is kept as an ink note.
  */
 
 type Kit = PartKit<EditorElement, EditorKind>;
@@ -146,20 +149,6 @@ interface ClusterReading {
 }
 
 /**
- * A cluster read as a label (`readLabel`, with what the parts near it take as context) and applied
- * to the part it means (`appliedLabel`). Null where it reads as no label with confidence; a note,
- * with the message why, where it reads as one but goes nowhere.
- */
-export function labelCluster(cluster: Stroke[], elements: EditorElement[], options: LabelOptions, params: InkParams = INK_PARAMS): ClusterReading | null {
-  const box = boxOf(cluster.flat());
-  const reading = readLabel(cluster, builtInGlyphs(), labelContextOf(box, elements), params)[0];
-  if (!reading || meanDistance(reading, params) > params.labelMaxDistance) return null;
-  const applied = appliedLabel(reading.parsed, box, elements, options);
-  if ('flash' in applied) return { elements: [...elements, noteOf(cluster, elements)], read: [], flash: applied.flash };
-  return { elements: applied.elements, read: cluster, ...(applied.renamed && { renamed: applied.renamed }) };
-}
-
-/**
  * One cluster read into `elements`. Parts first: each placed with its leads beyond its pins drawn
  * as wires; then the rest of their strokes and the other strokes that read as wires, each only
  * where it meets a pin or a wire (a wire starts at a part or a wire, a letter meets nothing); dots
@@ -244,6 +233,42 @@ export function readCluster(cluster: Stroke[], elements: EditorElement[], kit: K
   return { elements: tidiedMerged(elements, next, kit, params), read: cluster.filter((_, i) => !rest.includes(i)), parts: chosen.length > 0 };
 }
 
+/** Strokes read as the label `reading`, applied to the part it means; a note, with the message why, where it goes nowhere. */
+function writtenCluster(strokes: Stroke[], reading: LabelReading, elements: EditorElement[], options: LabelOptions): ClusterReading {
+  const applied = appliedLabel(reading.parsed, boxOf(strokes.flat()), elements, options);
+  if ('flash' in applied) return { elements: [...elements, noteOf(strokes, elements)], read: [], flash: applied.flash };
+  return { elements: applied.elements, read: strokes, ...(applied.renamed && { renamed: applied.renamed }) };
+}
+
+/**
+ * A cluster read as a label (`readLabel`, with what the parts near it take as context) and applied
+ * to the part it means (`appliedLabel`). Null where it reads as no label (`isLabel`); a note, with
+ * the message why, where it reads as one but goes nowhere.
+ */
+export function labelCluster(cluster: Stroke[], elements: EditorElement[], options: LabelOptions, zoom = 1, params: InkParams = INK_PARAMS): ClusterReading | null {
+  const context = labelContextOf(boxOf(cluster.flat()), elements);
+  const reading = readLabel(cluster, builtInGlyphs(), context, params)[0];
+  return isLabel(reading, cluster, { context, zoom }, params) ? writtenCluster(cluster, reading, elements, options) : null;
+}
+
+/**
+ * A cluster as the arbiter (`arbitrate`) reads it: drawn (`readCluster`), written (a label at the
+ * part it means), or a part drawn and its label written after it, the label then going to that part
+ * where it means it.
+ */
+export function arbitratedCluster(cluster: Stroke[], elements: EditorElement[], kit: Kit, options: LabelOptions, zoom = 1, params: InkParams = INK_PARAMS): ClusterReading {
+  const context = labelContextOf(boxOf(cluster.flat()), elements);
+  const { label, split } = arbitrate(cluster, builtInGlyphs(), { context, zoom }, params);
+  if (!label) return readCluster(cluster, elements, kit, zoom, params);
+  if (!split) return writtenCluster(cluster, label, elements, options);
+  const drawn = readCluster(cluster.slice(0, split), elements, kit, zoom, params);
+  // The part did not go in: the label has nothing of its own to go to, and the cluster is read as drawn.
+  if (!drawn.parts) return readCluster(cluster, elements, kit, zoom, params);
+  const strokes = cluster.slice(split);
+  const written = writtenCluster(strokes, readLabel(strokes, builtInGlyphs(), labelContextOf(boxOf(strokes.flat()), drawn.elements), params)[0] ?? label, drawn.elements, options);
+  return { ...written, read: [...drawn.read, ...written.read], parts: true, ...(!written.flash && drawn.flash && { flash: drawn.flash, flashKind: drawn.flashKind }) };
+}
+
 /** The parts marks drawn into them change (C4d): their shape, and what they may become. */
 const MARKED: Partial<Record<EditorKind, { shape: 'box' | 'circle'; into: EditorKind[] }>> = {
   resistor: { shape: 'box', into: ['inductor', 'potentiometer', 'impedance', 'powerLoad'] },
@@ -325,9 +350,7 @@ export function circuitInk(kit: Kit, params: InkParams = INK_PARAMS, options: La
       let settled = false;
       const renamed: { from: string; to: string }[] = [];
       for (const cluster of clusters(batch.filter((stroke) => stroke.length), zoom, params)) {
-        let reading = markedPart(cluster, next, kit, zoom, params) ?? readCluster(cluster, next, kit, zoom, params);
-        // Nothing drawn read in it, so it may be written: a label at a part.
-        if (!reading.read.length && !reading.flash) reading = labelCluster(cluster, next, options, params) ?? reading;
+        const reading = markedPart(cluster, next, kit, zoom, params) ?? arbitratedCluster(cluster, next, kit, options, zoom, params);
         if (reading.renamed) renamed.push(reading.renamed);
         // What the cluster made or changed: the elements that were not there as they are now.
         const was = new Set(next);

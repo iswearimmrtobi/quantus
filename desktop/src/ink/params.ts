@@ -146,6 +146,8 @@ export interface InkParams {
   glyphDirected: number;
   /** Glyphs: the weight of the line context (size and place on the line, in em) against the map. */
   glyphContext: number;
+  /** Glyphs: a mark inside a part's box reads as a letter (Z, P) within this distance of its templates; else its shape is guessed. */
+  glyphMarkDistance: number;
   /** Labels: a glyph is at most this many strokes. */
   labelMaxStrokes: number;
   /** Labels: strokes this far apart side to side (em) may still be one glyph. */
@@ -165,9 +167,20 @@ export interface InkParams {
   /**
    * Labels: a reading whose glyphs are further from their templates than this on average is no
    * label. Measured: labels read rightly 0.72 in the median, at most 0.94; symbols 1.10, 0.88 in
-   * the lowest tenth.
+   * the lowest tenth. With the arbiter's cover (D6) 0.9 takes 112 of 120 labels and 1 of 222 symbols.
    */
   labelMaxDistance: number;
+  /** Labels: written where a part is near and the label starts with a letter, its glyphs may lie this much further from their templates. */
+  labelNearPart: number;
+  /** Labels: text is written at most this big, its em in screen px (the writers' labels: 43 and 84 in the median, at most 113); a wire's strokes are longer. */
+  labelMaxEm: number;
+  /** Arbiter: a cluster that reads as a label is one where the parts read in it explain less than this share of its ink. */
+  labelCover: number;
+  /**
+   * Arbiter: after a split, the strokes left are a label only where the parts read in them explain
+   * less than this share of their ink: a part drawn there is as big as the text around it.
+   */
+  labelSplitCover: number;
   /** Labels: what a letter or unit the caller expects is cheaper by. */
   labelContext: number;
 }
@@ -230,6 +243,7 @@ export const INK_PARAMS: InkParams = {
   glyphMinSize: 0.15,
   glyphDirected: 0.5,
   glyphContext: 0.2,
+  glyphMarkDistance: 1,
   labelMaxStrokes: 4,
   labelJoin: 0.15,
   labelMaxWidth: 1.6,
@@ -238,6 +252,10 @@ export const INK_PARAMS: InkParams = {
   labelSplit: 0.5,
   labelZone: 0.5,
   labelAgreement: 0.5,
-  labelMaxDistance: 0.85,
+  labelMaxDistance: 0.9,
+  labelNearPart: 0.05,
+  labelMaxEm: 120,
+  labelCover: 0.8,
+  labelSplitCover: 0.5,
   labelContext: 0.15,
 };

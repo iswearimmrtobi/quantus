@@ -11,6 +11,7 @@
 
 import { INK_PARAMS, type InkParams } from './params';
 import { boxOf, resampled, type InkPoint, type Stroke, type XY } from './strokes';
+import TEMPLATES from './templates.json';
 
 /** The line a glyph is written on: the baseline's y (drawing coordinates, y down) and the letter height. */
 export interface Line {
@@ -177,3 +178,8 @@ export function readFeatures(features: GlyphFeatures, set: GlyphSet, n = Infinit
 /** The n-best list of a glyph drawn as `strokes` on `line`. */
 export const readGlyph = (strokes: readonly (readonly XY[])[], line: Line, set: GlyphSet, n = Infinity, params: InkParams = INK_PARAMS): GlyphReading[] =>
   readFeatures(featuresOf(strokes, line, params), set, n, params);
+
+let BUILT_IN: GlyphSet | null = null;
+/** The built-in templates (`templates.json`) as a set, made once. */
+export const builtInGlyphs = (): GlyphSet => (BUILT_IN ??= glyphSet(TEMPLATES));
+

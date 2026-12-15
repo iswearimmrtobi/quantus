@@ -39,5 +39,6 @@ describe.skipIf(!WRITERS.length)('composed circuits', () => {
       expect(found).toBeGreaterThanOrEqual(guard.found);
       expect(matched).toBeGreaterThanOrEqual(guard.matched);
     }
-  });
+    // Corpus-wide: a few seconds, more on a slow machine.
+  }, 30_000);
 });

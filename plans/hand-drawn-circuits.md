@@ -1063,11 +1063,20 @@ of this was measured.
     (`=` as a capacitor): the arbiter is D6. Spec in `design/ink.md` §6.3.
 
 ### D6 Text or shape (`ink/recognize.ts`)
-- [ ] One scorer over the readings wire, symbol, label, scribble and note. Text near a part that
+- [x] One scorer over the readings wire, symbol, label, scribble and note. Text near a part that
   starts with a letter is favoured.
-- [ ] Splits by stroke order inside a cluster: a symbol followed by its label.
-- [ ] The impedance box: a Z inside it, read as a glyph.
-- [ ] Corpus test: the false-positive targets (text as a part, part as text, false delete).
+- [x] Splits by stroke order inside a cluster: a symbol followed by its label.
+- [x] The impedance box: a Z inside it, read as a glyph.
+- [x] Corpus test: the false-positive targets (text as a part, part as text, false delete).
+  - Landed as `arbitrate` and `isLabel` in `ink/recognize.ts`, used by `arbitratedCluster` in
+    `circuit/ink.ts` (D5's fallback gone): written where a label reads and the parts in it explain
+    under 80 % of the ink; else split after a part in drawing order where the rest reads as a label
+    with its own parts under 50 %; a label needs two glyphs, a meaning, a handwriting em (≤ 120
+    screen px) and no glyph longer than 1.6 em. Scribbles stay stroke by stroke before the batch.
+    `letterIn` reads the box's letter as a glyph first. Measured in `shapes.test.ts`: labels taken
+    for parts 9 of 120 (the < 1 % target is missed), parts taken for text 0 of 222, false deletes
+    unchanged; the recorded circuits' names (`R_1` beside R1) now read as names, 32 bends (34).
+    Spec in `design/ink.md` §6.4.
 
 ### D7 Label report
 - [ ] `corpus.test.ts`: the exact-read rate of labels and glyph top-1, against the targets. A

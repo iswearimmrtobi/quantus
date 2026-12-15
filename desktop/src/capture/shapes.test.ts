@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { drawableCircuits, symbolSamples } from './composed';
 import type { CorpusFile } from './corpus';
-import { precision, recall, scribbleReport, shown, symbolReport, wireReport } from './shapes';
+import { builtInGlyphs } from '../ink/glyphs';
+import { arbiterReport, precision, recall, scribbleReport, shown, symbolReport, wireReport } from './shapes';
 
 // The shape report (C7): precision and recall per class on the test split of `test/ink/split.json`,
 // held against the plan's targets, and on the sessions the rules were tuned on and the composed
@@ -15,8 +16,8 @@ const TESTS = sessions(split.tests);
 const TUNED = sessions(split.templates);
 const CIRCUITS = drawableCircuits(import.meta.glob('../../../test/circuits/*.json', { eager: true, import: 'default' }));
 
-/** The targets of the plan (Targets): symbol and wire read, scribble's false deletes. */
-const TARGET = { symbol: 0.95, wire: 0.98, falseDelete: 0.01 };
+/** The targets of the plan (Targets): symbol and wire read, scribble's false deletes, text and parts taken for each other. */
+const TARGET = { symbol: 0.95, wire: 0.98, falseDelete: 0.01, falsePositive: 0.01 };
 
 /**
  * Today's numbers where the rules were tuned on, never to fall below: symbols 210 of 222 (10 read
@@ -27,6 +28,8 @@ const GUARD = {
   symbol: { recall: 0.945, precision: 0.954 },
   scribble: { recall: 0.5, falseDelete: 0.011 },
   wire: { recall: 0.94, precision: 0.984 },
+  // The arbiter (D6): 9 of the 120 labels of the test split read as a part (target under 1 %).
+  arbiter: { labelsAsPart: 9 },
 };
 
 const pct = (x: number) => `${(100 * x).toFixed(1)} %`;
@@ -43,7 +46,14 @@ describe.skipIf(!TESTS.length && !TUNED.length)('shape report', () => {
       lines.push(`  symbol: ${shown(symbols.all)}`);
       for (const [kind, t] of Object.entries(symbols.kinds).sort()) lines.push(`    ${kind}: ${shown(t)}`);
       lines.push(`  scribble: ${shown(scribble)}; false delete ${scribble.wrong} of ${negatives} (${pct(scribble.wrong / (negatives || 1))})`);
-      lines.push(`  text read as a part (D6): ${symbols.text.asPart} of ${symbols.text.of}`);
+      lines.push(`  text read as a part by the symbols alone: ${symbols.text.asPart} of ${symbols.text.of}`);
+      const arbiter = arbiterReport(samples, builtInGlyphs());
+      const share = (t: { of: number }, n: number) => `${n} of ${t.of} (${pct(n / (t.of || 1))})`;
+      lines.push(`  arbiter: labels read as a part ${share(arbiter.labels, arbiter.labels.asPart)}, lone glyphs ${share(arbiter.glyphs, arbiter.glyphs.asPart)}, parts read as text ${share(arbiter.parts, arbiter.parts.asText)}`);
+      if (name === 'test split') {
+        expect.soft(arbiter.labels.asPart).toBeLessThanOrEqual(GUARD.arbiter.labelsAsPart);
+        expect.soft(arbiter.parts.asText / (arbiter.parts.of || 1)).toBeLessThan(TARGET.falsePositive);
+      } else expect.soft(arbiter.parts.asText / (arbiter.parts.of || 1)).toBeLessThan(TARGET.falsePositive);
       if (name === 'test split') {
         // Held out: the targets. Only what the split holds is measured.
         if (symbols.all.hit + symbols.all.missed) expect.soft(recall(symbols.all)).toBeGreaterThanOrEqual(TARGET.symbol);
@@ -63,5 +73,6 @@ describe.skipIf(!TESTS.length && !TUNED.length)('shape report', () => {
     }
     lines.push(`targets: symbol ${pct(TARGET.symbol)}, wire ${pct(TARGET.wire)}, scribble false delete < ${pct(TARGET.falseDelete)}`);
     console.log(`shape report:\n${lines.join('\n')}`);
-  });
+    // Corpus-wide: a few seconds, more on a slow machine.
+  }, 30_000);
 });

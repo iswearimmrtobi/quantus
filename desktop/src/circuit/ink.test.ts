@@ -206,6 +206,26 @@ describe('circuit ink: labels', () => {
     expect(labelCluster(atR1('U = 5V'), drawing, { targets: false })?.flash).toBe('ink.noTargets');
   });
 
+  it('reads a label written at a part in one reading, the strokes its ghost, its new name told', () => {
+    const strokes = writtenText('U = 12V', { left: -40, baseline: -40, em: 24 });
+    const reading = ink.read(strokes, drawing, { zoom: 1 });
+    expect(reading.elements).toEqual([{ ...source, u: '12V' }, r1]);
+    expect(reading.ghosts).toEqual([{ strokes, ids: ['V1'] }]);
+    expect(ink.read(atR1('U = 5V'), drawing, { zoom: 1 }).elements[1]).toMatchObject({ target: { quantity: 'voltage', value: '5V' } });
+    expect(ink.read(atR1('R_3'), drawing, { zoom: 1 }).renamed).toEqual([{ from: 'R1', to: 'R3' }]);
+    const far = ink.read(writtenText('R = 10Ω', { left: 600, baseline: 600, em: 24 }), drawing, { zoom: 1 });
+    expect([far.elements.map((e) => e.kind), far.flash]).toEqual([['voltageSource', 'resistor', 'ink'], 'ink.whichPart']);
+  });
+
+  it('reads a part drawn and its label written after it, in one cluster, the label at that part', () => {
+    const body = drawnSymbol('resistor', 'box', { centre: { x: 200, y: 200 }, rotation: 0, scale: 1, seed: 1 });
+    const end = body[body.length - 1][body[body.length - 1].length - 1].t;
+    const label = writtenText('R = 2kΩ', { left: 175, baseline: 175, em: 18 }).map((s) => s.map((p) => ({ ...p, t: p.t + end + 300 })));
+    const reading = ink.read([...body, ...label], [], { zoom: 1 });
+    expect(reading.elements).toEqual([expect.objectContaining({ id: 'R1', kind: 'resistor', r: '2k\\Omega' })]);
+    expect(reading.ghosts[0].strokes).toHaveLength(body.length + label.length);
+  });
+
   it('reads no label in a drawing', () => {
     expect(labelCluster([zigzag({ x: 0, y: 300 }, { x: 80, y: 300 }, 4, 10, { seed: 1, wobble: 0.6, jitter: 0.25 })], drawing, ELECTRONICS)).toBeNull();
   });
@@ -344,8 +364,9 @@ describe.skipIf(!CIRCUITS.length)('wires in the recorded circuits', () => {
     console.log(`wires in the recorded circuits: ${bends} bends (${wanted} in the files), ${open} open ends\n${lines.join('\n')}`);
     // 28 until the wires beside a label and the long ones with a turn at an end were read (C4c):
     // the wires they make bring their own bends; 37 once V1 of the potentiometer sat on its leads,
-    // 34 with the tuned corners and clusters.
-    expect(bends).toBeLessThanOrEqual(34);
+    // 34 with the tuned corners and clusters; 32 once the names written beside the parts (`R_2`)
+    // were read as labels (D6), not their strokes as wires.
+    expect(bends).toBeLessThanOrEqual(32);
     expect(open).toBeLessThanOrEqual(8);
   });
 });
