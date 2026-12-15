@@ -52,7 +52,7 @@ describe('circuit ink', () => {
       { x: 40, y: 0 },
       { x: 160, y: 0 },
     ]);
-    expect(reading.ghosts).toEqual([drawn]);
+    expect(reading.ghosts).toEqual([{ strokes: [drawn], ids: [wire?.id] }]);
   });
 
   it('keeps a line that meets no pin and no wire as a note: a wire starts at a part or a wire', () => {
@@ -108,7 +108,7 @@ describe('circuit ink: parts', () => {
     const strokes = drawn('resistor', 'box', 203, 97, 1);
     const reading = parts.read(strokes, [], { zoom: 1 });
     expect(reading.elements).toEqual([{ ...kit.newPart([], 'resistor', { x: 200, y: 100 }), rotation: 1 }]);
-    expect(reading.ghosts).toHaveLength(strokes.length);
+    expect(reading.ghosts).toEqual([{ strokes, ids: ['R1'] }]);
   });
 
   it('sets a part drawn across a wire into the wire', () => {
@@ -189,6 +189,8 @@ describe('circuit ink: marks drawn into a part', () => {
     expect([inductor.x, inductor.y, inductor.rotation]).toEqual([200, 200, 0]);
     expect(reading.elements.find((e) => e.kind === 'wire')).toBeDefined();
     expect(reading.settled).toBe(true);
+    // The fill's ghost names the part it became, not the wire left as it was.
+    expect(reading.ghosts.map((g) => g.ids)).toEqual([[inductor.id]]);
   });
 
   it('makes a resistor turned upright and filled an inductor turned the same', () => {

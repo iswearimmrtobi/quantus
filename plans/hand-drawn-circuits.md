@@ -950,9 +950,14 @@ of this was measured.
   the capture app's `#recognise` page.
 
 ### C5 Ghosts
-- [ ] `schematic/`: a ghost layer that fades the recognised ink over 3 s, in drawing coordinates,
+- [x] `schematic/`: a ghost layer that fades the recognised ink over 3 s, in drawing coordinates,
   next to `DragGhost`.
-- [ ] The adapter returns ghosts with the ids they became, for E1.
+  - Landed as `InkGhosts` in `parts.tsx`, under the pending strokes, in the accent colour from half
+    to nothing (`.ink-ghost`, 3 s, `GHOST` in `Editor.tsx`). A ghost whose elements are all gone
+    (undone) goes with them; a batch read again replaces the ghosts of its strokes.
+- [x] The adapter returns ghosts with the ids they became, for E1.
+  - `InkReading.ghosts` is now `InkGhost[]`, one per cluster read: its strokes and the ids of the
+    elements it made or changed (a part marked into another names the new part only).
 
 ### C6 Kirchhoff and the palette
 - [ ] A recognised kind outside `kit.palette` → a note, with a flash naming the kind.

@@ -102,8 +102,9 @@ export function Recognise() {
     const [was, now] = [named(current), named(reading.elements)];
     setElements(reading.elements);
     // Read again: the batch's strokes and the last one's are sorted anew.
-    setGhosts((list) => [...list.filter((s) => !batch.includes(s)), ...reading.ghosts]);
-    setNoted((list) => [...list.filter((s) => !batch.includes(s)), ...batch.filter((s) => !reading.ghosts.includes(s))]);
+    const read = reading.ghosts.flatMap((g) => g.strokes);
+    setGhosts((list) => [...list.filter((s) => !batch.includes(s)), ...read]);
+    setNoted((list) => [...list.filter((s) => !batch.includes(s)), ...batch.filter((s) => !read.includes(s))]);
     if (!again) setHistory((list) => [...list, current]);
     setReports((list) => [
       { n: (list[0]?.n ?? 0) + 1, clusters: parts, again, added: now.filter((e) => !was.includes(e)), removed: was.filter((e) => !now.includes(e)), ...(reading.flash && { flash: reading.flash }) },

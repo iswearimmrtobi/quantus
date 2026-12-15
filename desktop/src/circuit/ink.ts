@@ -6,7 +6,7 @@ import { distance, pathLength, type Stroke, type XY } from '../ink/strokes';
 import { marked, readSymbols, type Piece, type SymbolReading } from '../ink/symbols';
 import { GRID, pointKey, snap, type Point, type Rect } from '../schematic/geometry';
 import { drawnWire, endOn, joinedAtCrossing, wireEnd, wireVertices } from '../schematic/inkWires';
-import type { InkAdapter, PartKit } from '../schematic/kit';
+import type { InkAdapter, InkGhost, PartKit } from '../schematic/kit';
 import { insertedIntoWire, mergedWires } from '../schematic/wiring';
 import { openPinNear, tidied } from './inkTidy';
 import { body, freshId, HALF, type EditorElement, type EditorKind } from './model';
@@ -296,13 +296,16 @@ export function circuitInk(kit: Kit, params: InkParams = INK_PARAMS): InkAdapter
   return {
     read(batch, elements, { zoom }) {
       let next = elements;
-      const ghosts: Stroke[] = [];
+      const ghosts: InkGhost[] = [];
       let flash: TextKey | undefined;
       let settled = false;
       for (const cluster of clusters(batch.filter((stroke) => stroke.length), zoom, params)) {
         const reading = markedPart(cluster, next, kit, zoom, params) ?? readCluster(cluster, next, kit, zoom, params);
+        // What the cluster made or changed: the elements that were not there as they are now.
+        const was = new Set(next);
+        const ids = reading.elements.filter((e) => !was.has(e)).map((e) => e.id);
+        if (reading.read.length) ghosts.push({ strokes: reading.read, ids });
         next = reading.elements;
-        ghosts.push(...reading.read);
         flash = reading.flash ?? flash;
         settled ||= !!reading.parts;
       }

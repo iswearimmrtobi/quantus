@@ -2026,6 +2026,28 @@ select option {
   stroke-linejoin: round;
   pointer-events: none;
 }
+/* The ink read lately, fading over what it became (3 s, as the editor's GHOST). */
+.ink-ghost {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  animation: ink-ghost 3s ease-in forwards;
+}
+@keyframes ink-ghost {
+  from {
+    opacity: 0.5;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ink-ghost {
+    animation-timing-function: steps(1, end);
+  }
+}
 /* An ink note: the pen's strokes, quieter than the parts until chosen. */
 .part:not(.selected) .symbol .ink-note {
   stroke: var(--text-muted);

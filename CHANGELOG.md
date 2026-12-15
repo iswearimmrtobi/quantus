@@ -86,6 +86,7 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   settled: what is drawn next is read against it, not again with it. A line that meets no part and
   no wire stays a note, as a wire starts at one. A build from before refuses a file holding an
   unfinished source.
+  The ink read stays on the canvas for a moment over what it became, fading out.
   Drawn wires are tidied: a lead drawn on into a part ends at its pin, a wire drawn through a part
   is cut at its pins, and small steps where a wire meets a pin a grid line off are straightened.
   Drawn ink is not read while the pen is down, and waits longer while the pen hovers over the

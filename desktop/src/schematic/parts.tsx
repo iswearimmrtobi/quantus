@@ -1,6 +1,7 @@
 import { useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { onPath, pointKey, snap, type Path, type Placeable, type Point, type Rect } from './geometry';
 import type { Drag } from './editing';
+import type { InkGhost } from './kit';
 import { leaderOf, type CanvasLabel, type Placement } from './labels';
 
 /** The radius of a pin's handle and a wire end's, drawing units. */
@@ -27,6 +28,27 @@ export function DragGhost<E>({ drag }: { drag: Drag<E> | null }) {
     return <polyline className="ink-live" points={polylinePoints(drag.points)} />;
   }
   return null;
+}
+
+/**
+ * The ink read lately, fading out (`.ink-ghost`) over what it became, in drawing coordinates. A
+ * ghost whose elements are all gone again (undone, deleted) goes with them.
+ */
+export function InkGhosts({ ghosts, elements }: { ghosts: readonly (InkGhost & { key: number })[]; elements: readonly { id: string }[] }) {
+  const ids = new Set(elements.map((e) => e.id));
+  const shown = ghosts.filter((g) => !g.ids.length || g.ids.some((id) => ids.has(id)));
+  if (!shown.length) return null;
+  return (
+    <g className="ink-ghosts" pointerEvents="none">
+      {shown.map((g) => (
+        <g key={g.key} className="ink-ghost">
+          {g.strokes.map((stroke, i) => (
+            <polyline key={i} points={polylinePoints(stroke)} />
+          ))}
+        </g>
+      ))}
+    </g>
+  );
 }
 
 /** A path as the `points` of a `<polyline>`. */

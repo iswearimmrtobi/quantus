@@ -11,9 +11,9 @@ import { ExportButtons } from './ExportButtons';
 import { boundsOf, connectedPointsOf, freeSpot, GRID, junctionDotsOf, movedBy, nameFree, wirePoints, type Placeable, type Point, type Rect } from './geometry';
 import { InspectorPopover } from './inspector';
 import { editorKeys, keyName, runKey } from './keys';
-import type { PartKit } from './kit';
+import type { InkGhost, PartKit } from './kit';
 import { labelStyle, useLabelPlacements, useLabelSizes, type CanvasLabel } from './labels';
-import { DragGhost, JunctionDots, LeaderLines, PlacedPart, polylinePoints, WirePart } from './parts';
+import { DragGhost, InkGhosts, JunctionDots, LeaderLines, PlacedPart, polylinePoints, WirePart } from './parts';
 import { schematicPicture } from './picture';
 import { scribbled, scribbledStrokes } from './scribble';
 import { setCanvasShortcuts } from './shortcuts';
@@ -140,6 +140,8 @@ export interface EditorChrome {
 const PALM = 1000;
 /** How long the editor's own message (`flash`) stays in the status bar, ms. */
 const FLASH = 5000;
+/** How long the ink read stays on the canvas, fading, ms (as `.ink-ghost`'s animation). */
+const GHOST = 3000;
 
 /** Whether a key is the undo key (`Ctrl+Z`), which drops a pending stroke instead of reading the batch. */
 const undoKey = (event: KeyboardEvent) => (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'z';
@@ -175,6 +177,15 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
     const timer = setTimeout(() => setFlash(null), FLASH);
     return () => clearTimeout(timer);
   }, [flash]);
+  /** The ink read lately, fading over what it became; each gone after `GHOST`. */
+  const [ghosts, setGhosts] = useState<(InkGhost & { key: number })[]>([]);
+  const ghostKey = useRef(0);
+  const showGhosts = (fresh: InkGhost[], replaced: readonly Stroke[]) => {
+    const keys = fresh.map(() => ++ghostKey.current);
+    // Read again, the strokes of the read before are shown anew with what they became now.
+    setGhosts((list) => [...list.filter((g) => !g.strokes.some((s) => replaced.includes(s))), ...fresh.map((g, i) => ({ ...g, key: keys[i] }))]);
+    if (keys.length) setTimeout(() => setGhosts((list) => list.filter((g) => !keys.includes(g.key))), GHOST);
+  };
   /**
    * Reads a batch of strokes into the drawing as one step of the history. Set anew each render, so
    * the batch's timer reads into the drawing as it is then.
@@ -198,6 +209,7 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
     if (again && last.before !== last.after) history.amend(reading.elements);
     else if (reading.elements !== elements) history.change(reading.elements);
     if (reading.flash) setFlash(reading.flash);
+    showGhosts(reading.ghosts, all);
   };
   /** The strokes drawn since the last read, drawn as they are until the batch is read. */
   const [pending, setPending] = useState<readonly Stroke[]>([]);
@@ -215,6 +227,7 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
   useEffect(() => {
     batch.clear();
     lastRead.current = null;
+    setGhosts([]);
   }, [fitKey]);
   useEffect(() => () => batch.flush(), []);
   const editing = useSchematicEditing({
@@ -719,6 +732,7 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
               {!preview && overlay}
               {pressed?.kind === 'node' && <circle className="tap-node" cx={pressed.point.x} cy={pressed.point.y} r={8} />}
               <LeaderLines labels={shownLabels} placements={placements} />
+              <InkGhosts ghosts={ghosts} elements={elements} />
               {pending.map((stroke, i) => (
                 <polyline key={i} className="ink-live ink-pending" points={polylinePoints(stroke)} />
               ))}

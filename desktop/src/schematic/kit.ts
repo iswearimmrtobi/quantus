@@ -18,14 +18,21 @@ export interface InkContext {
   zoom: number;
 }
 
+/** Strokes read, and what they became: shown faded for a moment, and what E1's alternatives replace. */
+export interface InkGhost {
+  strokes: Stroke[];
+  /** The ids of the elements the strokes made or changed (parts, wires, a part they were drawn into). */
+  ids: string[];
+}
+
 /** What a batch of strokes became. */
 export interface InkReading<E> {
   /** The whole drawing afterwards, entered as one step of the history. */
   elements: E[];
   /** A short message for the status bar, such as "Which part? Kept as a note". */
   flash?: TextKey;
-  /** The strokes that became parts or values, shown faded for a moment. */
-  ghosts: Stroke[];
+  /** The strokes that became parts, wires or values, by cluster, with what they became. */
+  ghosts: InkGhost[];
   /**
    * Whether the strokes became parts: strokes drawn next are read into the drawing they made (a
    * wire from a part, a mark into it), not again with them.

@@ -262,6 +262,12 @@ element, not in the history. `InkBatch` holds the pending strokes of one editor.
   `clusterTime` (3 s) after the first ended; a cluster is what this links, directly or through
   others. Clusters come in the order of their first strokes.
 - **Until stage C** `circuitInk` keeps each cluster as an ink note.
+- **Ghosts** (C5): a reading returns, per cluster, the strokes it read and the ids of the elements
+  they made or changed (`InkGhost`); a note's strokes are none. The editor draws them in the
+  accent colour over the drawing, fading from half to nothing over 3 s (`GHOST`, `.ink-ghost`),
+  then drops them; a ghost whose elements are all gone (undone, deleted) goes with them, a batch
+  read again replaces the ghosts of its strokes, and a file loaded clears them. The ids are for
+  E1's alternatives.
 - **The editor's message** (`flash`, 5 s): a reading may return a text key; it shows in the status
   bar's note when the host's status has none.
 
@@ -332,7 +338,7 @@ an empty canvas nothing is a wire). A dot becomes a junction on a crossing.
   `wiring.ts`), so its two new ends lie in the middle of the other. A dot on no crossing makes the
   cluster a note.
 - **Tidied** with `mergedWires`, as on pointer-up: a corner drawn as two strokes is one wire.
-- **The ghosts** of a reading are the strokes that became wires (drawn in C5).
+- **The ghosts** of a reading are the strokes that became wires (§4.2).
 - `circuitInk(kit)` is made by `circuitKit` from itself, so it knows the mode's pins and wires.
 - **Until text (D6)** a letter of straight pieces drawn at a pin, such as U, V or L, may become a
   short wire.
