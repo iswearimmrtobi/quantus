@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { AngleUnit, BinomialForm, ComplexForm, ConditionalIdentities, DenominatorForm, Elimination, FractionForm, Language, LogicNotation, LogicSymbols, Mode, NumberFormat, QuadraticFormula, Settings, StarDelta, StepDetail, Themes, UnknownNames } from '../api';
 import { api } from '../api';
+import { inShell } from '../shell';
 import { SYSTEM_THEME } from '../theme';
 import { LANGUAGES, LANGUAGE_NAMES, useT, type Translate } from '../i18n';
 
@@ -296,9 +297,12 @@ export function SettingsDialog(props: {
           {themes && settings.theme !== SYSTEM_THEME && !chosenTheme && <option value={settings.theme}>{settings.theme}</option>}
         </select>
         <div className="setting-actions">
-          <button className="setting-reset" onClick={openThemesFolder}>
-            {t('settings.theme.folder')}
-          </button>
+          {/* The web dev mode has no folder to show. */}
+          {inShell && (
+            <button className="setting-reset" onClick={openThemesFolder}>
+              {t('settings.theme.folder')}
+            </button>
+          )}
           <button className="setting-reset" onClick={reloadThemes}>
             {t('settings.theme.reload')}
           </button>

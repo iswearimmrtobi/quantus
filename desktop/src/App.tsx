@@ -16,7 +16,7 @@ import { framesFromFile, fromFile, SHOWN, toFile, type EditorElement, type Shown
 import type { Frame } from './schematic/frames';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { canvasShortcut } from './schematic/shortcuts';
-import { copyText, inShell, onShortcut, type Shortcut } from './shell';
+import { copyText, downloadJson, inShell, onShortcut, pickJson, type Shortcut } from './shell';
 import { MathField, toReadableLatex, type MathFieldHandle, type Tool } from './components/MathField';
 import { InsertBar, type InsertKey } from './components/InsertBar';
 import { BitView } from './components/BitView';
@@ -173,9 +173,15 @@ export function App() {
   /** Replaces the circuit only when the file checks out; a broken one leaves it untouched. */
   const loadCircuit = async () => {
     try {
-      const path = await open({ filters: FILTERS, multiple: false });
-      if (typeof path !== 'string') return;
-      const file = await api.loadCircuit(path);
+      let file: unknown;
+      if (inShell) {
+        const path = await open({ filters: FILTERS, multiple: false });
+        if (typeof path !== 'string') return;
+        file = await api.loadCircuit(path);
+      } else {
+        file = await pickJson();
+        if (file === null) return;
+      }
       (kirchhoff ? setKirchhoffCircuit : setCircuit)(fromFile(file));
       (kirchhoff ? setKirchhoffFrames : setFrames)(framesFromFile(file));
       setCircuitLoads((n) => n + 1);
@@ -187,9 +193,11 @@ export function App() {
 
   const saveCircuit = async () => {
     try {
+      const file = kirchhoff ? toFile(kirchhoffCircuit, kirchhoffFrames) : toFile(circuit, frames);
+      if (!inShell) return downloadJson(file, t('file.default'));
       const path = await save({ filters: FILTERS, defaultPath: t('file.default') });
       if (!path) return;
-      await api.saveCircuit(path, kirchhoff ? toFile(kirchhoffCircuit, kirchhoffFrames) : toFile(circuit, frames));
+      await api.saveCircuit(path, file);
       setFileError(null);
     } catch (failure) {
       setFileError(failure instanceof Error ? failure.message : String(failure));
@@ -200,9 +208,19 @@ export function App() {
   const LOGIC_FILTERS = [{ name: t('logic.file.filter'), extensions: ['json'] }];
   const loadLogic = async () => {
     try {
-      const path = await open({ filters: LOGIC_FILTERS, multiple: false });
-      if (typeof path !== 'string') return;
-      setLogic(logicInput({ scene: await api.loadLogic(path) }));
+      let scene: LogicScene;
+      if (inShell) {
+        const path = await open({ filters: LOGIC_FILTERS, multiple: false });
+        if (typeof path !== 'string') return;
+        scene = await api.loadLogic(path);
+      } else {
+        const file = (await pickJson()) as { scene?: LogicScene } | null;
+        if (file === null) return;
+        // Dev mode only, so the message is not translated.
+        if (!file.scene) throw new Error('The logic file has no scene.');
+        scene = file.scene;
+      }
+      setLogic(logicInput({ scene }));
       setLogicLoads((n) => n + 1);
       setFileError(null);
     } catch (failure) {
@@ -211,6 +229,8 @@ export function App() {
   };
   const saveLogic = async () => {
     try {
+      // The file `save_logic` writes.
+      if (!inShell) return downloadJson({ version: 1, scene: logic }, t('logic.file.default'));
       const path = await save({ filters: LOGIC_FILTERS, defaultPath: t('logic.file.default') });
       if (!path) return;
       await api.saveLogic(path, logic);
