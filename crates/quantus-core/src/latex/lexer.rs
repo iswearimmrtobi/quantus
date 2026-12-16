@@ -75,6 +75,17 @@ const GREEK_COMMANDS: [&str; 38] = [
     "\\Phi", "\\Psi", "\\Omega", "\\hbar",
 ];
 
+/// Greek letters typed as characters read as their commands (`π` as `\\pi`). µ, μ and Ω are
+/// left out: they are units (`µm`, `kΩ`) and read as identifiers.
+const GREEK_LETTERS: [(char, &str); 32] = [
+    ('α', "\\alpha"), ('β', "\\beta"), ('γ', "\\gamma"), ('δ', "\\delta"), ('ε', "\\epsilon"),
+    ('ϵ', "\\epsilon"), ('ζ', "\\zeta"), ('η', "\\eta"), ('θ', "\\theta"), ('ϑ', "\\vartheta"),
+    ('ι', "\\iota"), ('κ', "\\kappa"), ('λ', "\\lambda"), ('ν', "\\nu"), ('ξ', "\\xi"), ('π', "\\pi"),
+    ('ρ', "\\rho"), ('σ', "\\sigma"), ('τ', "\\tau"), ('υ', "\\upsilon"), ('φ', "\\varphi"), ('ϕ', "\\phi"),
+    ('χ', "\\chi"), ('ψ', "\\psi"), ('ω', "\\omega"), ('Γ', "\\Gamma"), ('Δ', "\\Delta"), ('Θ', "\\Theta"),
+    ('Λ', "\\Lambda"), ('Π', "\\Pi"), ('Σ', "\\Sigma"), ('Φ', "\\Phi"),
+];
+
 pub fn tokenize(source: &str) -> Result<Vec<Token>> {
     Lexer { source, chars: source.chars().collect(), index: 0 }.tokenize()
 }
@@ -120,6 +131,9 @@ impl Lexer<'_> {
             for _ in 0..2 {
                 tokens.push(Token { kind: TokenType::Prime, text: "'".to_string(), position: self.index, end: 0 });
             }
+            self.index += 1;
+        } else if let Some((_, command)) = GREEK_LETTERS.iter().find(|(letter, _)| *letter == c) {
+            tokens.push(Token { kind: TokenType::Identifier, text: command.to_string(), position: self.index, end: 0 });
             self.index += 1;
         } else if c.is_alphabetic() || c == DEGREE {
             tokens.push(self.identifier());
@@ -364,6 +378,14 @@ mod tests {
         let tokens = texts("\\omega\\frac");
         assert_eq!(tokens[0], (TokenType::Identifier, "\\omega".to_string()));
         assert_eq!(tokens[1], (TokenType::Command, "\\frac".to_string()));
+    }
+
+    #[test]
+    fn greek_characters_read_as_their_commands_but_units_stay() {
+        assert_eq!(texts("2π")[1], (TokenType::Identifier, "\\pi".to_string()));
+        assert_eq!(texts("φ_1")[0], (TokenType::Identifier, "\\varphi".to_string()));
+        assert_eq!(texts("5kΩ")[1], (TokenType::Identifier, "kΩ".to_string()));
+        assert_eq!(texts("3µF")[1], (TokenType::Identifier, "µF".to_string()));
     }
 
     #[test]

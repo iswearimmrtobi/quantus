@@ -357,6 +357,8 @@ Android build, and apps and games on the handheld.
   an undefined variable marks the variable. The API's errors carry the `span` and the bare
   `reason` besides `error` and `position`.
 - `\infin` and `∞` mean infinity, like `\infty`.
+- Greek letters typed as characters mean their commands: `π` is `\pi`, `φ` is `\varphi`. µ, μ and Ω
+  stay units (`3µF`, `5kΩ`).
 - A conversion can be written with an ordinary arrow: `->` (which the input turns into $\to$),
   `\to`, `\rightarrow`, `\longrightarrow` or `→` convert like `▶`: `72\frac{km}{h} -> \frac{m}{s}`.
 - Limits can have complex values in Imaginary mode: `\lim_{x\to\infty}\sqrt[x]{i}` is 1.

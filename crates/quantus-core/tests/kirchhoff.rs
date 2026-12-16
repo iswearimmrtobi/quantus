@@ -945,3 +945,18 @@ fn spans_and_wrong_loops() {
     assert!(learner.loops.iter().all(|l| l.error.is_some() && !l.independent));
     assert!(learner.voltages[0].error.as_deref().unwrap().contains("W1"));
 }
+
+/// What the circuit editors' value fields write in place of words (`10Ohm` → `10Ω`, `10uF` →
+/// `10µF`) reads as the unit it stands for.
+#[test]
+fn values_typed_with_unicode_unit_symbols_read() {
+    for r in ["5Ω", "5 Ω", "5\\Omega", "5Ohm", "0{,}005kΩ", "5000000µΩ", "5000000μΩ"] {
+        let response = solve(vec![
+            part("V1", "10V", (0, 4), (0, 0)),
+            part("R1", r, (0, 0), (4, 0)),
+            part("W1", "", (4, 0), (4, 4)),
+            part("W2", "", (4, 4), (0, 4)),
+        ]);
+        assert_eq!(shown(&response, "R1", "current"), "2\\,\\mathrm{A}", "{r}");
+    }
+}

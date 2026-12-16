@@ -94,3 +94,10 @@ fn an_angle_in_degrees_has_a_sexagesimal_form() {
     assert!(forms(AngleUnit::Radian, r"\arctan 1").is_empty());
     assert!(forms(AngleUnit::Degree, r"2+3").is_empty());
 }
+
+#[test]
+fn a_typed_pi_character_is_pi() {
+    assert_eq!(radians("\\cos π"), "-1");
+    assert_eq!(radians("\\sin\\frac{π}{2}"), "1");
+    assert_eq!(degrees("\\sin 30°"), "0{,}5");
+}
