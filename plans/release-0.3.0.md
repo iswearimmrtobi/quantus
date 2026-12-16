@@ -33,7 +33,9 @@ nested-integral speed-up go to 0.4.
 - [x] The 21 new themes: all 27 of `themes/` are in `basics/themes.md`; `reference/themes.md` names
   the colour-blind ones beside the high-contrast ones.
 - [x] `reference/shortcuts.md`: the touch and pen gestures.
-- [ ] The guides of Basis-N, Logic and AC circuits against the changelog.
+- [x] The guides of Basis-N, Logic and AC circuits against the changelog, and Electronics and
+  Kirchhoff: added a resistor's rating and the equivalent source between A and B (Kirchhoff said
+  sources could not be in such a drawing). Tison and `base_n_task` are core only, without a page.
 - [x] The site builds without broken links (`npm run build` in `docs/`).
 
 ## 4. Housekeeping

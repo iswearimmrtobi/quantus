@@ -20,11 +20,15 @@ middle; a click on a part opens its values beside it.
 |---|---|---|
 | **Voltage source** | Voltage, internal resistance (optional) | `230V`, `0.5\Omega` |
 | **Current source** | Current, internal conductance (optional) | `2A`, `1mS` |
-| **Resistor** | Resistance | `10\Omega` |
+| **Resistor** | Resistance, or its rating: rated voltage and rated power | `10\Omega`; `230V`, `60W` |
 | **Potentiometer** | Total resistance, position (0 to 1) | `10k\Omega`, `0.25` |
 | **Power load** | Power | `500W` |
 | **Wire** | Material, length, cross-section, temperature, or a fixed resistance; for AC also inductance and capacitance per metre | `100m`, `2mm^2`, `20°C` |
 | **Ground** | none: the reference potential | |
+
+A resistor given by its rating, the voltage and power on its rating plate, has
+$R = U_N^2 / P_N$: a 230 V, 60 W lamp is $881{,}67\,\Omega$, and on 115 V it takes a quarter
+of its power. Give the resistance or the rating, not both.
 
 The AC parts (AC sources, capacitor, inductor, impedance) are in [AC circuits](ac-circuits.md).
 
