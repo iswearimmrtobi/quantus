@@ -21,16 +21,17 @@ Fixes and small features for the circuit editors and the app, asked for before t
     pulled wire end, wait where they were (`faultsAdded`).
   - Pen-drawn wires keep only the pin rule. Overlap avoidance cost the ink corpus two nets,
     because the reader joins strokes drawn along a wire.
+- [x] A part may be moved with its pins onto the free ends of wires, which joins it. Only a pin in
+  a wire's middle or on its corner, or two pins of one part on one wire, still keep it where it
+  was (`wireContacts`).
 
 ## Open
 
-- [ ] Touch panning jumps on the Linux laptop. A recorder is in place (Ctrl+Shift+F12, then again
-  to save; `pointerLog.ts`). Record a session where the canvas jumps, find the cause in the events,
-  fix it, and make a replay test from the recording. Suspects:
-  - a lost `pointerup` or `pointercancel`
-  - `isPrimary` set on every touch (a second finger would then forget the first one)
-  - WebKitGTK's emulated mouse events mixed in with touch
-  - pointer ids reused
-  - a stale view as the pinch's origin
+- [ ] Touch panning jumps on the Linux laptop. The first recording showed the view jumping
+  between two touches, with no pointer event in between. WebKitGTK sends a swipe as wheel events
+  too, with a fling after the finger is lifted. `TouchScrollGuard` (`touchScroll.ts`) now drops
+  wheel events while a finger is down and the stream that follows; the recorder now logs wheel
+  events as well. Left: a second recording on the laptop to confirm the cause and that the jump
+  is gone.
 - [ ] Manual run in the app: the symbols as typed, the 350 % zoom, drawing around a part and beside
   a wire, a refused wire, and moving parts with wires.
