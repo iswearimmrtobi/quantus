@@ -9,6 +9,8 @@ const SUPERSCRIPT: Record<string, string> = {
 
 const SYMBOLS: Record<string, string> = {
   Omega: 'Ω', mu: 'µ', cdot: '·', times: '×', pi: 'π', varphi: 'φ', phi: 'φ', infty: '∞', degree: '°', circ: '°', approx: '≈', pm: '±',
+  alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', varepsilon: 'ε', theta: 'θ', lambda: 'λ', rho: 'ρ', sigma: 'σ', tau: 'τ',
+  omega: 'ω', Delta: 'Δ', Phi: 'Φ', Sigma: 'Σ',
 };
 
 const raised = (text: string) => [...text].map((c) => SUPERSCRIPT[c] ?? c).join('');

@@ -1,6 +1,7 @@
-import { useEffect, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { useT } from '../i18n';
 import type { Rect } from './geometry';
+import { typedSymbols } from './symbols';
 import type { View } from './view';
 
 /** The width of the inspector beside the chosen part, px. */
@@ -71,12 +72,47 @@ export function NameField({ id, onRename }: { id: string; onRename(name: string)
   );
 }
 
-/** A labelled text input of an inspector. */
-export function TextField({ label, value, placeholder, invalid, title, onChange }: { label: string; value: string; placeholder?: string; invalid?: boolean; title?: string; onChange(text: string): void }) {
+/**
+ * A labelled text input of an inspector. With `symbols`, unit names and Greek words turn into
+ * their symbols as one types (`10Ohm` into `10Ω`, see `typedSymbols`), a Greek word the caret
+ * still stands after once the field is left.
+ */
+export function TextField({
+  label,
+  value,
+  placeholder,
+  invalid,
+  title,
+  symbols = false,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  placeholder?: string;
+  invalid?: boolean;
+  title?: string;
+  symbols?: boolean;
+  onChange(text: string): void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  /** Where the caret goes once the turned text is rendered. */
+  const caret = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (caret.current === null || !input.current) return;
+    input.current.setSelectionRange(caret.current, caret.current);
+    caret.current = null;
+  }, [value]);
+  const changed = (text: string, at: number | null) => {
+    if (!symbols) return onChange(text);
+    const turned = typedSymbols(text, at ?? undefined);
+    if (turned.text !== text) caret.current = turned.caret;
+    onChange(turned.text);
+  };
   return (
     <label className="field">
       <span>{label}</span>
       <input
+        ref={input}
         type="text"
         spellCheck={false}
         autoComplete="off"
@@ -84,7 +120,12 @@ export function TextField({ label, value, placeholder, invalid, title, onChange 
         title={title}
         value={value}
         placeholder={placeholder}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={(event) => changed(event.target.value, event.target.selectionStart)}
+        onBlur={(event) => {
+          if (!symbols) return;
+          const turned = typedSymbols(event.target.value).text;
+          if (turned !== event.target.value) onChange(turned);
+        }}
       />
     </label>
   );

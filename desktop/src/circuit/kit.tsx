@@ -8,6 +8,7 @@ import { InspectorHead, NameField, SelectField, TextField } from '../schematic/i
 import type { PartKit } from '../schematic/kit';
 import type { PictureColors } from '../schematic/picture';
 import { plainOf } from '../schematic/plain';
+import { shownLatex } from '../schematic/symbols';
 import type { LabelRequest } from '../schematic/labels';
 import {
   body,
@@ -312,14 +313,14 @@ export function GivenValue({ symbol, latex, mark }: { symbol: string; latex: str
         {base}
         {sub && <sub>{sub}</sub>} =
       </span>{' '}
-      <Katex latex={latex} />
+      <Katex latex={shownLatex(latex)} />
       {mark && <span className="value-mark">{mark.text}</span>}
     </div>
   );
 }
 
 /** A typed value as plain text, for a picture: `R_i = 0,5 Ω`, with its mark: `U = 5 V (target)`. */
-export const plainGiven = (symbol: string, latex: string, mark?: string) => `${symbol} = ${plainOf(latex)}${mark ? ` (${mark})` : ''}`;
+export const plainGiven = (symbol: string, latex: string, mark?: string) => `${symbol} = ${plainOf(shownLatex(latex))}${mark ? ` (${mark})` : ''}`;
 
 /** A known value's LaTeX, a phasor's as magnitude ∠ phase. */
 const phasorLatex = (value: CircuitValue) => (value.phase ? `${value.result}\\angle ${value.phase}` : value.result!);
@@ -427,6 +428,7 @@ export function CircuitInspector({
               label={t(field.label)}
               value={parameters[field.key] ?? ''}
               placeholder={marked ? '?' : field.placeholder.replace('{,}', language === 'de' ? '{,}' : '.')}
+              symbols
               onChange={(text) => onChange({ [field.key]: text })}
             />
             {solvable && (
@@ -539,6 +541,7 @@ function TargetRow({ quantities, target, onTarget }: { quantities: Target['quant
           label={t('target.value')}
           value={target.value}
           placeholder={TARGET_PLACEHOLDER[target.quantity]}
+          symbols
           onChange={(value) => onTarget({ ...target, value })}
         />
       )}

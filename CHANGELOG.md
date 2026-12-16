@@ -175,6 +175,10 @@ Android build, and apps and games on the handheld.
   Logic switch or lamp keeps its name only if it is free. Parts go only into an editor that offers
   them (no ground into Kirchhoff, no third terminal).
 - Desktop, circuit editors: the arrow keys move the chosen parts by a grid step, with Shift by five.
+- Desktop, circuit editors: unit names and Greek letters written as words become their symbols.
+  In a part's value fields `10Ohm`, `4.7kOhm` and `\Omega` turn into Ω as they are typed, `10uF`
+  into 10 µF, `30deg` into 30° and `pi`, `phi`, `omega`, … into π, φ, ω. On the canvas and in
+  the exported pictures, values typed before are shown the same way.
 - Circuit editor, embedded: "fitted until zoomed" (`follow`): the drawing is shown whole again
   whenever it, its labels or the canvas change, until the user zooms or moves it; "Fit" follows
   again.

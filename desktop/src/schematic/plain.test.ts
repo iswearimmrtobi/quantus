@@ -20,3 +20,11 @@ describe('plainOf', () => {
     expect(plainOf('40\\,\\%')).toBe('40 %');
   });
 });
+
+describe('plainOf with symbols', () => {
+  it('reads Greek letters', () => {
+    expect(plainOf('2\\pi{}\\cdot\\omega{}')).toBe('2π·ω');
+    expect(plainOf('10\\Omega{}')).toBe('10Ω');
+    expect(plainOf('30^\\circ{}')).toBe('30°');
+  });
+});
