@@ -144,6 +144,7 @@
     "app.schematic.duplicates": "verdoppelt die gewählten Teile",
     "app.schematic.moves": "verschieben die gewählten Teile um einen Rasterschritt, mit Umschalt um fünf",
     "app.schematic.scribbled": "Weggekritzelt; Strg+Z holt es zurück",
+    "app.schematic.wire.blocked": "Kein freier Weg für die Leitung: Sie liefe an einer anderen entlang oder zurück in ihr Bauteil",
     "app.ink.twoTerminals": "Nur zwei Klemmen, A und B: als Notiz behalten",
     "app.ink.notInMode": "{kind}: gibt es in diesem Modus nicht, als Notiz behalten",
     "app.ink.noRoom": "Kein Platz für das Teil hier: als Notiz behalten",

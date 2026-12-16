@@ -144,6 +144,7 @@
     "app.schematic.duplicates": "duplicates the chosen parts",
     "app.schematic.moves": "move the chosen parts by a grid step, with Shift by five",
     "app.schematic.scribbled": "Scribbled out; Ctrl+Z brings it back",
+    "app.schematic.wire.blocked": "No clear way for the wire: it would run along another wire or back into its part",
     "app.ink.twoTerminals": "Only two terminals, A and B: kept as a note",
     "app.ink.notInMode": "{kind}: not in this mode, kept as a note",
     "app.ink.noRoom": "No room for the part here: kept as a note",

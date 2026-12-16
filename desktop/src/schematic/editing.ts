@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
-import { drawnPath, inRectangle, pinAcrossAt, movedBy, pointKey, rotatedQuarter, wireEnds, withPath, type Path, type Placeable, type Point } from './geometry';
-import { attachments, followed, pulledEnd, touchesNewWire, wireContacts, type Attachment, type Merged } from './wiring';
+import { inRectangle, pinAcrossAt, movedBy, pointKey, rotatedQuarter, wireEnds, withPath, type Path, type Placeable, type Point } from './geometry';
+import { attachments, faultsAdded, followed, pulledEnd, touchesNewWire, wireContacts, type Attachment, type Merged } from './wiring';
+import { clearDrawnPath, pinOutwardsAt, wirePaths } from './routing';
 import type { InkPoint, Stroke } from '../ink/strokes';
 import { closedLoop, HOLD, isPenBounce, isTap, pinched, TAP_TIME, withinSlop } from './gestures';
 import { inLasso } from './taps';
@@ -19,9 +20,10 @@ export type Drag<E> =
   /**
    * `across`: whether the wire leaves sideways first, decided by the first step of the pointer.
    * `tapped`: the wire the drawing started on, chosen instead when the pointer is let go where it
-   * was pressed. `path`: the wire about to be drawn.
+   * was pressed. `path`: the wire about to be drawn; `blocked` when no way to `to` keeps the
+   * wiring rules (`clearRoute`): `path` is then the straight line, and letting go draws nothing.
    */
-  | { type: 'draw'; from: Point; to: Point; across: boolean | null; path: Path; tapped?: E }
+  | { type: 'draw'; from: Point; to: Point; across: boolean | null; path: Path; tapped?: E; blocked?: boolean }
   | { type: 'marquee'; from: Point; to: Point }
   /**
    * `from`: where the pointer went down, client px. `touch`: a finger on empty canvas, with the
@@ -59,6 +61,8 @@ interface Editing<E extends Placeable> {
   tidy?(elements: E[]): Merged<E>;
   /** A pen stroke drawn to its end. */
   onInk?(stroke: Stroke): void;
+  /** A wire let go where no way keeps the wiring rules: nothing was drawn. */
+  onBlocked?(): void;
 }
 
 /** An ink sample of a pointer event, at `at` in drawing coordinates. */
@@ -72,7 +76,7 @@ const DOUBLE_TAP = 400;
  * (an L, or between two pins a wire that turns halfway), the selection rectangle and moving the
  * canvas. The wires on a moved or turned part's pins follow it.
  */
-export function useSchematicEditing<E extends Placeable>({ elements, onChange, canvas, view: canvasView, pins, newWire, turned, onTap, tapOnly, tidy, onInk }: Editing<E>) {
+export function useSchematicEditing<E extends Placeable>({ elements, onChange, canvas, view: canvasView, pins, newWire, turned, onTap, tapOnly, tidy, onInk, onBlocked }: Editing<E>) {
   const [selection, setSelection] = useState<string[]>([]);
   const [drag, setDrag] = useState<Drag<E> | null>(null);
   /** The part whose inspector is open; it stays open only while that part alone is selected. */
@@ -135,6 +139,9 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
   /** Whether the parts of `moving` would land with a pin on a wire they did not touch in `next`. */
   const touchesWire = (next: E[], moving: Iterable<string>) => touchesNewWire(elements, next, new Set(moving), pins);
 
+  /** Whether a wire of `next` would run along another or back into a part where none did before. */
+  const wiringWorse = (next: E[]) => faultsAdded(elements, next, pins);
+
   const remove = (ids: string[]) => {
     onChange(tidied(elements.filter((e) => !ids.includes(e.id)), []));
     setInspected(null);
@@ -143,9 +150,12 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
   const rotateSelected = () => {
     if (!elements.some((e) => selection.includes(e.id))) return;
     const next = rotatedQuarter(elements, selection, pins, turned);
-    // A part turned onto a wire would be joined to it; it stays as it is.
+    // A part turned onto a wire would be joined to it; it stays as it is, as it does where its
+    // wires would find no clear way.
     if (touchesWire(next, selection)) return;
-    onChange(tidied(following(next, selection)));
+    const after = following(next, selection);
+    if (wiringWorse(after)) return;
+    onChange(tidied(after));
   };
 
   const capture = (event: ReactPointerEvent) => canvas.current?.setPointerCapture(event.pointerId);
@@ -312,15 +322,23 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
       const partPins = new Set(elements.filter((e) => e.kind !== 'wire').flatMap(pins).map(pointKey));
       const betweenPins = partPins.has(pointKey(drag.from)) && partPins.has(pointKey(at));
       const pinsAcross = { from: pinAcrossAt(elements, drag.from, pins), to: pinAcrossAt(elements, at, pins) };
-      setDrag({ ...drag, to: at, across, path: drawnPath(drag.from, at, across, betweenPins, pinsAcross) });
+      const rules = { outFrom: pinOutwardsAt(elements, drag.from, pins), outTo: pinOutwardsAt(elements, at, pins), avoid: wirePaths(elements) };
+      const path = clearDrawnPath(drag.from, at, across, betweenPins, pinsAcross, rules);
+      setDrag({ ...drag, to: at, across, path: path ?? [drag.from, at], blocked: !path });
     } else if (drag.type === 'end') {
       const wire = elements.find((e) => e.id === drag.id);
       if (!wire) return;
-      const moved = pulledEnd(drag.origin, drag.end, at);
+      const [a, b] = wireEnds(drag.origin);
+      const [start, end] = drag.end === 'a' ? [at, b] : [a, at];
+      const rules = { outFrom: pinOutwardsAt(elements, start, pins), outTo: pinOutwardsAt(elements, end, pins), avoid: wirePaths(elements, drag.id) };
+      const moved = pulledEnd(drag.origin, drag.end, at, rules);
       const [before, after] = drag.end === 'a' ? [wireEnds(wire)[0], moved[0]] : [wireEnds(wire)[1], moved[moved.length - 1]];
       if (pointKey(before) === pointKey(after)) return;
+      const next = elements.map((e) => (e.id === drag.id ? withPath(e, moved) : e));
+      // Along another wire or into a part, the end waits where it was until the way is clear.
+      if (faultsAdded(elements, next, pins)) return;
       if (!drag.moved) setDrag({ ...drag, moved: true });
-      onChange(elements.map((e) => (e.id === drag.id ? withPath(e, moved) : e)));
+      onChange(next);
     } else {
       const [dx, dy] = [at.x - drag.from.x, at.y - drag.from.y];
       if (!drag.moved && dx === 0 && dy === 0) return;
@@ -328,8 +346,11 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
       // Over a wire the parts would be joined to it: they wait where they were until it is clear.
       const contacts = wireContacts(next, new Set(drag.origins.keys()), pins);
       if ([...contacts].some((contact) => !drag.contacts.has(contact))) return;
+      // Where a wire would find no clear way, the parts wait too.
+      const after = followed(next, drag.attached, pins);
+      if (faultsAdded(elements, after, pins)) return;
       if (!drag.moved) setDrag({ ...drag, moved: true });
-      onChange(followed(next, drag.attached, pins));
+      onChange(after);
     }
   };
 
@@ -350,6 +371,8 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
         setSelection(lassoed);
         setInspected(null);
       } else onInk?.(drag.points);
+    } else if (drag?.type === 'draw' && drag.blocked) {
+      onBlocked?.();
     } else if (drag?.type === 'draw' && pointKey(drag.from) !== pointKey(drag.to)) {
       const wire = withPath(newWire(elements, drag.from, drag.to), drag.path);
       onChange(tidied([...elements, wire], [wire.id]));
@@ -425,6 +448,7 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
     tidied,
     following,
     touchesWire,
+    wiringWorse,
     remove,
     rotateSelected,
     startMove,

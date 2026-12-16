@@ -35,10 +35,13 @@ always need their unit.
 Drag a part onto the canvas or click it in the list. Dragging from a terminal, or from a grid
 point on a wire, draws a wire. Wires run only across and down: one drawn on a slant gets a corner, and one drawn
 between two terminals turns halfway, with equal stubs at both ends (between a part lying and one
-standing, it turns once). Two ideal wires that meet end
+standing, it turns once). A wire leaves a terminal outward or sideways, never back through its own
+part, and never runs along another wire (crossing one is fine): where the usual shape would, it
+takes a way round, and where there is none it turns red and is not drawn. Two ideal wires that meet end
 to end with nothing else there become one, and the wires on a part's terminals go with it when
 you move or turn it. A part is connected by drawing wires, not by moving it onto one: dragged
-over a wire, it waits at its last free spot until its terminals are clear of it again. <kbd>Space</kbd> or <kbd>R</kbd> rotates the selection, <kbd>Shift</kbd>+<kbd>R</kbd> turns a
+over a wire, or where its wires would find no clear way, it waits at its last free spot until
+they are clear again. <kbd>Space</kbd> or <kbd>R</kbd> rotates the selection, <kbd>Shift</kbd>+<kbd>R</kbd> turns a
 resistor by 45° (its terminals then sit on the grid two steps across and two down from its
 middle), and <kbd>Del</kbd> deletes it; dragging on empty canvas selects several parts.
 <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes a change and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> makes it again

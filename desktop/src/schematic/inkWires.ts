@@ -2,6 +2,7 @@ import { INK_PARAMS, type InkParams } from '../ink/params';
 import { primitives } from '../ink/primitives';
 import type { Stroke, XY } from '../ink/strokes';
 import { corner, GRID, inside, pointKey, route, simplify, snap, wirePoints, withPath, type Path, type Placeable, type Point } from './geometry';
+import { clearRoute, keeps, pinOutwardsAt } from './routing';
 import { splitWireAt } from './wiring';
 
 /**
@@ -112,7 +113,15 @@ export function drawnWire<E extends Placeable>(vertices: readonly XY[], elements
   const from = wireEnd(vertices[0], elements, kit);
   const to = wireEnd(vertices[vertices.length - 1], elements, kit);
   if (pointKey(from) === pointKey(to)) return null;
-  return withPath(kit.newWire(elements, from, to), gridPath(vertices, from, to, params));
+  const drawn = gridPath(vertices, from, to, params);
+  // Out of a pin into its own part, it is laid another way where there is one; where there is none
+  // it stays as drawn, rather than the stroke getting lost. A line drawn along a wire is left
+  // there: the reader joins strokes that way, and tidies the wires after.
+  const rules = { outFrom: pinOutwardsAt(elements, from, kit.pins), outTo: pinOutwardsAt(elements, to, kit.pins) };
+  const leaves = drawn[0].y === drawn[1].y;
+  const arrives = drawn[drawn.length - 1].y === drawn[drawn.length - 2].y;
+  const path = keeps(drawn, rules) ? drawn : (clearRoute(from, to, leaves, arrives, rules) ?? drawn);
+  return withPath(kit.newWire(elements, from, to), path);
 }
 
 /**

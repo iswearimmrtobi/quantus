@@ -1972,6 +1972,9 @@ select option {
   stroke-dasharray: 4 4;
   pointer-events: none;
 }
+.wire-ghost.blocked {
+  stroke: var(--danger);
+}
 
 .circuit-shown {
   position: absolute;

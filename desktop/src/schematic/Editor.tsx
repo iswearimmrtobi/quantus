@@ -255,6 +255,7 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
     tidy: (next) => (kit.mergeable ? mergedWires(next, kit.pins, kit.joining, kit.mergeable) : { elements: next, into: new Map() }),
     // A scribble over what is there deletes it; any other stroke waits in the batch.
     onInk: (stroke) => scratchOut(stroke) || batch.add(stroke),
+    onBlocked: () => setFlash({ key: 'schematic.wire.blocked' }),
   });
   const { selection, inspected, drag, remove } = editing;
   dragging.current = drag !== null;
@@ -520,7 +521,14 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
   };
 
   const bindings = [
-    ...(kit.keys?.({ elements, selection, onChange: (next) => history.change(editing.tidied(editing.following(next, selection))) }) ?? []),
+    ...(kit.keys?.({
+      elements,
+      selection,
+      onChange: (next) => {
+        const after = editing.following(next, selection);
+        if (!editing.wiringWorse(after)) history.change(editing.tidied(after));
+      },
+    }) ?? []),
     ...editorKeys({
       removeSelection: () => remove(selection),
       rotateSelection: editing.rotateSelected,
@@ -545,7 +553,10 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
         const next = movedBy(elements, origins, dx * GRID, dy * GRID);
         // A step onto a wire would join the parts to it: they stay.
         if (editing.touchesWire(next, origins.keys())) return;
-        history.change(editing.tidied(editing.following(next, origins.keys())), 'arrows');
+        const after = editing.following(next, origins.keys());
+        // Nor where a wire would run along another or back into a part.
+        if (editing.wiringWorse(after)) return;
+        history.change(editing.tidied(after), 'arrows');
       },
       view: canvasView,
     }),

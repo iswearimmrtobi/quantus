@@ -1,4 +1,5 @@
 import { inside, onPath, pinAcrossAt, pointKey, route, simplify, wireEnds, wirePoints, withPath, type Path, type Placeable, type Point } from './geometry';
+import { clearRoute, keeps, legalEnds, overlaps, pinOutwardsAt, wirePaths, type RouteRules } from './routing';
 
 /**
  * Wires that keep up with the parts: an end on a pin goes where the pin goes, the wire laid anew
@@ -102,9 +103,10 @@ export function rerouted<E extends Placeable>(wire: E, a: Point, b: Point, acros
 
 /**
  * The way of `wire` with its `end` pulled to `at`. A straight wire stays straight: the end moves
- * along the axis it is pulled most. One with corners is laid anew from its other end.
+ * along the axis it is pulled most. One with corners is laid anew from its other end, by `rules`
+ * where it can be.
  */
-export function pulledEnd<E extends Placeable>(wire: E, end: 'a' | 'b', at: Point): Path {
+export function pulledEnd<E extends Placeable>(wire: E, end: 'a' | 'b', at: Point, rules?: RouteRules): Path {
   const path = wirePoints(wire);
   const [a, b] = [path[0], path[path.length - 1]];
   if (path.length === 2) {
@@ -112,7 +114,11 @@ export function pulledEnd<E extends Placeable>(wire: E, end: 'a' | 'b', at: Poin
     const pulled = Math.abs(at.x - other.x) >= Math.abs(at.y - other.y) ? { x: at.x, y: other.y } : { x: other.x, y: at.y };
     return end === 'a' ? [pulled, other] : [other, pulled];
   }
-  return wirePoints(end === 'a' ? rerouted(wire, at, b) : rerouted(wire, a, at));
+  const laid = wirePoints(end === 'a' ? rerouted(wire, at, b) : rerouted(wire, a, at));
+  if (!rules || keeps(laid, rules)) return laid;
+  const leaves = laid[0].y === laid[1].y;
+  const arrives = laid[laid.length - 1].y === laid[laid.length - 2].y;
+  return clearRoute(laid[0], laid[laid.length - 1], leaves, arrives, rules) ?? laid;
 }
 
 /**
@@ -127,7 +133,11 @@ function slid(path: Path, to: Point): Path {
   return [...path.slice(0, n - 2), moved, to];
 }
 
-/** `elements` with each attached wire end where its pin is now, the wire laid anew. */
+/**
+ * `elements` with each attached wire end where its pin is now, the wire laid anew: leaving each pin
+ * outward or sideways and along no other wire, where there is such a way (`clearRoute`); else as
+ * `rerouted` lays it, which `faultsAdded` then finds.
+ */
 export function followed<E extends Placeable>(elements: E[], attached: Attachment<E>[], pins: (e: E) => Point[]): E[] {
   if (!attached.length) return elements;
   const byId = new Map(elements.map((e) => [e.id, e]));
@@ -140,16 +150,54 @@ export function followed<E extends Placeable>(elements: E[], attached: Attachmen
     entry[end] = point;
     ends.set(wire.id, entry);
   }
-  return elements.map((element) => {
-    const entry = ends.get(element.id);
-    if (!entry) return element;
+  let current = elements;
+  for (const [id, entry] of ends) {
     const [oldA, oldB] = wireEnds(entry.wire);
     const [a, b] = [entry.a ?? oldA, entry.b ?? oldB];
     // Each end leaves the way the pin it sits on points: an upright pin and a sideways one make an L.
-    const across = { a: pinAcrossAt(elements, a, pins), b: pinAcrossAt(elements, b, pins) };
+    const across = { a: pinAcrossAt(current, a, pins), b: pinAcrossAt(current, b, pins) };
     // Its whole way anew: a wire laid straight again must not keep the corners it had a step before.
-    return withPath(element, wirePoints(rerouted(entry.wire, a, b, across)));
+    const laid = wirePoints(rerouted(entry.wire, a, b, across));
+    const rules = { outFrom: pinOutwardsAt(current, a, pins), outTo: pinOutwardsAt(current, b, pins), avoid: wirePaths(current, id) };
+    const leaves = across.a ?? laid[0].y === laid[1].y;
+    const path = keeps(laid, rules) ? laid : (clearRoute(a, b, leaves, across.b ?? leaves, rules) ?? laid);
+    current = current.map((e) => (e.id === id ? withPath(e, path) : e));
+  }
+  return current;
+}
+
+/**
+ * What is wrong with the wires of `elements`: two that run along each other (`overlap:W1|W2`), one
+ * that runs along itself (`overlap:W1|W1`), and an end that runs back into the part whose pin it
+ * sits on (`end:W1`).
+ */
+export function wiringFaults<E extends Placeable>(elements: E[], pins: (e: E) => Point[]): Set<string> {
+  const wires = elements.filter((e) => e.kind === 'wire').map((e) => ({ id: e.id, path: wirePoints(e) }));
+  const box = (path: Path) => {
+    const xs = path.map((p) => p.x);
+    const ys = path.map((p) => p.y);
+    return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  };
+  const boxes = wires.map((w) => box(w.path));
+  const faults = new Set<string>();
+  wires.forEach((wire, i) => {
+    if (overlaps(wire.path, [])) faults.add(`overlap:${wire.id}|${wire.id}`);
+    const [ax0, ax1, ay0, ay1] = boxes[i];
+    for (let j = i + 1; j < wires.length; j++) {
+      const [bx0, bx1, by0, by1] = boxes[j];
+      if (ax1 < bx0 || bx1 < ax0 || ay1 < by0 || by1 < ay0) continue;
+      if (overlaps(wire.path, [wires[j].path])) faults.add(`overlap:${wire.id}|${wires[j].id}`);
+    }
+    const [a, b] = [wire.path[0], wire.path[wire.path.length - 1]];
+    if (!legalEnds(wire.path, pinOutwardsAt(elements, a, pins), pinOutwardsAt(elements, b, pins))) faults.add(`end:${wire.id}`);
   });
+  return faults;
+}
+
+/** Whether `after` has a fault of its wires (`wiringFaults`) that `before` did not have. */
+export function faultsAdded<E extends Placeable>(before: E[], after: E[], pins: (e: E) => Point[]): boolean {
+  const had = wiringFaults(before, pins);
+  return [...wiringFaults(after, pins)].some((fault) => !had.has(fault));
 }
 
 /** The fields that make a wire what it is, besides where it runs. */

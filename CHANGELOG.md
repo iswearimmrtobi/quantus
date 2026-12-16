@@ -175,6 +175,13 @@ Android build, and apps and games on the handheld.
   Logic switch or lamp keeps its name only if it is free. Parts go only into an editor that offers
   them (no ground into Kirchhoff, no third terminal).
 - Desktop, circuit editors: the arrow keys move the chosen parts by a grid step, with Shift by five.
+- Desktop, circuit editors: wires keep two rules. A wire leaves a pin outward or sideways, never
+  back through its own part, and comes into a pin the same way; and it never runs along another
+  wire, though it may cross one or meet it at a point. A wire drawn by hand, or laid anew when its
+  parts move, nudge or turn, takes another way where the usual shape would break a rule: the other
+  L, a shifted middle, or a way round. Where there is none, the wire being drawn turns red and is
+  not drawn ("No clear way for the wire"), and a part moved or turned waits where it was. A wire
+  end pulled along another wire waits too. Wires drawn with the pen keep the first rule.
 - Desktop, circuit editors: unit names and Greek letters written as words become their symbols.
   In a part's value fields `10Ohm`, `4.7kOhm` and `\Omega` turn into Ω as they are typed, `10uF`
   into 10 µF, `30deg` into 30° and `pi`, `phi`, `omega`, … into π, φ, ω. On the canvas and in
