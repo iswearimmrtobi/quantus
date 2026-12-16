@@ -2,6 +2,11 @@
 
 Open work, most important first. Remove an item once it is done; git keeps the history.
 
+## 0. Release 0.3.0
+
+Stabilise and ship what is on `dev`: a full CI run, known bugs, docs, licences, a manual run,
+then the release. Checklist in [release-0.3.0.md](release-0.3.0.md).
+
 ## 1. Make nested integrals fast
 
 **Problem.** `\int_0^1\int_0^2 x y \, dx\, dy` takes 1.9 s in a release build (2.9 s in a debug
