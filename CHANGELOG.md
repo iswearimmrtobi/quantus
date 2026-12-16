@@ -471,14 +471,8 @@ Android build, and apps and games on the handheld.
 
 ### Fixed
 
-- Desktop on Linux, circuit editors: panning with a finger no longer makes the drawing leap away
-  after the finger is lifted. WebKitGTK also sends a swipe on the touch screen as wheel events, and
-  goes on sending them as it scrolls on by itself; the canvas moved by those too, the other way.
-  Wheel events now count only while no finger is down and the last touch has died out.
 - Handheld: the ×10ˣ key types a power of ten, with the cursor in its exponent; before, it did
   nothing.
-- Core in the browser (WebAssembly): the curve sketch, its table and the sampling of a graph no
-  longer stop with a panic; there is no clock to read there, so a call has no time limit.
 - Basis-N reads `\bigl( \bigr)` and the other sided sizes, `\mathopen{(}` and `\mathclose{)}`, and `\{ \}`
   as brackets. `\{1 + 2\} \cdot 3` was `1 + 2 \cdot 3`, the braces dropped.
 - Desktop: typed `xor`, `xnor`, `nand`, `nor` and `ror` stay words. MathLive turned the `or` and
@@ -502,8 +496,6 @@ Android build, and apps and games on the handheld.
 - A USB keyboard on the handheld repeats the arrows and Backspace after 600 ms and then every
   100 ms, instead of after 500 ms and every 50 ms: a slightly long tap on Backspace deleted
   several characters.
-- Desktop, circuit editors: a click beside a part no longer chooses it. A part's grab area ran
-  on to the right edge of the canvas, so a click anywhere on its row took it.
 - Desktop, circuit editors: a click on a wire chooses it, also on a grid point of the wire;
   only a drag from there draws a branching wire.
 - Desktop, circuit editors: Del deletes a part right after it was put in from the palette.
