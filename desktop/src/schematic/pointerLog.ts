@@ -19,6 +19,8 @@ export interface PointerLogEntry {
   /** Client px. */
   x?: number;
   y?: number;
+  /** Wheel events: how far, and in what unit (`deltaMode`). */
+  wheel?: { dx: number; dy: number; mode: number; ctrl: boolean };
   /** Touch events: each changed touch, by its identifier, in client px. */
   touches?: { id: number; x: number; y: number }[];
   /** The editor: its drag, the pointers it holds, the one the drag follows, and the view. */
@@ -43,6 +45,7 @@ export const LOGGED_EVENTS = [
   'touchmove',
   'touchend',
   'touchcancel',
+  'wheel',
 ] as const;
 
 /** Notes `event`, with the editor's `state`, while recording. */
@@ -51,6 +54,8 @@ export function logEvent(event: Event, state: () => Record<string, unknown>): vo
   const entry: PointerLogEntry = { t: event.timeStamp, type: event.type, state: state() };
   if (typeof PointerEvent !== 'undefined' && event instanceof PointerEvent) {
     Object.assign(entry, { id: event.pointerId, kind: event.pointerType, primary: event.isPrimary, buttons: event.buttons, x: event.clientX, y: event.clientY });
+  } else if (event instanceof WheelEvent) {
+    entry.wheel = { dx: event.deltaX, dy: event.deltaY, mode: event.deltaMode, ctrl: event.ctrlKey };
   } else if (typeof TouchEvent !== 'undefined' && event instanceof TouchEvent) {
     entry.touches = [...event.changedTouches].map((t) => ({ id: t.identifier, x: t.clientX, y: t.clientY }));
   }

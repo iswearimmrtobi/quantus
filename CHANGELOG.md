@@ -469,6 +469,10 @@ Android build, and apps and games on the handheld.
 
 ### Fixed
 
+- Desktop on Linux, circuit editors: panning with a finger no longer makes the drawing leap away
+  after the finger is lifted. WebKitGTK also sends a swipe on the touch screen as wheel events, and
+  goes on sending them as it scrolls on by itself; the canvas moved by those too, the other way.
+  Wheel events now count only while no finger is down and the last touch has died out.
 - Handheld: the ×10ˣ key types a power of ten, with the cursor in its exponent; before, it did
   nothing.
 - Core in the browser (WebAssembly): the curve sketch, its table and the sampling of a graph no

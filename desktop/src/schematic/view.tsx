@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } fr
 import { createPortal } from 'react-dom';
 import { useT } from '../i18n';
 import { GRID, snap, type Point, type Rect } from './geometry';
+import { TouchScrollGuard } from './touchScroll';
 
 /**
  * The canvas of a schematic editor: the drawing panned and zoomed on it, the zoom controls, the
@@ -53,8 +54,12 @@ export function useCanvasView(canvas: RefObject<SVGSVGElement | null>, wheel = t
   useEffect(() => {
     const svg = canvas.current;
     if (!svg || !wheel) return;
+    // Wheel events WebKitGTK makes of a finger on the touch screen: the finger pans by itself.
+    const guard = new TouchScrollGuard();
+    const onPointer = (event: PointerEvent) => guard.pointer(event);
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
+      if (guard.wheel(event.timeStamp)) return;
       const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1;
       if (event.shiftKey || (event.deltaX !== 0 && !event.ctrlKey)) {
         const sideways = event.shiftKey && event.deltaX === 0;
@@ -68,7 +73,12 @@ export function useCanvasView(canvas: RefObject<SVGSVGElement | null>, wheel = t
       setView((v) => zoomedAbout(v, Math.exp(-event.deltaY * unit * 0.002), at));
     };
     svg.addEventListener('wheel', onWheel, { passive: false });
-    return () => svg.removeEventListener('wheel', onWheel);
+    const touchEvents = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const;
+    for (const type of touchEvents) svg.addEventListener(type, onPointer, { capture: true, passive: true });
+    return () => {
+      svg.removeEventListener('wheel', onWheel);
+      for (const type of touchEvents) svg.removeEventListener(type, onPointer, { capture: true });
+    };
   }, [canvas, wheel]);
 
   /** Zooms by `factor` about the middle of the canvas. */
