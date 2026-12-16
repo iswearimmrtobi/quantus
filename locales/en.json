@@ -1048,7 +1048,6 @@
     "core.analysis.family.lower_degree": "the leading term vanishes: look at the next one",
     "core.analysis.family.no_locus": "No locus: the points do not move, or x cannot be solved for the parameter",
     "core.analysis.family.no_pieces": "A family cannot be piecewise yet",
-    "core.analysis.family.none": "none",
     "core.analysis.family.parameters": "Parameters",
     "core.analysis.family.put_parameter_in": "Put it into y of the point",
     "core.analysis.family.solve_for_parameter": "Solve x of the point for the parameter",

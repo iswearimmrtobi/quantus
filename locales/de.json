@@ -1048,7 +1048,6 @@
     "core.analysis.family.lower_degree": "der führende Term fällt weg: der nächste entscheidet",
     "core.analysis.family.no_locus": "Keine Ortskurve: die Punkte wandern nicht, oder x lässt sich nicht nach dem Parameter auflösen",
     "core.analysis.family.no_pieces": "Eine Funktionenschar kann noch nicht abschnittsweise definiert sein",
-    "core.analysis.family.none": "keine",
     "core.analysis.family.parameters": "Parameter",
     "core.analysis.family.put_parameter_in": "In y des Punktes einsetzen",
     "core.analysis.family.solve_for_parameter": "x des Punktes nach dem Parameter auflösen",
