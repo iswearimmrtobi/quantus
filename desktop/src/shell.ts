@@ -26,7 +26,7 @@ export type Shortcut =
   | 'toggle-settings';
 
 /** False in a plain browser (`npm run dev:renderer`), where there is no menu behind the UI. */
-export const inShell = '__TAURI_INTERNALS__' in window;
+export const inShell = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
 /** Menu accelerators (F10). Returns the unsubscribe function. */
 export function onShortcut(handler: (shortcut: Shortcut) => void): () => void {

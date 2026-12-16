@@ -1206,7 +1206,7 @@ interface ErrorPayload {
 }
 
 /** As `inShell` in `shell.ts`, which imports this module. */
-const inShell = '__TAURI_INTERNALS__' in window;
+const inShell = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
 /**
  * In a plain browser, the web dev mode (`npm run web`): the same command over HTTP to
