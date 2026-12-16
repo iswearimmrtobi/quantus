@@ -35,8 +35,9 @@ nested-integral speed-up go to 0.4.
 
 ## 4. Housekeeping
 
-- [ ] `npm run licenses` in `desktop/`: both `THIRD-PARTY-LICENSES.md` (last made on 2026-10-29;
-  13 crates and `vitest` are new since).
+- [x] `npm run licenses` in `desktop/`: both `THIRD-PARTY-LICENSES.md` came out unchanged. The
+  crates new since 0.2.0 are the web dev server's, the workspace's own or already in the
+  handheld's file (mlua), and `vitest` is a dev dependency.
 - [ ] `plans.md` §5: only what is left (the desktop's Matrizen and Stochastik, the link, the
   updater; the handheld's part). Tick AC stages A and B and the hand-drawing stages once §5 has
   passed; the work for 0.4 under its own heading.
