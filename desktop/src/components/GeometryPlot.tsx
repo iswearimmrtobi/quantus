@@ -1,11 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import { api, type GeometryKind, type GeometryObject, type GeometryViewResponse, type ViewPoint } from '../api';
+import { api, type GeometryKind, type GeometryObject, type GeometryTask, type GeometryViewResponse, type ViewPoint } from '../api';
 import { useT } from '../i18n';
+import { LABEL_GAP, spreadLabels, type ViewLabel } from '../geometryLabels';
 
 interface Props {
   /** The scene to draw; the engine builds and projects it. */
   objects: GeometryObject[];
+  /** The objects, by place in the scene, drawn stronger while the others fade; none fade while it is empty. */
+  highlight?: number[];
+  /** A finished task, whose answer the engine draws on top of the scene; the other objects fade. */
+  task?: GeometryTask | null;
+  /** A click (not a drag) on an object: its place in the scene, and whether Ctrl or ⌘ was held, which adds it to the selection. */
+  onPick?(index: number, add: boolean): void;
 }
 
 /** The school view of `quantus_core::geometry::view::Camera::default`: 25° round, 20° up. */
@@ -13,8 +20,10 @@ export const DEFAULT_YAW = (25 * Math.PI) / 180;
 export const DEFAULT_PITCH = (20 * Math.PI) / 180;
 /** The share of the plot's half size that the unit circle of the view takes. */
 const FILL = 0.92;
-/** How far a label sits from its anchor, in pixels. */
-const LABEL_OFFSET = 6;
+/** How far a tick number sits from its tick, in pixels. */
+const LABEL_OFFSET = LABEL_GAP;
+/** A press that moves less than this many pixels is a click, not a drag. */
+const CLICK = 4;
 /** Radians of turn per pixel dragged. */
 const TURN = 0.01;
 const ZOOM_STEP = 1.15;
@@ -31,7 +40,7 @@ export function colourStyle(index: number): CSSProperties {
 }
 
 /** A name as the engine keys it, `P_1` or `\alpha`, as SVG text: the index lowered, a vector with its arrow. */
-function Name({ name, kind }: { name: string; kind: GeometryKind | undefined }) {
+function Name({ name, kind }: { name: string; kind: GeometryKind | 'segment' | 'angle' | undefined }) {
   const [base, index] = name.replace(/\\/g, '').split('_', 2);
   return (
     <>
@@ -62,13 +71,14 @@ const ABOVE: Omit<Look, 'zoom'> = { yaw: -HALF_PI, pitch: HALF_PI };
  * scene into flat primitives, far to near, and this only draws them in that order. Dragging
  * turns the scene, the wheel zooms.
  */
-export function GeometryPlot({ objects }: Props) {
+export function GeometryPlot({ objects, task = null, highlight = [], onPick }: Props) {
   const { t } = useT();
   const host = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 600, height: 460 });
   const [view, setView] = useState<GeometryViewResponse | null>(null);
   const [look, setLook] = useState<Look>(START);
-  const drag = useRef<{ x: number; y: number; look: Look } | null>(null);
+  /** The press: where, the look then, and the object under it (by place in the scene). */
+  const drag = useRef<{ x: number; y: number; look: Look; object: number | null } | null>(null);
 
   useEffect(() => {
     const element = host.current;
@@ -83,8 +93,8 @@ export function GeometryPlot({ objects }: Props) {
 
   // One request at a time: while the engine projects, moves only update `wanted`, and the
   // answer asks again for the latest of them. A drag thus never queues up stale pictures.
-  const wanted = useRef({ objects, look });
-  wanted.current = { objects, look };
+  const wanted = useRef({ objects, task, look });
+  wanted.current = { objects, task, look };
   const busy = useRef(false);
   const stale = useRef(false);
   const alive = useRef(true);
@@ -101,9 +111,9 @@ export function GeometryPlot({ objects }: Props) {
     }
     busy.current = true;
     stale.current = false;
-    const { objects: scene, look: at } = wanted.current;
+    const { objects: scene, task: asked, look: at } = wanted.current;
     api
-      .geometryView({ scene: { objects: scene }, ...at })
+      .geometryView({ scene: { objects: scene }, task: asked, ...at })
       .then(
         (next) => {
           if (alive.current) setView(next);
@@ -116,7 +126,7 @@ export function GeometryPlot({ objects }: Props) {
         if (stale.current && alive.current) project();
       });
   }, []);
-  useEffect(() => project(), [objects, look, project]);
+  useEffect(() => project(), [objects, task, look, project]);
 
   // Zoom with the wheel. A native listener, since React's wheel listeners are passive and could
   // not keep the page from scrolling along.
@@ -133,7 +143,8 @@ export function GeometryPlot({ objects }: Props) {
   }, []);
 
   const onPointerDown = (event: React.PointerEvent) => {
-    drag.current = { x: event.clientX, y: event.clientY, look };
+    const hit = (event.target as Element).closest('[data-object]')?.getAttribute('data-object');
+    drag.current = { x: event.clientX, y: event.clientY, look, object: hit ? Number(hit) : null };
     (event.currentTarget as Element).setPointerCapture(event.pointerId);
   };
   // Dragging right turns the scene to the right, dragging down tips it towards the viewer.
@@ -144,13 +155,46 @@ export function GeometryPlot({ objects }: Props) {
     const pitch = Math.min(HALF_PI, Math.max(-HALF_PI, start.look.pitch + (event.clientY - start.y) * TURN));
     setLook({ ...start.look, yaw, pitch });
   };
-  const onPointerUp = () => {
+  const onPointerUp = (event: React.PointerEvent) => {
+    const start = drag.current;
+    drag.current = null;
+    if (start?.object != null && Math.hypot(event.clientX - start.x, event.clientY - start.y) < CLICK) onPick?.(start.object, event.ctrlKey || event.metaKey);
+  };
+  const onPointerLeave = () => {
     drag.current = null;
   };
 
   const { width, height } = size;
   const scale = (Math.min(width, height) / 2) * FILL;
   const px = ([x, y]: ViewPoint) => [width / 2 + x * scale, height / 2 - y * scale] as const;
+  /** A primitive's object by its place in the scene, which also gives its colour, so hiding one recolours none. */
+  const sceneIndex = (object: number) => view?.objects[object]?.index ?? object;
+  const colour = (object: number) => colourStyle(sceneIndex(object));
+  /** Whether a task's answer is drawn; the scene then fades unless a row is hovered or selected. */
+  const answered = view?.primitives.some((p) => p.result) ?? false;
+  /**
+   * The classes and data of a primitive of an object: stronger or faded while a row is hovered,
+   * and what a click picks. A part of the answer is drawn in the accent colour and picks nothing.
+   */
+  const of = (object: number, className: string, result?: boolean) => {
+    if (result) return { className: `${className} geometry-result` };
+    const index = sceneIndex(object);
+    const mark = highlight.length ? (highlight.includes(index) ? ' strong' : ' faded') : answered ? ' faded' : '';
+    return { className: className + mark, style: colour(object), 'data-object': index };
+  };
+  /** The objects' names spread so that none covers another or a point (the tick numbers stay put). */
+  const placed = useMemo(() => {
+    const labels: ViewLabel[] = [];
+    const markers: { x: number; y: number }[] = [];
+    view?.primitives.forEach((primitive, i) => {
+      const [x, y] = px(primitive.kind === 'label' || primitive.kind === 'marker' ? primitive.at : [0, 0]);
+      if (primitive.kind === 'marker') markers.push({ x, y });
+      if (primitive.kind === 'label' && primitive.object !== null) labels.push({ id: `${primitive.object}:${primitive.text}:${i}`, x, y, text: primitive.text });
+    });
+    return spreadLabels(labels, markers);
+    // px follows width, height and scale.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, width, height]);
   const points = (list: ViewPoint[]) =>
     list
       .map((p) => px(p))
@@ -165,7 +209,7 @@ export function GeometryPlot({ objects }: Props) {
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerLeave={onPointerUp}
+        onPointerLeave={onPointerLeave}
       >
         <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
           {view?.primitives.map((primitive, i) => {
@@ -173,14 +217,15 @@ export function GeometryPlot({ objects }: Props) {
               case 'segment': {
                 const [x1, y1] = px(primitive.from);
                 const [x2, y2] = px(primitive.to);
-                const style = primitive.object === null ? undefined : colourStyle(primitive.object);
-                return <line key={i} className={`geometry-${primitive.stroke}`} style={style} x1={x1} y1={y1} x2={x2} y2={y2} />;
+                const className = `geometry-${primitive.stroke}`;
+                const props = primitive.object === null ? { className } : of(primitive.object, className, primitive.result);
+                return <line key={i} {...props} x1={x1} y1={y1} x2={x2} y2={y2} />;
               }
               case 'polygon':
-                return <polygon key={i} className="geometry-face" style={colourStyle(primitive.object)} points={points(primitive.points)} />;
+                return <polygon key={i} {...of(primitive.object, 'geometry-face', primitive.result)} points={points(primitive.points)} />;
               case 'marker': {
                 const [cx, cy] = px(primitive.at);
-                return <circle key={i} className="geometry-marker" style={colourStyle(primitive.object)} cx={cx} cy={cy} r={4} />;
+                return <circle key={i} {...of(primitive.object, 'geometry-marker', primitive.result)} cx={cx} cy={cy} r={4} />;
               }
               case 'label': {
                 const [x, y] = px(primitive.at);
@@ -191,8 +236,14 @@ export function GeometryPlot({ objects }: Props) {
                     </text>
                   );
                 }
+                const spot = placed.get(`${primitive.object}:${primitive.text}:${i}`);
                 return (
-                  <text key={i} className="geometry-label" style={colourStyle(primitive.object)} x={x + LABEL_OFFSET} y={y - LABEL_OFFSET}>
+                  <text
+                    key={i}
+                    {...of(primitive.object, 'geometry-label', primitive.result)}
+                    x={spot ? spot.x : x + LABEL_OFFSET}
+                    y={spot ? spot.y + spot.h : y - LABEL_OFFSET}
+                  >
                     <Name name={primitive.text} kind={view.objects[primitive.object]?.kind} />
                   </text>
                 );

@@ -104,9 +104,9 @@ fn parse_errors_carry_a_position() {
 }
 
 #[test]
-fn dimension_errors_have_text_and_no_position() {
+fn dimension_errors_have_text_and_mark_the_sum() {
     let error = evaluate(&window(), r"1m + 1s").unwrap_err();
-    assert!(error["position"].is_null(), "{error}");
+    assert_eq!(error["span"], json!({ "start": 0, "end": 7 }), "{error}");
     assert!(error["error"].as_str().unwrap().len() > 10, "{error}");
 }
 
@@ -254,6 +254,12 @@ fn a_circuit_is_solved_through_the_command_at_the_set_precision() {
     assert_eq!(wire["voltage"]["status"], "known");
     assert_eq!(wire["notes"], json!(["at 20 °C"]));
     assert!(solved["reverse"].is_null());
+    // A DC circuit's response has none of the AC fields.
+    for field in ["reactive", "apparent", "impedance", "harmonics"] {
+        assert!(wire.get(field).is_none(), "{field}");
+    }
+    assert!(wire["voltage"].get("phase").is_none());
+    assert!(solved.get("frequencies").is_none());
 }
 
 #[test]
@@ -288,6 +294,50 @@ fn a_circuit_is_saved_and_loaded_unchanged() {
     invoke(&w, "save_circuit", json!({ "path": path, "circuit": saved_circuit() })).unwrap();
     let loaded = invoke(&w, "load_circuit", json!({ "path": path })).unwrap();
     assert_eq!(loaded, saved_circuit());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_file_is_saved_as_its_bytes() {
+    let w = window();
+    let dir = std::env::temp_dir().join(format!("quantus-file-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("bild.png");
+    invoke(&w, "save_file", json!({ "path": path.to_string_lossy(), "bytes": [137, 80, 78, 71, 0, 255] })).unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), [137, 80, 78, 71, 0, 255]);
+    let failed = invoke(&w, "save_file", json!({ "path": dir.join("fehlt").join("bild.svg").to_string_lossy(), "bytes": [] }));
+    assert!(failed.unwrap_err()["error"].as_str().unwrap().contains("could not be saved"));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_logic_scene_is_saved_and_loaded_with_the_editors_data() {
+    let w = window();
+    let dir = std::env::temp_dir().join(format!("quantus-logic-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("mehrheit.quantus-logic.json").to_string_lossy().into_owned();
+    let scene = json!({
+        "inputs": ["A", "B", "C"],
+        "outputs": [{ "name": "f", "source": { "kind": "minterms", "latex": "\\sum m(3, 5, 6, 7)" }, "chosen": 0, "chosenKnf": 0 }],
+        "row": 5,
+        "editor": { "parts": [{ "id": "S1", "kind": "input", "name": "A", "x": 0, "y": 0, "rotation": 0 }] },
+    });
+    invoke(&w, "save_logic", json!({ "path": path, "scene": scene })).unwrap();
+    let saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(saved["version"], 1);
+    assert_eq!(invoke(&w, "load_logic", json!({ "path": path })).unwrap(), scene);
+
+    let load = |text: &str| {
+        let path = dir.join("kaputt.quantus-logic.json");
+        std::fs::write(&path, text).unwrap();
+        invoke(&w, "load_logic", json!({ "path": path.to_string_lossy() })).unwrap_err()["error"].as_str().unwrap().to_string()
+    };
+    assert_eq!(load(r#"{ "scene": {} }"#), "This is not a logic file: the version is missing.");
+    assert_eq!(load(r#"{ "version": 2, "scene": {} }"#), "The logic file has the unknown version 2.");
+    assert_eq!(load(r#"{ "version": 1 }"#), "The logic file has no scene.");
+    assert!(load(r#"{ "version": 1, "scene": { "outputs": [{ "source": { "kind": "drawing" } }] } }"#).starts_with("Not a valid logic file"));
+    // A circuit file is no logic file.
+    assert!(load(&saved_circuit().to_string()).starts_with("The logic file has no scene"));
     std::fs::remove_dir_all(dir).unwrap();
 }
 
@@ -385,8 +435,8 @@ fn analysis_errors_reach_the_renderer_like_other_errors() {
     assert!(tangent["error"].as_str().unwrap().contains("not differentiable"));
     let table = invoke(&w, "value_table", json!({ "request": { "latex": "x", "from": "0", "to": "1", "step": "-1" } })).unwrap_err();
     assert!(table["error"].as_str().unwrap().contains("step"));
-    let sample = invoke(&w, "sample_function", json!({ "request": { "latex": "x^2 + a", "xMin": -1.0, "xMax": 1.0, "samples": 10 } })).unwrap_err();
-    assert!(sample["error"].as_str().unwrap().contains("function families"));
+    let family = invoke(&w, "tangent", json!({ "request": { "latex": "x^2 + a", "x0": "1" } })).unwrap_err();
+    assert!(family["error"].as_str().unwrap().contains("choose a value"));
 }
 
 #[test]
@@ -428,7 +478,7 @@ fn a_linear_system_is_solved_through_the_command_without_session_variables() {
 }
 
 /// The circuits in `test/circuits/`, loaded and solved the way the editor does it: the file goes
-/// through `load_circuit`, the ground symbols stay behind and the rest is the request.
+/// through `load_circuit`, the ground symbols and ink notes stay behind and the rest is the request.
 #[test]
 fn the_test_circuits_solve_to_their_documented_values() {
     let w = window();
@@ -438,7 +488,7 @@ fn the_test_circuits_solve_to_their_documented_values() {
     let solve = |name: &str| {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test/circuits").join(format!("{name}.json"));
         let mut request = invoke(&w, "load_circuit", json!({ "path": path })).unwrap();
-        request["elements"].as_array_mut().unwrap().retain(|e| e["kind"] != "ground");
+        request["elements"].as_array_mut().unwrap().retain(|e| e["kind"] != "ground" && e["kind"] != "ink");
         invoke(&w, "solve_circuit", json!({ "request": request }))
     };
     // (circuit, element, quantity, result)
@@ -465,12 +515,43 @@ fn the_test_circuits_solve_to_their_documented_values() {
         ("cable", "C1", "resistance", r"688\,\mathrm{m\Omega }"),
         ("relative", "R1", "voltage", r"25\,\%"),
         ("relative", "R2", "voltage", r"75\,\%"),
+        ("ac-rc-lowpass", "C1", "voltage", r"7{,}07107\,\mathrm{V}"),
+        ("ac-rc-lowpass", "R1", "power", r"50\,\mathrm{mW}"),
+        ("ac-rc-lowpass", "C1", "reactive", r"-50\,\mathrm{mvar}"),
+        ("ac-rlc-series", "V1", "current", r"1\,\mathrm{A}"),
+        ("ac-rlc-series", "L1", "voltage", r"100\,\mathrm{V}"),
+        ("ac-rlc-series", "C1", "reactive", r"-100\,\mathrm{var}"),
+        ("ac-coupling", "R1", "voltage", r"3{,}99949\,\mathrm{V}"),
+        ("ac-coupling", "R1", "power", r"1{,}59959\,\mathrm{W}"),
+        ("ac-coupling", "C1", "voltage", r"3{,}00068\,\mathrm{V}"),
+        ("ac-cable", "R1", "voltage", r"218{,}626\,\mathrm{V}"),
+        ("ac-cable", "R1", "power", r"1{,}80708\,\mathrm{kW}"),
+        ("ac-cable", "W2", "power", r"47{,}0047\,\mathrm{W}"),
     ];
     for (circuit, id, quantity, result) in expected {
         let solved = solve(circuit).unwrap();
         let element = solved["elements"].as_array().unwrap().iter().find(|e| e["id"] == id).unwrap();
         assert_eq!(element[quantity]["result"], result, "{circuit}: {quantity} of {id}");
     }
+    // (circuit, element, quantity, phase)
+    let phases = [
+        ("ac-rc-lowpass", "C1", "voltage", r"-45^{\circ}"),
+        ("ac-rc-lowpass", "C1", "current", r"45^{\circ}"),
+        ("ac-rlc-series", "V1", "current", r"180^{\circ}"),
+        ("ac-rlc-series", "L1", "voltage", r"90^{\circ}"),
+        ("ac-rlc-series", "C1", "voltage", r"-90^{\circ}"),
+        ("ac-cable", "R1", "voltage", r"-0{,}103559^{\circ}"),
+    ];
+    for (circuit, id, quantity, phase) in phases {
+        let solved = solve(circuit).unwrap();
+        let element = solved["elements"].as_array().unwrap().iter().find(|e| e["id"] == id).unwrap();
+        assert_eq!(element[quantity]["phase"], phase, "{circuit}: phase of the {quantity} of {id}");
+    }
+    let coupling = solve("ac-coupling").unwrap();
+    let r1 = coupling["elements"].as_array().unwrap().iter().find(|e| e["id"] == "R1").unwrap();
+    assert_eq!(r1["harmonics"][0]["voltage"]["result"], r"0\,\mathrm{V}", "the capacitor blocks the bias");
+    assert_eq!(r1["harmonics"][1]["voltage"]["phase"], r"0{,}911814^{\circ}");
+    assert!(r1["voltage"]["phase"].is_null(), "a total over two frequencies has no phase");
     assert_eq!(solve("relative").unwrap()["elements"][2]["voltage"]["status"], "relative");
     assert!(solve("divider").unwrap()["elements"][0]["resistance"].is_null(), "a source has no resistance");
     assert_eq!(solve("short-circuit").unwrap_err()["error"], "short circuit");
@@ -528,9 +609,113 @@ fn a_geometry_scene_is_projected_through_the_command() {
         "yaw": 0.5, "pitch": 0.3, "zoom": 1
     });
     let view = invoke(&w, "geometry_view", json!({ "request": request })).unwrap();
-    assert_eq!(view["objects"], json!([{ "name": "A", "kind": "point" }]));
+    assert_eq!(view["objects"], json!([{ "name": "A", "kind": "point", "index": 0 }]));
     let kinds: Vec<&str> = view["primitives"].as_array().unwrap().iter().map(|p| p["kind"].as_str().unwrap()).collect();
     assert!(kinds.contains(&"marker") && kinds.contains(&"segment") && kinds.contains(&"label"), "{kinds:?}");
+}
+
+#[test]
+fn a_circuit_file_may_hold_ac_parts() {
+    let mut circuit = saved_circuit();
+    for (n, kind) in ["acVoltageSource", "acCurrentSource", "capacitor", "inductor", "impedance"].into_iter().enumerate() {
+        let id = format!("X{n}");
+        circuit["elements"].as_array_mut().unwrap().push(json!({ "id": id, "kind": kind, "x": 0, "y": 0 }));
+    }
+    assert!(super::commands::validate_circuit(&circuit, Language::En).is_ok());
+}
+
+#[test]
+fn a_circuit_file_may_carry_a_target() {
+    let mut circuit = saved_circuit();
+    circuit["elements"][0]["target"] = json!({ "quantity": "current", "value": "2A" });
+    circuit["elements"][0]["unknown"] = json!("u");
+    circuit["elements"][0]["shownAlso"] = json!(["power"]);
+    let w = window();
+    let dir = std::env::temp_dir().join(format!("quantus-target-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("target.json").to_string_lossy().into_owned();
+
+    invoke(&w, "save_circuit", json!({ "path": path, "circuit": circuit })).unwrap();
+    assert_eq!(invoke(&w, "load_circuit", json!({ "path": path })).unwrap(), circuit);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// `test/circuits/target-divider.json`: the target and the unknown in the file make the reverse
+/// request the editor sends (`reverseOf` in `circuit/model.ts`), and the value found, written into
+/// the field as *Use value* does, meets the target.
+#[test]
+fn a_target_in_a_circuit_file_is_solved_for() {
+    let w = window();
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test/circuits/target-divider.json");
+    let mut request = invoke(&w, "load_circuit", json!({ "path": path })).unwrap();
+    request["elements"].as_array_mut().unwrap().retain(|e| e["kind"] != "ground");
+    let elements = request["elements"].as_array().unwrap();
+    let target = elements.iter().find(|e| e.get("target").is_some()).unwrap();
+    let unknown = elements.iter().find(|e| e.get("unknown").is_some()).unwrap();
+    // The fields of a resistor that reverse solving can find, as `REVERSIBLE` has them.
+    let parameter = match (unknown["kind"].as_str().unwrap(), unknown["unknown"].as_str().unwrap()) {
+        ("resistor", "r") => "resistance",
+        other => panic!("not in the test: {other:?}"),
+    };
+    let (target_id, unknown_id, key) = (target["id"].clone(), unknown["id"].clone(), unknown["unknown"].as_str().unwrap().to_owned());
+    request["reverse"] = json!({
+        "element": unknown_id,
+        "parameter": parameter,
+        "measure": { "kind": target["target"]["quantity"], "element": target_id },
+        "value": target["target"]["value"],
+    });
+
+    let solved = invoke(&w, "solve_circuit", json!({ "request": request })).unwrap();
+    let found = solved["reverse"]["value"]["result"].as_str().unwrap().to_owned();
+    assert_eq!(found, r"3\,\mathrm{k\Omega }");
+    let r2 = |solved: &Value| solved["elements"].as_array().unwrap().iter().find(|e| e["id"] == "R2").unwrap()["voltage"]["result"].clone();
+    assert_eq!(r2(&solved), json!(r"9\,\mathrm{V}"));
+
+    // *Use value*: the found value typed into the field, the target and the unknown gone.
+    request["reverse"] = Value::Null;
+    let element = request["elements"].as_array_mut().unwrap().iter_mut().find(|e| e["id"] == unknown_id).unwrap();
+    element[key.as_str()] = json!(found);
+    let used = invoke(&w, "solve_circuit", json!({ "request": request })).unwrap();
+    assert_eq!(r2(&used), json!(r"9\,\mathrm{V}"));
+}
+
+/// An ink note rides along in the file: it loads and saves unchanged, and the circuit, without
+/// it as the editor sends it, solves as before.
+#[test]
+fn a_circuit_file_may_hold_ink_notes() {
+    let w = window();
+    let divider = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test/circuits/divider.json");
+    let mut circuit = invoke(&w, "load_circuit", json!({ "path": divider })).unwrap();
+    circuit["elements"].as_array_mut().unwrap().push(json!({
+        "id": "N1", "kind": "ink", "a": 0, "b": 0, "x": 300, "y": 160, "rotation": 1,
+        "strokes": [[-10.5, -4, 0, 0, 10.5, 4], [0, 6]],
+    }));
+    let dir = std::env::temp_dir().join(format!("quantus-ink-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("ink.json").to_string_lossy().into_owned();
+    invoke(&w, "save_circuit", json!({ "path": path, "circuit": circuit })).unwrap();
+    let mut loaded = invoke(&w, "load_circuit", json!({ "path": path })).unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
+    assert_eq!(loaded, circuit);
+
+    loaded["elements"].as_array_mut().unwrap().retain(|e| e["kind"] != "ground" && e["kind"] != "ink");
+    let solved = invoke(&w, "solve_circuit", json!({ "request": loaded })).unwrap();
+    let r2 = solved["elements"].as_array().unwrap().iter().find(|e| e["id"] == "R2").unwrap();
+    assert_eq!(r2["voltage"]["result"], r"8\,\mathrm{V}");
+}
+
+#[test]
+fn a_malformed_ink_note_is_refused() {
+    let mut circuit = saved_circuit();
+    circuit["elements"].as_array_mut().unwrap().push(json!({ "id": "N1", "kind": "ink", "x": 0, "y": 0, "strokes": [[0, 0, 4, 4]] }));
+    assert!(super::commands::validate_circuit(&circuit, Language::En).is_ok());
+    for strokes in [json!([[0, "a"]]), json!([0, 1]), json!("0 0 4 4")] {
+        circuit["elements"][3]["strokes"] = strokes;
+        assert_eq!(
+            super::commands::validate_circuit(&circuit, Language::En).unwrap_err().error,
+            "N1: “strokes” must be lists of numbers."
+        );
+    }
 }
 
 #[test]
@@ -543,4 +728,125 @@ fn a_circuit_file_may_carry_a_flipped_current() {
         super::commands::validate_circuit(&circuit, Language::En).unwrap_err().error,
         "V1: “reversed” must be true or false."
     );
+}
+
+
+/// A circuit in which `latex` is the field that takes `dimension` (a dimension of the ink's
+/// `units.json`), the rest fixed: solving it parses the field and checks its unit.
+fn circuit_taking(dimension: &str, latex: &str) -> Value {
+    let dc = |part: Value| json!({ "nodes": [0, 1], "elements": [{ "id": "V1", "kind": "voltageSource", "a": 1, "b": 0, "u": "10V" }, part] });
+    let ac = |part: Value| json!({ "nodes": [0, 1], "elements": [{ "id": "V1", "kind": "acVoltageSource", "a": 1, "b": 0, "u": "1V", "f": "50Hz" }, part] });
+    let resistor = json!({ "id": "R1", "kind": "resistor", "a": 1, "b": 0, "r": "1k\\Omega" });
+    match dimension {
+        "voltage" => json!({ "nodes": [0, 1], "elements": [{ "id": "V1", "kind": "voltageSource", "a": 1, "b": 0, "u": latex }, resistor] }),
+        "current" => json!({ "nodes": [0, 1], "elements": [{ "id": "I1", "kind": "currentSource", "a": 1, "b": 0, "i": latex }, resistor] }),
+        "power" => dc(json!({ "id": "PL1", "kind": "powerLoad", "a": 1, "b": 0, "p": latex })),
+        "resistance" => dc(json!({ "id": "R1", "kind": "resistor", "a": 1, "b": 0, "r": latex })),
+        "capacitance" => ac(json!({ "id": "C1", "kind": "capacitor", "a": 1, "b": 0, "c": latex })),
+        "inductance" => ac(json!({ "id": "L1", "kind": "inductor", "a": 1, "b": 0, "l": latex })),
+        "impedance" => ac(json!({ "id": "Z1", "kind": "impedance", "a": 1, "b": 0, "z": latex })),
+        "frequency" => json!({ "nodes": [0, 1], "elements": [{ "id": "V1", "kind": "acVoltageSource", "a": 1, "b": 0, "u": "1V", "f": latex }, resistor] }),
+        "angle" => json!({ "nodes": [0, 1], "elements": [{ "id": "V1", "kind": "acVoltageSource", "a": 1, "b": 0, "u": "1V", "f": "50Hz", "phase": latex }, resistor] }),
+        "ratio" => json!({
+            "nodes": [0, 1, 2],
+            "elements": [
+                { "id": "V1", "kind": "voltageSource", "a": 1, "b": 0, "u": "10V" },
+                { "id": "P1", "kind": "potentiometer", "a": 1, "b": 0, "wiper": 2, "rTotal": "1k\\Omega", "position": latex },
+                { "id": "R1", "kind": "resistor", "a": 2, "b": 0, "r": "1k\\Omega" },
+            ],
+        }),
+        other => panic!("no field takes the dimension {other}"),
+    }
+}
+
+/// A label's value as the ink writes it into a field (`label.ts`, `valueOf`): `4,7kΩ` → `4{,}7k\Omega`.
+fn ink_latex(value: &str) -> String {
+    let chars: Vec<char> = value.chars().collect();
+    let mut out = String::new();
+    for (k, &c) in chars.iter().enumerate() {
+        let after_digit = k > 0 && chars[k - 1].is_ascii_digit();
+        match c {
+            ',' => out.push_str("{,}"),
+            '−' => out.push('-'),
+            '∠' => out.push_str("\\angle "),
+            'Ω' => out.push_str("\\Omega"),
+            'µ' => out.push_str("\\mu "),
+            'u' if after_digit => out.push_str("\\mu "),
+            '%' => out.push_str("\\%"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// The dimension of a label's value: by its name's letter, or else by how it ends.
+fn ink_dimension(name: Option<&str>, value: &str) -> &'static str {
+    match name.and_then(|n| n.chars().next()) {
+        Some('U' | 'V' | 'E') => "voltage",
+        Some('I') => "current",
+        Some('P') => "power",
+        Some('R') => "resistance",
+        Some('C') => "capacitance",
+        Some('L') => "inductance",
+        Some('Z') => "impedance",
+        Some('f') => "frequency",
+        Some('φ') => "angle",
+        _ if value.contains('∠') || value.ends_with('j') => "impedance",
+        _ if value.ends_with("Hz") => "frequency",
+        _ if value.ends_with('°') => "angle",
+        _ if value.ends_with('V') => "voltage",
+        _ if value.ends_with('A') => "current",
+        _ if value.ends_with('W') => "power",
+        _ if value.ends_with('Ω') => "resistance",
+        _ if value.ends_with('F') => "capacitance",
+        _ if value.ends_with('H') => "inductance",
+        _ => panic!("no dimension for {value}"),
+    }
+}
+
+/// Ink and engine agree (plans/hand-drawn-circuits.md D4): every unit of the label grammar, with
+/// every prefix it takes, and the value of every label of the corpus' `labels` script, written as
+/// the ink writes it, is read by the engine in the field of its dimension; and a value of another
+/// dimension is refused there, so the check means something.
+#[test]
+fn ink_units_parse_in_the_engine() {
+    let w = window();
+    let solves = |dimension: &str, latex: &str| invoke(&w, "solve_circuit", json!({ "request": circuit_taking(dimension, latex) }));
+    let units: Value = serde_json::from_str(include_str!("../../src/ink/units.json")).unwrap();
+    let prefixes = units["prefixes"].as_object().unwrap();
+    for (unit, info) in units["units"].as_object().unwrap() {
+        let dimension = info["dimension"].as_str().unwrap();
+        let latex = info["latex"].as_str().unwrap();
+        let mut written = vec![format!("2{latex}")];
+        if info["prefixed"].as_bool().unwrap() {
+            written.extend(prefixes.values().map(|p| format!("2{}{latex}", p.as_str().unwrap())));
+        }
+        for value in written {
+            if let Err(error) = solves(dimension, &value) {
+                panic!("{unit}: {value} as {dimension}: {error}");
+            }
+        }
+        let other = if dimension == "voltage" { "2A" } else { "2V" };
+        assert!(solves(dimension, other).is_err(), "{dimension} takes {other}");
+    }
+    let script: Value = serde_json::from_str(include_str!("../../../test/ink/scripts/labels.json")).unwrap();
+    let mut checked = 0;
+    for prompt in script["prompts"].as_array().unwrap() {
+        let text = prompt["text"].as_str().unwrap();
+        let (name, value) = match text.split_once(" = ") {
+            Some((name, value)) => (Some(name), value),
+            None if text.contains('_') => continue,
+            None => (None, text),
+        };
+        if value == "?" {
+            continue;
+        }
+        let dimension = ink_dimension(name, value);
+        let latex = ink_latex(value);
+        if let Err(error) = solves(dimension, &latex) {
+            panic!("{text}: {latex} as {dimension}: {error}");
+        }
+        checked += 1;
+    }
+    assert!(checked >= 30, "{checked} label values");
 }

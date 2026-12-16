@@ -1,0 +1,206 @@
+{
+  "name": "glyphs",
+  "title": "Glyphs",
+  "description": "One character per box, written as you would write it in a label, standing on the line.",
+  "box": "line",
+  "repeat": 5,
+  "shuffle": true,
+  "prompts": [
+    {
+      "type": "glyph",
+      "text": "0"
+    },
+    {
+      "type": "glyph",
+      "text": "1"
+    },
+    {
+      "type": "glyph",
+      "text": "2"
+    },
+    {
+      "type": "glyph",
+      "text": "3"
+    },
+    {
+      "type": "glyph",
+      "text": "4"
+    },
+    {
+      "type": "glyph",
+      "text": "5"
+    },
+    {
+      "type": "glyph",
+      "text": "6"
+    },
+    {
+      "type": "glyph",
+      "text": "7"
+    },
+    {
+      "type": "glyph",
+      "text": "8"
+    },
+    {
+      "type": "glyph",
+      "text": "9"
+    },
+    {
+      "type": "glyph",
+      "text": "U"
+    },
+    {
+      "type": "glyph",
+      "text": "V"
+    },
+    {
+      "type": "glyph",
+      "text": "E"
+    },
+    {
+      "type": "glyph",
+      "text": "I"
+    },
+    {
+      "type": "glyph",
+      "text": "P"
+    },
+    {
+      "type": "glyph",
+      "text": "R"
+    },
+    {
+      "type": "glyph",
+      "text": "C"
+    },
+    {
+      "type": "glyph",
+      "text": "L"
+    },
+    {
+      "type": "glyph",
+      "text": "Z"
+    },
+    {
+      "type": "glyph",
+      "text": "f"
+    },
+    {
+      "type": "glyph",
+      "text": "j"
+    },
+    {
+      "type": "glyph",
+      "text": "k"
+    },
+    {
+      "type": "glyph",
+      "text": "M"
+    },
+    {
+      "type": "glyph",
+      "text": "m"
+    },
+    {
+      "type": "glyph",
+      "text": "µ"
+    },
+    {
+      "type": "glyph",
+      "text": "u"
+    },
+    {
+      "type": "glyph",
+      "text": "n"
+    },
+    {
+      "type": "glyph",
+      "text": "p"
+    },
+    {
+      "type": "glyph",
+      "text": "G"
+    },
+    {
+      "type": "glyph",
+      "text": "A"
+    },
+    {
+      "type": "glyph",
+      "text": "B"
+    },
+    {
+      "type": "glyph",
+      "text": "N"
+    },
+    {
+      "type": "glyph",
+      "text": "F"
+    },
+    {
+      "type": "glyph",
+      "text": "H"
+    },
+    {
+      "type": "glyph",
+      "text": "W"
+    },
+    {
+      "type": "glyph",
+      "text": "z"
+    },
+    {
+      "type": "glyph",
+      "text": "i"
+    },
+    {
+      "type": "glyph",
+      "text": "Ω"
+    },
+    {
+      "type": "glyph",
+      "text": "φ"
+    },
+    {
+      "type": "glyph",
+      "text": "∠"
+    },
+    {
+      "type": "glyph",
+      "text": "°"
+    },
+    {
+      "type": "glyph",
+      "text": "="
+    },
+    {
+      "type": "glyph",
+      "text": ","
+    },
+    {
+      "type": "glyph",
+      "text": "."
+    },
+    {
+      "type": "glyph",
+      "text": "_"
+    },
+    {
+      "type": "glyph",
+      "text": "?"
+    },
+    {
+      "type": "glyph",
+      "text": "%"
+    },
+    {
+      "type": "glyph",
+      "text": "+"
+    },
+    {
+      "type": "glyph",
+      "text": "−"
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+# A deep violet night with neon pink and cyan, and a soft glow.
+
+name = { en = "Synthwave", de = "Synthwave" }
+
+[colors]
+background = "#1a1030"
+surface = "#211540"
+surface-raised = "#2a1b50"
+surface-hover = "#34215f"
+hairline = "#3a2668"
+hairline-strong = "#5a3a8f"
+text = "#f8f0ff"
+text-muted = "#c4b0e6"
+text-faint = "#7a63a8"
+primary = "#ff4fd8"
+primary-dim = "#5a1f5e"
+accent = "#36f9f6"
+accent-dim = "#164d5e"
+danger = "#ff6b6b"
+glow = "#ff4fd855"
+overlay = "#0a051866"
+overlay-strong = "#0a0518aa"
+point-zero = "#36f9f6"
+point-y-intercept = "#72a7ff"
+point-max = "#ff6b6b"
+point-min = "#b893ff"
+point-inflection = "#ff4fd8"
+point-saddle = "#fede5d"
+geometry-0 = "#ff4fd8"
+geometry-1 = "#36f9f6"
+geometry-2 = "#fede5d"
+geometry-3 = "#b893ff"
+geometry-4 = "#72a7ff"
+geometry-5 = "#ff8b39"
+geometry-6 = "#72f1b8"
+geometry-7 = "#ff6b6b"
+
+[handheld]
+result = "#ff4fd8"
+error = "#ff6b6b"
+shift = "#fede5d"
+alpha = "#72f1b8"
+unit = "#36f9f6"
+# One pair per mode tile, in the order of the mode menu: the tile, and the chosen tile.
+tiles = [
+    ["#422768", "#5e3894"], # purple
+    ["#273768", "#384f94"], # blue
+    ["#275d68", "#388594"], # teal
+    ["#27684d", "#38946e"], # green
+    ["#576827", "#7d9438"], # olive
+    ["#685227", "#947538"], # amber
+    ["#683727", "#944f38"], # rust
+    ["#682732", "#943847"], # red
+    ["#68275d", "#943885"], # plum
+    ["#272768", "#383894"], # indigo
+    ["#274d68", "#386e94"], # steel
+    ["#3b4154", "#545d78"], # slate
+    ["#326827", "#479438"], # moss
+    ["#51345b", "#744a82"], # mauve
+]

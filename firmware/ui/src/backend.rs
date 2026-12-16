@@ -6,27 +6,95 @@ use crate::settings::{DistributionKind, StatisticsType};
 use crate::text;
 use crate::wallpaper::Wallpaper;
 
+/// Why a calculation failed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Failure {
+    /// The message as it stands on its own (a parse error says where).
+    pub message: String,
+    /// The message for when the input shows where: without the position.
+    pub reason: String,
+    /// The part of the input the error is about, as characters of the LaTeX that was sent:
+    /// the first and the one after the last.
+    pub span: Option<(usize, usize)>,
+}
+
+impl From<String> for Failure {
+    fn from(message: String) -> Self {
+        Failure { reason: message.clone(), message, span: None }
+    }
+}
+
+impl From<&str> for Failure {
+    fn from(message: &str) -> Self {
+        message.to_string().into()
+    }
+}
+
+impl std::fmt::Display for Failure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+/// A calculation's result as LaTeX, or why there is none.
+pub type Answer = Result<String, Failure>;
+
+/// A file being written on the SD card ([`Backend::create`]).
+pub trait File: std::io::Write + std::io::Seek {}
+
+impl<T: std::io::Write + std::io::Seek> File for T {}
+
+/// Why [`Backend::create`] made no file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Create {
+    /// There is a file of that name already; it is left as it is.
+    Exists,
+    /// There is no SD card.
+    NoCard,
+    /// The card refused, with the reason.
+    Failed(String),
+}
+
+/// [`Backend::create`] on a card (or a folder standing for one) mounted at `root`: the folders
+/// made, the file new, written through a buffer.
+pub fn create_in(root: &std::path::Path, path: &str) -> Result<Box<dyn File>, Create> {
+    let path = root.join(path);
+    let made = path.parent().map_or(Ok(()), std::fs::create_dir_all);
+    match made.and_then(|()| std::fs::OpenOptions::new().write(true).create_new(true).open(&path)) {
+        Ok(file) => Ok(Box::new(std::io::BufWriter::with_capacity(8 * 1024, file))),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Err(Create::Exists),
+        Err(error) => Err(Create::Failed(error.to_string())),
+    }
+}
+
 pub trait Backend {
-    /// The result of `latex` in `mode`, written as `settings` say, as LaTeX, or an error message.
-    fn evaluate(&mut self, mode: Mode, settings: &Settings, latex: &str) -> Result<String, String>;
+    /// The result of `latex` in `mode`, written as `settings` say, as LaTeX, or why not.
+    fn evaluate(&mut self, mode: Mode, settings: &Settings, latex: &str) -> Answer;
 
     /// Starts a calculation. A backend that answers at once returns the answer; one that
     /// calculates elsewhere (on a thread of its own) returns `None` and hands it to
     /// [`poll`](Backend::poll) later. One calculation at a time: the app waits for the answer or
     /// drops it before it starts the next.
-    fn start(&mut self, mode: Mode, settings: &Settings, latex: &str) -> Option<Result<String, String>> {
+    fn start(&mut self, mode: Mode, settings: &Settings, latex: &str) -> Option<Answer> {
         Some(self.evaluate(mode, settings, latex))
     }
 
     /// The answer to the last [`start`](Backend::start) that returned `None`, once it is there.
-    fn poll(&mut self) -> Option<Result<String, String>> {
+    fn poll(&mut self) -> Option<Answer> {
         None
     }
 
     /// [`start`](Backend::start) for an input that is already in the history, in the other form
     /// (S⇔D): the session does not record it a second time.
-    fn recalculate(&mut self, mode: Mode, settings: &Settings, latex: &str) -> Option<Result<String, String>> {
+    fn recalculate(&mut self, mode: Mode, settings: &Settings, latex: &str) -> Option<Answer> {
         self.start(mode, settings, latex)
+    }
+
+    /// The result of `latex` in engineering notation (ENG): the exponent a multiple of three,
+    /// moved by three per step (`steps` 0 is the first press of ENG, −1 the first of ←ENG), or
+    /// an error if it has no decimal value. `None` for a backend without it.
+    fn engineering(&mut self, _mode: Mode, _settings: &Settings, _latex: &str, _steps: i32) -> Option<Result<String, String>> {
+        None
     }
 
     /// Forgets the running calculation: its answer never comes from [`poll`](Backend::poll) or
@@ -55,6 +123,22 @@ pub trait Backend {
     /// named in `lang`.
     fn catalogue(&mut self, _catalogue: Catalogue, _lang: crate::text::Lang) -> Vec<Group> {
         Vec::new()
+    }
+
+    /// What CATALOG's search finds besides the menus: the constants, units, functions and
+    /// prefixes, named in `lang`. Without an engine, nothing.
+    fn search_index(&mut self, _lang: crate::text::Lang) -> Vec<IndexItem> {
+        Vec::new()
+    }
+
+    /// The units the soft keys offer in Physik (firmware/docs/unit-keys.md §2): for the input
+    /// `before` the cursor (its LaTeX), the labels of the units used last, newest first; or, with
+    /// `result`, the units a shown result converts to. Without an engine, the common units.
+    fn unit_suggestions(&mut self, _before: &str, _recent: &[String], result: Option<&str>) -> Units {
+        match result {
+            Some(_) => Units::default(),
+            None => Units::common(),
+        }
     }
 
     /// Does `command` to the variables of the open session and returns them all afterwards, or
@@ -90,9 +174,29 @@ pub trait Backend {
         Wallpaper::from_bmp(&self.wallpaper(name)?)
     }
 
+    /// The colour themes in `/themes/` on the SD card: each file's name without `.toml` and
+    /// its text, in any order.
+    fn themes(&mut self) -> Vec<(String, String)> {
+        Vec::new()
+    }
+
+    /// The id of the theme kept from the last run, if any.
+    fn load_theme(&mut self) -> Option<String> {
+        None
+    }
+
+    /// Keeps the theme `id` for the next run.
+    fn keep_theme(&mut self, _id: &str) {}
+
     /// How full the SD card is; `None` without a card.
     fn storage(&mut self) -> Option<Storage> {
         None
+    }
+
+    /// A new file at `path` on the SD card (`screenshots/1.bmp`, relative to its root), with
+    /// the folders it needs; an existing file is never overwritten.
+    fn create(&mut self, _path: &str) -> Result<Box<dyn File>, Create> {
+        Err(Create::NoCard)
     }
 
     /// The settings kept from the last run, if any.
@@ -131,6 +235,49 @@ pub trait Backend {
 
     /// Sets the clock to `utc_ms` (milliseconds since 1970, UTC), typed by hand. A board that
     /// can set its system clock does that instead of moving [`clock::now`].
+    /// Works out `input` for an app's `calc` (apps.md §4.6), with the open session's settings and
+    /// variables but without writing it into the history; the answer now, or `None` and
+    /// [`poll`](Backend::poll) brings it. The default is [`recalculate`](Backend::recalculate),
+    /// which does just that.
+    fn app_calc(&mut self, mode: Mode, settings: &Settings, input: &str) -> Option<Answer> {
+        self.recalculate(mode, settings, input)
+    }
+
+    /// The apps there are, built in and on the card, with what the list shows of them.
+    fn apps(&mut self, _lang: crate::text::Lang) -> Vec<crate::applet::AppInfo> {
+        Vec::new()
+    }
+
+    /// The app `id`, started.
+    fn open_app(&mut self, _id: &str) -> Result<Box<dyn crate::applet::Applet>, String> {
+        Err("No apps".to_string())
+    }
+
+    /// The saved data of the app `id`, as JSON, if the card keeps any.
+    fn app_data(&mut self, _id: &str) -> Option<String> {
+        None
+    }
+
+    /// Keeps the saved data of the app `id`.
+    fn store_app_data(&mut self, _id: &str, _json: &str) {}
+
+    /// Removes the saved data of the app `id`; whether there were any.
+    fn delete_app_data(&mut self, _id: &str) -> bool {
+        false
+    }
+
+    /// A random number, for apps. The default is a generator over a fixed seed.
+    fn random(&mut self) -> u32 {
+        use core::sync::atomic::{AtomicU32, Ordering};
+        static STATE: AtomicU32 = AtomicU32::new(0x2545_f491);
+        let mut x = STATE.load(Ordering::Relaxed);
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        STATE.store(x, Ordering::Relaxed);
+        x
+    }
+
     fn set_time(&mut self, utc_ms: i64) {
         clock::set(utc_ms);
     }
@@ -160,6 +307,9 @@ pub struct Stored {
 pub enum Catalogue {
     Constants,
     Units,
+    /// SHIFT+OPTN: every function and template of the mode's OPTN menu, alphabetically; built
+    /// by the app ([`crate::tree::functions`]), not by the backend.
+    Functions,
 }
 
 /// A category of a [`Catalogue`]: Universelle Konstanten, Länge.
@@ -174,6 +324,45 @@ pub struct Group {
 pub struct Item {
     pub name: String,
     pub latex: String,
+}
+
+/// What an entry of the search index is: a unit is inserted after ▶, the others as they are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IndexKind {
+    Constant,
+    Unit,
+    Function,
+    Prefix,
+}
+
+/// An entry of the engine's search index (`api::library_index`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IndexItem {
+    pub kind: IndexKind,
+    /// What is inserted and shown beside the name.
+    pub latex: String,
+    /// The name in the set language.
+    pub name: String,
+    /// Every name it is found by: the set language's, the English one, aliases.
+    pub names: Vec<String>,
+    /// The symbols as typed (`c0`, `km/h`, `sqrt`).
+    pub symbols: Vec<String>,
+}
+
+/// The units for the soft keys, best first: `best` for the first row, `more` for the second
+/// and the pages after it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Units {
+    pub best: Vec<Item>,
+    pub more: Vec<Item>,
+}
+
+impl Units {
+    /// The common units of mechanics, electricity and heat.
+    pub fn common() -> Units {
+        let item = |name: &str| Item { name: name.to_string(), latex: format!(r"\mathrm{{{name}}}") };
+        Units { best: ["m", "s", "kg", "N", "J", "W"].map(item).to_vec(), more: ["V", "A", "Pa", "K", "Hz", "km"].map(item).to_vec() }
+    }
 }
 
 /// The WLAN connection.
@@ -615,14 +804,19 @@ fn parabola() -> Graph {
 pub struct Stub;
 
 impl Backend for Stub {
-    fn evaluate(&mut self, _mode: Mode, settings: &Settings, latex: &str) -> Result<String, String> {
+    fn evaluate(&mut self, _mode: Mode, settings: &Settings, latex: &str) -> Answer {
         if latex.contains('?') {
-            Err("Syntax error".to_string())
+            Err("Syntax error".into())
         } else if settings.decimal {
             Ok(format!(r"\approx {latex}"))
         } else {
             Ok(latex.to_string())
         }
+    }
+
+    /// The steps, to see ENG without the engine.
+    fn engineering(&mut self, _mode: Mode, _settings: &Settings, latex: &str, steps: i32) -> Option<Result<String, String>> {
+        Some(Ok(format!("{latex} \\cdot 10^{{{}}}", 3 * steps)))
     }
 
     /// Two constants and two units, to see the menus without the engine.
@@ -637,6 +831,7 @@ impl Backend for Stub {
                 name: "Länge".into(),
                 items: vec![item("Meter", r"\mathrm{m}"), item("Zoll", r"\mathrm{in}")],
             }],
+            Catalogue::Functions => Vec::new(),
         }
     }
 

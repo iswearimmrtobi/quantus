@@ -2,8 +2,8 @@
 //! keeps no thread-local state, so only the store needs the mutex.
 //!
 //! The settings live in the store as well and are kept in a JSON file in the app's config
-//! directory, which [`restore_settings`] reads at startup and `set_settings` rewrites. Each
-//! session is a file of its own in `sessions/` next to it: [`restore_sessions`] reads them all,
+//! directory, which [`restore`] reads at startup and `set_settings` rewrites. Each
+//! session is a file of its own in `sessions/` next to it: [`restore`] reads them all,
 //! and every command that changes a session writes its file again.
 
 use std::path::{Path, PathBuf};
@@ -12,8 +12,8 @@ use std::{fs, io};
 
 use quantus_core::api::{
     self, AnalysisRequest, AnalysisResponse, ApiError, AreaRequest, AreaResponse, CalculationRequest,
-    CalcRequest, CalculationResponse, HistoryEntry, ModeInputs, NewSessionRequest, SessionInfo, CircuitRequest, FreeVariable, SolveRequest, CircuitResponse, ConstantCategory, DistributionRequest, DistributionResponse, EngineeringRequest, EngineeringResponse, GeometryRequest, GeometryResponse, ViewRequest, ViewResponse, KirchhoffRequest, KirchhoffResponse,
-    LinearSystemRequest, LinearSystemResponse, SampleRequest, SampleResponse, StatisticsRequest, StatisticsResponse, TableRequest, TableResponse, TangentRequest, TangentResponse, UnitCategory,
+    CalcRequest, CalculationResponse, HistoryEntry, ModeInputs, NewSessionRequest, SessionInfo, CircuitRequest, SweepRequest, SweepResponse, FreeVariable, SolveRequest, CircuitResponse, ConstantCategory, DistributionRequest, DistributionResponse, EngineeringRequest, EngineeringResponse, GeometryRequest, GeometryResponse, LogicRequest, LogicResponse, ViewRequest, ViewResponse, KirchhoffRequest, KirchhoffResponse, EquationCheckRequest, EquationCheckResponse,
+    LinearSystemRequest, LinearSystemResponse, IntersectionRequest, IntersectionResponse, SampleRequest, SampleResponse, SplineRequest, SplineResponse, StatisticsRequest, StatisticsResponse, TableRequest, TableResponse, TangentRequest, TangentResponse, UnitCategory,
     VariableResponse,
 };
 use quantus_core::session::{SessionStore, DEFAULT_SESSION};
@@ -35,6 +35,23 @@ pub struct Engine {
 impl Engine {
     pub fn language(&self) -> Language {
         self.with(|store| store.settings.language)
+    }
+
+    /// Loads the settings and the sessions kept in `dir` and saves them there from now on: the
+    /// app's config directory, or the web dev server's own (`quantus-web`). A broken settings
+    /// file is reported and replaced by the defaults rather than stopping the app. The settings
+    /// come first: reading a session evaluates its variables with them.
+    pub fn persist_in(&self, dir: &Path) {
+        let path = dir.join("settings.json");
+        let settings = load_settings(&path).unwrap_or_else(|error| {
+            eprintln!("Quantus: ignoring {}: {error}", path.display());
+            Settings::default()
+        });
+        self.with(|store| store.settings = settings);
+        let _ = self.settings_file.set(path);
+        let sessions = dir.join("sessions");
+        self.with(|store| load_sessions(&sessions, store));
+        let _ = self.sessions_dir.set(sessions);
     }
 
     fn with<T>(&self, f: impl FnOnce(&mut SessionStore) -> T) -> T {
@@ -91,14 +108,12 @@ pub fn load_sessions(dir: &Path, store: &mut SessionStore) {
     }
 }
 
-/// Loads the saved sessions and remembers their directory for later saves. Call it after
-/// [`restore_settings`]: reading a session evaluates its variables with the settings.
-pub fn restore_sessions<R: Runtime>(app: &AppHandle<R>) {
-    let Ok(dir) = app.path().app_config_dir() else { return };
-    let dir = dir.join("sessions");
-    let engine = app.state::<Engine>();
-    engine.with(|store| load_sessions(&dir, store));
-    let _ = engine.sessions_dir.set(dir);
+/// Loads the settings and sessions saved in the app's config directory (see [`Engine::persist_in`]).
+pub fn restore<R: Runtime>(app: &AppHandle<R>) {
+    match app.path().app_config_dir() {
+        Ok(dir) => app.state::<Engine>().persist_in(&dir),
+        Err(_) => eprintln!("Quantus: no config directory, settings and sessions will not be saved"),
+    }
 }
 
 /// Reads the settings file; a missing file means the defaults.
@@ -119,23 +134,6 @@ pub fn save_settings(path: &Path, settings: &Settings) -> io::Result<()> {
     }
     let text = serde_json::to_string_pretty(settings).map_err(io::Error::other)?;
     fs::write(path, text)
-}
-
-/// Loads the saved settings into the engine and remembers the file for later saves. A broken
-/// file is reported and replaced by the defaults rather than stopping the app.
-pub fn restore_settings<R: Runtime>(app: &AppHandle<R>) {
-    let Ok(dir) = app.path().app_config_dir() else {
-        eprintln!("Quantus: no config directory, settings will not be saved");
-        return;
-    };
-    let path = dir.join("settings.json");
-    let settings = load_settings(&path).unwrap_or_else(|error| {
-        eprintln!("Quantus: ignoring {}: {error}", path.display());
-        Settings::default()
-    });
-    let engine = app.state::<Engine>();
-    engine.with(|store| store.settings = settings);
-    let _ = engine.settings_file.set(path);
 }
 
 #[derive(Serialize)]
@@ -179,6 +177,13 @@ pub fn solve_circuit(
     api::solve_circuit(&settings, &request)
 }
 
+/// The frequency response of a circuit; stateless like `solve_circuit`.
+#[tauri::command]
+pub fn sweep_circuit(engine: State<Engine>, request: SweepRequest) -> Result<SweepResponse, ApiError> {
+    let settings = engine.with(|store| api::get_settings(store));
+    api::sweep_circuit(&settings, &request)
+}
+
 /// A Geometry scene and a task on it. Stateless: the scene is saved with the mode inputs.
 #[tauri::command]
 pub fn geometry(engine: State<Engine>, request: GeometryRequest) -> Result<GeometryResponse, ApiError> {
@@ -193,6 +198,14 @@ pub fn geometry_view(engine: State<Engine>, request: ViewRequest) -> Result<View
     api::geometry_view(&settings, &request)
 }
 
+/// A Logic scene and a task on it: every output's table, forms, KV diagram and gates, and the
+/// circuit's figures. Stateless: the scene is saved with the mode inputs.
+#[tauri::command]
+pub fn logic(engine: State<Engine>, request: LogicRequest) -> Result<LogicResponse, ApiError> {
+    let settings = engine.with(|store| api::get_settings(store));
+    api::logic(&settings, &request)
+}
+
 /// A resistor network by the junction and loop rules. Stateless like `solve_circuit`.
 #[tauri::command]
 pub fn solve_kirchhoff(
@@ -201,6 +214,12 @@ pub fn solve_kirchhoff(
 ) -> Result<KirchhoffResponse, ApiError> {
     let settings = engine.with(|store| api::get_settings(store));
     api::kirchhoff(&settings, &request)
+}
+
+/// Whether a typed equation is one of the equations that hold, or the term that is off. Stateless.
+#[tauri::command]
+pub fn check_equation(request: EquationCheckRequest) -> Result<EquationCheckResponse, ApiError> {
+    api::check_equation(&request)
 }
 
 /// The curve sketch of a function. Like `solve_circuit` it touches no session.
@@ -294,7 +313,7 @@ pub fn open_session(engine: State<Engine>, id: String, now: Option<i64>) -> Resu
         let language = store.settings.language;
         let session = store
             .get_mut(&id)
-            .ok_or_else(|| ApiError { error: tr!(language, "core.session.there_no_session"), position: None })?;
+            .ok_or_else(|| ApiError::new(tr!(language, "core.session.there_no_session")))?;
         if now.is_some() {
             session.last_used = now;
         }
@@ -383,6 +402,20 @@ pub fn area_under_curve(engine: State<Engine>, request: AreaRequest) -> Result<A
     api::area(&settings, &request)
 }
 
+/// Where two functions meet.
+#[tauri::command]
+pub fn intersections(engine: State<Engine>, request: IntersectionRequest) -> Result<IntersectionResponse, ApiError> {
+    let settings = engine.with(|store| api::get_settings(store));
+    api::intersections(&settings, &request)
+}
+
+/// The spline or polynomial through given points.
+#[tauri::command]
+pub fn spline(engine: State<Engine>, request: SplineRequest) -> Result<SplineResponse, ApiError> {
+    let settings = engine.with(|store| api::get_settings(store));
+    api::spline(&settings, &request)
+}
+
 #[tauri::command]
 pub fn value_table(engine: State<Engine>, request: TableRequest) -> Result<TableResponse, ApiError> {
     let settings = engine.with(|store| api::get_settings(store));
@@ -412,16 +445,15 @@ pub fn set_settings<R: Runtime>(
 ) -> Result<Settings, ApiError> {
     let before = engine.language();
     let saved = engine.with(|store| api::set_settings(store, settings))?;
+    #[cfg(desktop)]
     if saved.language != before {
         crate::shell::set_menu_language(&app, saved.language);
     }
+    #[cfg(mobile)]
+    let _ = (app, before);
     if let Some(path) = engine.settings_file.get() {
-        save_settings(path, &saved).map_err(|error| ApiError {
-            error: tr!(
-                saved.language,
-                "shell.commands.settings_could_not_saved"),
-            position: None,
-        })?;
+        save_settings(path, &saved)
+            .map_err(|error| ApiError::new(tr!(saved.language, "shell.commands.settings_could_not_saved")))?;
     }
     Ok(saved)
 }
@@ -429,27 +461,30 @@ pub fn set_settings<R: Runtime>(
 /// The version of the circuit file this build writes and reads.
 const CIRCUIT_FILE_VERSION: u64 = 1;
 
-const ELEMENT_KINDS: [&str; 8] = [
+const ELEMENT_KINDS: [&str; 14] = [
     "resistor",
     "wire",
     "voltageSource",
     "currentSource",
+    "acVoltageSource",
+    "acCurrentSource",
     "potentiometer",
     "powerLoad",
+    "capacitor",
+    "inductor",
+    "impedance",
     "ground",
     "terminal",
+    "ink",
 ];
 
 fn file_error(message: impl std::fmt::Display) -> ApiError {
-    ApiError {
-        error: message.to_string(),
-        position: None,
-    }
+    ApiError::new(message.to_string())
 }
 
 /// Checks the shape of a circuit file: the version, and for each element an ID, a known kind and
-/// the editor's position, and that `reversed` (the Kirchhoff mode's flipped current) is a
-/// yes/no if it is there. The parameter texts are not checked here; the solver reads them.
+/// the editor's position, that `reversed` (the Kirchhoff mode's flipped current) is a yes/no
+/// and `strokes` (an ink note's) lists of numbers if they are there. The parameter texts are not checked here; the solver reads them.
 pub fn validate_circuit(circuit: &Value, language: Language) -> Result<(), ApiError> {
     let version = circuit.get("version").and_then(Value::as_u64);
     if version != Some(CIRCUIT_FILE_VERSION) {
@@ -491,18 +526,28 @@ pub fn validate_circuit(circuit: &Value, language: Language) -> Result<(), ApiEr
                 language,
                 "shell.commands.reversed_must_true_false")));
         }
+        let numbers = |stroke: &Value| stroke.as_array().is_some_and(|points| points.iter().all(Value::is_number));
+        if element.get("strokes").is_some_and(|strokes| !strokes.as_array().is_some_and(|strokes| strokes.iter().all(numbers))) {
+            return Err(file_error(tr!(language, "shell.commands.strokes_must_numbers")));
+        }
     }
     Ok(())
 }
 
 /// Reads a circuit file. A broken one is reported instead of being returned, so the caller keeps
 /// the circuit it has.
+#[cfg(test)]
 pub fn read_circuit(path: &Path, language: Language) -> Result<Value, ApiError> {
-    let text = fs::read_to_string(path)
+    parse_circuit(fs::read_to_string(path), &path.display().to_string(), language)
+}
+
+/// `text` is what reading the file `shown` gave.
+fn parse_circuit(text: io::Result<String>, shown: &str, language: Language) -> Result<Value, ApiError> {
+    let text = text
         .map_err(|error| file_error(tr!(
             language,
             "shell.commands.could_not_read",
-            path.display()
+            shown
         )))?;
     let circuit: Value = serde_json::from_str(&text)
         .map_err(|error| file_error(tr!(language, "shell.commands.not_valid_circuit_file")))?;
@@ -510,23 +555,101 @@ pub fn read_circuit(path: &Path, language: Language) -> Result<Value, ApiError> 
     Ok(circuit)
 }
 
-pub fn write_circuit(path: &Path, circuit: &Value, language: Language) -> Result<(), ApiError> {
-    validate_circuit(circuit, language)?;
-    let text = serde_json::to_string_pretty(circuit).map_err(file_error)?;
-    fs::write(path, text)
+#[tauri::command]
+pub fn load_circuit<R: Runtime>(app: AppHandle<R>, engine: State<Engine>, path: String) -> Result<Value, ApiError> {
+    parse_circuit(read_picked(&app, &path), &path, engine.language())
+}
+
+#[tauri::command]
+pub fn save_circuit<R: Runtime>(
+    app: AppHandle<R>,
+    engine: State<Engine>,
+    path: String,
+    circuit: Value,
+) -> Result<(), ApiError> {
+    let language = engine.language();
+    validate_circuit(&circuit, language)?;
+    let text = serde_json::to_string_pretty(&circuit).map_err(file_error)?;
+    write_picked(&app, &path, text.as_bytes())
         .map_err(|error| file_error(tr!(
             language,
             "shell.commands.could_not_saved",
-            path.display()
+            path
         )))
 }
 
-#[tauri::command]
-pub fn load_circuit(engine: State<Engine>, path: String) -> Result<Value, ApiError> {
-    read_circuit(Path::new(&path), engine.language())
+/// The version of the Logic mode's scene file (`.quantus-logic.json`).
+const LOGIC_FILE_VERSION: u64 = 1;
+
+/// Checks a Logic scene file, `{ "version": 1, "scene": … }`: the version, and that the scene
+/// is one the core reads (its outputs and their sources, the netlist, the gate times). The
+/// editor's data rides along unchecked, as in the session.
+pub fn validate_logic(file: &Value, language: Language) -> Result<(), ApiError> {
+    match file.get("version").and_then(Value::as_u64) {
+        Some(LOGIC_FILE_VERSION) => {}
+        Some(other) => return Err(file_error(tr!(language, "shell.commands.logic_file_unknown_version"))),
+        None => return Err(file_error(tr!(language, "shell.commands.logic_file_version_missing"))),
+    }
+    let scene = file.get("scene").ok_or_else(|| file_error(tr!(language, "shell.commands.logic_file_no_scene")))?;
+    serde_json::from_value::<quantus_core::logic::interface::LogicScene>(scene.clone())
+        .map_err(|error| file_error(tr!(language, "shell.commands.not_valid_logic_file")))?;
+    Ok(())
 }
 
+/// Reads a Logic scene file and returns its scene; a broken one is reported instead, so the
+/// page keeps the scene it has.
 #[tauri::command]
-pub fn save_circuit(engine: State<Engine>, path: String, circuit: Value) -> Result<(), ApiError> {
-    write_circuit(Path::new(&path), &circuit, engine.language())
+pub fn load_logic<R: Runtime>(app: AppHandle<R>, engine: State<Engine>, path: String) -> Result<Value, ApiError> {
+    let language = engine.language();
+    let text = read_picked(&app, &path).map_err(|error| file_error(tr!(language, "shell.commands.could_not_read", path)))?;
+    let mut file: Value = serde_json::from_str(&text).map_err(|error| file_error(tr!(language, "shell.commands.not_valid_logic_file")))?;
+    validate_logic(&file, language)?;
+    Ok(file["scene"].take())
+}
+
+/// Saves the Logic mode's scene as a file, `{ "version": 1, "scene": … }`.
+#[tauri::command]
+pub fn save_logic<R: Runtime>(app: AppHandle<R>, engine: State<Engine>, path: String, scene: Value) -> Result<(), ApiError> {
+    let language = engine.language();
+    let file = serde_json::json!({ "version": LOGIC_FILE_VERSION, "scene": scene });
+    validate_logic(&file, language)?;
+    let text = serde_json::to_string_pretty(&file).map_err(file_error)?;
+    write_picked(&app, &path, text.as_bytes()).map_err(|error| file_error(tr!(language, "shell.commands.could_not_saved", path)))
+}
+
+/// Writes a file the frontend made, a picture (SVG, PNG) or a scene, to a path from the save
+/// dialog.
+#[tauri::command]
+pub fn save_file<R: Runtime>(app: AppHandle<R>, engine: State<Engine>, path: String, bytes: Vec<u8>) -> Result<(), ApiError> {
+    let language = engine.language();
+    write_picked(&app, &path, &bytes).map_err(|error| file_error(tr!(language, "shell.commands.could_not_saved", path)))
+}
+
+/// A file from the open dialog: a path on the desktop.
+#[cfg(desktop)]
+fn read_picked<R: Runtime>(_app: &AppHandle<R>, path: &str) -> io::Result<String> {
+    fs::read_to_string(path)
+}
+
+#[cfg(desktop)]
+fn write_picked<R: Runtime>(_app: &AppHandle<R>, path: &str, bytes: &[u8]) -> io::Result<()> {
+    fs::write(path, bytes)
+}
+
+/// On Android the dialog hands out `content://` URIs, which only the fs plugin can open.
+#[cfg(mobile)]
+fn read_picked<R: Runtime>(app: &AppHandle<R>, path: &str) -> io::Result<String> {
+    use tauri_plugin_fs::{FilePath, FsExt};
+    let path: FilePath = path.parse().map_err(io::Error::other)?;
+    app.fs().read_to_string(path)
+}
+
+#[cfg(mobile)]
+fn write_picked<R: Runtime>(app: &AppHandle<R>, path: &str, bytes: &[u8]) -> io::Result<()> {
+    use io::Write;
+    use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
+    let path: FilePath = path.parse().map_err(io::Error::other)?;
+    let mut options = OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    app.fs().open(path, options)?.write_all(bytes)
 }

@@ -1,0 +1,378 @@
+/* The capture page: the pen spike and the corpus recorder. Its own small sheet, not the app's. */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+body {
+  background: #1b1a24;
+  color: #e8e6f0;
+  font: 14px/1.4 system-ui, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  overscroll-behavior: none;
+}
+.spike {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 8px;
+  box-sizing: border-box;
+  gap: 6px;
+}
+.spike-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.spike-bar a {
+  color: #d8a9ff;
+}
+.spike-bar button {
+  background: #2c2a3a;
+  color: inherit;
+  border: 1px solid #4e3c63;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font: inherit;
+}
+.spike-device,
+.spike-hint,
+.spike-ua {
+  color: #8b87a3;
+  margin: 0;
+}
+.spike-ua {
+  font-size: 11px;
+  word-break: break-all;
+}
+.spike-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 8px;
+}
+.rg-stage {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  display: flex;
+}
+.rg-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: hidden;
+}
+.spike-canvas {
+  flex: 1;
+  min-width: 0;
+  background: #22212d;
+  border-radius: 8px;
+  touch-action: none;
+  cursor: crosshair;
+}
+.spike-side {
+  width: 460px;
+  max-width: 45%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+.spike-table {
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.spike-table th,
+.spike-table td {
+  border-bottom: 1px solid #2f2d3d;
+  padding: 2px 6px;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.spike-table tbody th {
+  color: #8b87a3;
+  font-weight: normal;
+}
+.spike-log {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  margin: 0;
+  font-size: 11px;
+  background: #22212d;
+  border-radius: 8px;
+  padding: 6px;
+}
+@media (max-width: 800px) {
+  .spike-main {
+    flex-direction: column;
+  }
+  .spike-side {
+    width: auto;
+    max-width: none;
+    height: 40%;
+  }
+}
+
+/* The corpus recorder. */
+.rec,
+.rec-setup {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 8px;
+  box-sizing: border-box;
+  gap: 8px;
+}
+.rec-setup {
+  overflow: auto;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.rec-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.rec-bar a,
+.rec a {
+  color: #d8a9ff;
+}
+.rec-grow {
+  flex: 1;
+}
+.rec button,
+.rec-setup button {
+  background: #2c2a3a;
+  color: inherit;
+  border: 1px solid #4e3c63;
+  border-radius: 6px;
+  padding: 6px 14px;
+  font: inherit;
+  touch-action: manipulation;
+}
+.rec button:disabled,
+.rec-setup button:disabled {
+  opacity: 0.4;
+}
+.rec button.rec-primary,
+.rec-setup button.rec-primary {
+  background: #6a3fa0;
+  border-color: #8b5cc4;
+}
+.rec-card {
+  background: #22212d;
+  border-radius: 8px;
+  padding: 12px 16px;
+  max-width: 900px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rec-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rec-field input {
+  font: inherit;
+  font-size: 18px;
+  padding: 6px 8px;
+  max-width: 320px;
+  background: #1b1a24;
+  color: inherit;
+  border: 1px solid #4e3c63;
+  border-radius: 6px;
+}
+.rec-scripts {
+  border: 1px solid #2f2d3d;
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rec-consent {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.rec-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rec-note {
+  color: #8b87a3;
+  margin: 0;
+}
+.rec-prompt {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-height: 72px;
+}
+.rec-glyph {
+  font-size: 56px;
+  line-height: 1;
+}
+.rec-label {
+  font-size: 40px;
+  line-height: 1.2;
+}
+.rec-text {
+  font-size: 20px;
+}
+.rec-picture {
+  background: #fff;
+  border-radius: 6px;
+  padding: 8px;
+}
+.rec-symbol {
+  height: 120px;
+  width: auto;
+}
+.styled-symbol {
+  fill: none;
+  stroke: #000;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.styled-symbol .filled {
+  fill: #000;
+}
+.styled-symbol .thick {
+  stroke-width: 4;
+}
+.rec-circuit {
+  max-height: 28vh;
+  max-width: 90%;
+  width: auto;
+  height: auto;
+}
+.rec-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.rec-box {
+  background: #22212d;
+  border-radius: 8px;
+  touch-action: none;
+  cursor: crosshair;
+}
+.rec-box-glyph {
+  width: min(320px, 90%);
+  height: min(260px, 100%);
+}
+.rec-box-line {
+  width: min(1000px, 100%);
+  height: min(240px, 100%);
+}
+.rec-box-grid {
+  width: 100%;
+  height: 100%;
+}
+.rec-actions {
+  justify-content: center;
+}
+.rec-actions button {
+  min-width: 96px;
+  padding: 12px 18px;
+  font-size: 16px;
+}
+.rec-actions .rec-next {
+  min-width: 160px;
+}
+.rec-done {
+  align-self: center;
+}
+
+/* The recognition page; its bar and table are the spike's. */
+.rg-side {
+  overflow: auto;
+}
+.rg-result {
+  background: #ffffff;
+  border-radius: 8px;
+  padding: 6px;
+}
+.rg-result .spike-hint {
+  color: #6b6878;
+}
+.rg-picture {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.rg-batch {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rg-flash {
+  color: #ff9f6c;
+}
+.rg-table tbody tr:hover {
+  background: #3a2f48;
+}
+.rg-chosen td {
+  color: #ffd866;
+}
+.spike-bar select {
+  background: #2c2a3a;
+  color: inherit;
+  border: 1px solid #4e3c63;
+  border-radius: 6px;
+  padding: 3px 6px;
+  font: inherit;
+}
+
+/* Live recording (B8): the circuit read, drawn over the strokes in the box's coordinates. */
+:root {
+  --text: #7fd1b9;
+  --text-muted: #5fa892;
+  --text-faint: #4d8a78;
+}
+/* Stretched by the stage and the canvas laid over it, never sized by a percentage of a height:
+   Safari takes such a height as unresolved, and the canvas would then grow with its own pixels. */
+.rec-live {
+  position: relative;
+  flex: 1;
+  align-self: stretch;
+  min-width: 0;
+}
+.rec-live > .rec-box {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.rec-live-read {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0.9;
+}
+.rec-live-note {
+  text-align: center;
+}
+.rec-crash {
+  margin: 24px;
+  padding: 16px;
+  border-radius: 8px;
+  background: #3a1f2a;
+  color: #ffd0d8;
+  white-space: pre-wrap;
+  font: 13px/1.4 ui-monospace, monospace;
+}

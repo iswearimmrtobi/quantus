@@ -1,5 +1,7 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, type Ref } from 'react';
 import { MathfieldElement } from 'mathlive';
+import type { Span } from '../api';
+import { modelRange } from '../errorMark';
 
 /** MathLive does not export the type of its menu entries. */
 type MenuItem = MathfieldElement['menuItems'][number];
@@ -53,6 +55,16 @@ function completeCommand(mathfield: MathfieldElement): void {
   mathfield.insert(SKELETONS[command], { focus: true, selectionMode: 'placeholder' });
 }
 
+/**
+ * Words that end in one of MathLive's own shortcuts (`and` → `\land`, `or` → `\lor`) and must
+ * stay words: typed `xor` would otherwise become `x\lor`. MathLive tries the longest typed run
+ * first, so these win over `or` and `and`. They are what the Basis-N keys insert, and the Logic
+ * mode reads them too.
+ */
+export const WORD_SHORTCUTS: Record<string, string> = Object.fromEntries(
+  ['xor', 'xnor', 'nand', 'nor', 'ror'].map((word) => [word, `\\operatorname{${word}}`]),
+);
+
 /** An entry of the context menu that the app handles. */
 export interface Tool {
   label: string;
@@ -64,6 +76,11 @@ export interface MathFieldHandle {
   setValue(latex: string): void;
   /** Puts LaTeX in at the cursor — how the variables panel writes `r_1` into the input. */
   insert(latex: string): void;
+  /**
+   * Selects, in red, the part `span` of `latex` that an error is about, if the field still holds
+   * `latex`; whether it could. The mark goes with the next key, click or change.
+   */
+  markError(latex: string, span: Span): boolean;
 }
 
 interface Props {
@@ -89,6 +106,11 @@ interface Props {
   onPasteText?(text: string): boolean;
   /** Entries put at the top of the field's context menu, above MathLive's own (CALC, SOLVE). */
   tools?: Tool[];
+  /**
+   * Rewrites what was typed, while the cursor is at the end (Basis-N: hex digits upright). The
+   * field then holds the rewritten LaTeX, with the cursor at the end again.
+   */
+  rewrite?(latex: string): string;
   className?: string;
   ref?: Ref<MathFieldHandle>;
 }
@@ -125,21 +147,23 @@ export function MathField({
   onTab,
   onPasteText,
   tools,
+  rewrite,
   className,
   ref,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const field = useRef<MathfieldElement | null>(null);
-  const callbacks = useRef({ onChange, onEnter, onLatexRequested, onBackspaceEmpty, onLeaveLine, onTab, onPasteText });
-  callbacks.current = { onChange, onEnter, onLatexRequested, onBackspaceEmpty, onLeaveLine, onTab, onPasteText };
+  const callbacks = useRef({ onChange, onEnter, onLatexRequested, onBackspaceEmpty, onLeaveLine, onTab, onPasteText, rewrite });
+  callbacks.current = { onChange, onEnter, onLatexRequested, onBackspaceEmpty, onLeaveLine, onTab, onPasteText, rewrite };
   /** Der zuletzt aus dem Feld gemeldete Wert — alles andere kommt von außen. */
   const reported = useRef(value);
 
   useEffect(() => {
     const mathfield = new MathfieldElement();
     mathfield.className = className ? `math-input ${className}` : 'math-input';
-    // No virtual keyboard: the desktop workflow is physical keys and the numpad (F10).
-    mathfield.mathVirtualKeyboardPolicy = 'manual';
+    // The desktop workflow is physical keys and the numpad (F10); a touch screen (the Android app) has
+    // neither, so there MathLive's own keyboard comes up with the field instead of the system's.
+    mathfield.mathVirtualKeyboardPolicy = window.matchMedia('(pointer: coarse)').matches ? 'auto' : 'manual';
     mathfield.smartMode = false;
     if (placeholder) mathfield.placeholder = placeholder;
     mathfield.value = value;
@@ -149,16 +173,28 @@ export function MathField({
     // Genau dort muss die Ergänzung ansetzen.
     let commandJustCommitted = false;
 
+    const unmark = () => mathfield.classList.remove('error-mark');
+
     const onInput = () => {
+      unmark();
       if (commandJustCommitted) {
         commandJustCommitted = false;
         completeCommand(mathfield);
+      }
+      const rewrite = callbacks.current.rewrite;
+      if (rewrite && mathfield.mode === 'math' && mathfield.position === mathfield.lastOffset) {
+        const rewritten = rewrite(mathfield.value);
+        if (rewritten !== mathfield.value) {
+          mathfield.value = rewritten;
+          mathfield.executeCommand(['moveToMathfieldEnd']);
+        }
       }
       reported.current = mathfield.value;
       callbacks.current.onChange(mathfield.value);
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
+      unmark();
       // Der Backslash ist die Tür zum Quelltext (F2). MathLive hätte hier seinen eigenen
       // Latex-Modus angeboten, in dem aber nur der Befehlsname steht und nicht die Formel —
       // Argumente, Klammern und alles Verschachtelte gehen dort nicht von Hand zu tippen.
@@ -232,7 +268,13 @@ export function MathField({
     // Capture-Phase: MathLive verarbeitet Tasten in seinem Inneren und ist sonst zuerst dran.
     mathfield.addEventListener('keydown', onKeyDown, true);
     mathfield.addEventListener('mode-change', onModeChange);
+    mathfield.addEventListener('pointerdown', unmark);
 
+    // The shortcuts are an option of the mounted field: set earlier, MathLive throws.
+    const addWordShortcuts = () => {
+      mathfield.inlineShortcuts = { ...mathfield.inlineShortcuts, ...WORD_SHORTCUTS };
+    };
+    mathfield.addEventListener('mount', addWordShortcuts, { once: true });
     host.current?.appendChild(mathfield);
     field.current = mathfield;
     if (autoFocus) mathfield.focus();
@@ -242,6 +284,8 @@ export function MathField({
       mathfield.removeEventListener('paste', onPaste, true);
       mathfield.removeEventListener('keydown', onKeyDown, true);
       mathfield.removeEventListener('mode-change', onModeChange);
+      mathfield.removeEventListener('pointerdown', unmark);
+      mathfield.removeEventListener('mount', addWordShortcuts);
       mathfield.remove();
       field.current = null;
     };
@@ -282,6 +326,7 @@ export function MathField({
   useEffect(() => {
     const mathfield = field.current;
     if (!mathfield || value === reported.current) return;
+    mathfield.classList.remove('error-mark');
     if (mathfield.value !== value) mathfield.value = value;
     reported.current = value;
   }, [value]);
@@ -301,6 +346,15 @@ export function MathField({
       if (!mathfield) return;
       mathfield.insert(latex, { focus: true });
       callbacks.current.onChange(mathfield.value);
+    },
+    markError: (latex: string, span: Span) => {
+      const mathfield = field.current;
+      if (!mathfield || mathfield.value.trim() !== latex) return false;
+      const range = modelRange(mathfield, latex, span);
+      if (!range) return false;
+      mathfield.selection = { ranges: [range], direction: 'forward' };
+      mathfield.classList.add('error-mark');
+      return true;
     },
   }));
 

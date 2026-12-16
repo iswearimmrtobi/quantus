@@ -1,0 +1,60 @@
+# Dark moss green with gold and leaf green.
+
+name = { en = "Forest", de = "Wald" }
+
+[colors]
+background = "#141c15"
+surface = "#19231a"
+surface-raised = "#202d21"
+surface-hover = "#283729"
+hairline = "#2c3b2d"
+hairline-strong = "#445a45"
+text = "#eef0e4"
+text-muted = "#b0bca6"
+text-faint = "#6b7d68"
+primary = "#d9b45a"
+primary-dim = "#4a3f1f"
+accent = "#9fd07a"
+accent-dim = "#34482a"
+danger = "#ff8f7a"
+glow = "#d9b45a30"
+overlay = "#070b0759"
+overlay-strong = "#070b0799"
+point-zero = "#9fd07a"
+point-y-intercept = "#8fc0e0"
+point-max = "#ff8f7a"
+point-min = "#c0a0e0"
+point-inflection = "#d9b45a"
+point-saddle = "#f0e08a"
+geometry-0 = "#d9b45a"
+geometry-1 = "#9fd07a"
+geometry-2 = "#ff8f7a"
+geometry-3 = "#8fc0e0"
+geometry-4 = "#f0e08a"
+geometry-5 = "#c0a0e0"
+geometry-6 = "#e0a070"
+geometry-7 = "#7fd1b9"
+
+[handheld]
+result = "#d9b45a"
+error = "#ff8f7a"
+shift = "#f0e08a"
+alpha = "#9fd07a"
+unit = "#8fc0e0"
+# One pair per mode tile, in the order of the mode menu: the tile, and the chosen tile.
+tiles = [
+    ["#554230", "#765c42"],
+    ["#485530", "#647642"],
+    ["#305536", "#42764b"],
+    ["#554830", "#766442"],
+    ["#425530", "#5c7642"],
+    ["#30553c", "#427653"],
+    ["#554f30", "#766d42"],
+    ["#3c5530", "#537642"],
+    ["#305542", "#42765c"],
+    ["#555530", "#767642"],
+    ["#365530", "#4b7642"],
+    ["#3b4a45", "#52665f"],
+    ["#4f5530", "#6d7642"],
+    ["#374d37", "#4c6b4c"],
+]

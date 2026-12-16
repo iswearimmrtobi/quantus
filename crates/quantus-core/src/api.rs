@@ -10,6 +10,7 @@ use crate::forms::ResultForm;
 use crate::eval::{Calculation, Step};
 use crate::session::{SessionStore, Variable};
 use crate::settings::Settings;
+use crate::error::Span;
 use crate::QuantusError;
 use crate::text::msg;
 
@@ -63,6 +64,9 @@ pub struct CalculationResponse {
     /// The result written other ways than `result` (°′″, …), for a form switch.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub forms: Vec<ResultForm>,
+    /// The bits of a Basis-N result, for a bit view.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bits: Option<crate::basen::BitView>,
 }
 
 impl CalculationResponse {
@@ -87,6 +91,7 @@ impl CalculationResponse {
             domain_restrictions: calculation.domain_restrictions.clone(),
             warning: calculation.warning.clone(),
             forms: calculation.forms.clone(),
+            bits: calculation.bits.clone(),
         }
     }
 }
@@ -144,16 +149,32 @@ impl VariableResponse {
     }
 }
 
-/// Everything that went wrong is reported like this; `position` (0-based) only for parse errors.
+/// Everything that went wrong is reported like this.
+///
+/// `span` is the stretch of the input the error is about (0-based characters), for marking it;
+/// `position` is its start, kept for readers that only show a number. `reason` is the message
+/// without the position a parse error adds to `error`, for a reader that marks the span.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct ApiError {
     pub error: String,
     pub position: Option<usize>,
+    #[serde(default)]
+    pub span: Option<Span>,
+    #[serde(default)]
+    pub reason: String,
+}
+
+impl ApiError {
+    /// An error about no particular part of the input.
+    pub fn new(message: impl Into<String>) -> Self {
+        let error = message.into();
+        ApiError { reason: error.clone(), error, position: None, span: None }
+    }
 }
 
 impl From<QuantusError> for ApiError {
     fn from(error: QuantusError) -> Self {
-        ApiError { error: error.to_string(), position: error.position() }
+        ApiError { error: error.to_string(), position: error.position(), span: error.span(), reason: error.reason() }
     }
 }
 
@@ -253,17 +274,23 @@ pub fn solve_for(store: &mut SessionStore, request: &SolveRequest) -> Result<Cal
     Ok(CalculationResponse::of(&calculation, None))
 }
 
-pub use crate::electro::interface::{CircuitRequest, CircuitResponse};
+pub use crate::electro::interface::{CircuitRequest, CircuitResponse, MarkResponse, SweepRequest, SweepResponse};
 
 /// Solves a circuit. It touches no session, so it needs the settings only, not the store.
 pub fn solve_circuit(settings: &Settings, request: &CircuitRequest) -> Result<CircuitResponse, ApiError> {
     Ok(interface::solve_circuit(settings, request)?)
 }
 
+/// The frequency response of a circuit (Bode plot). Stateless, like `solve_circuit`.
+pub fn sweep_circuit(settings: &Settings, request: &SweepRequest) -> Result<SweepResponse, ApiError> {
+    Ok(interface::sweep_circuit(settings, request)?)
+}
+
 pub use crate::analysis::interface::{
-    AnalysisRequest, AnalysisResponse, AreaRequest, AreaResponse, AsymptoteResponse, LineResponse, PlotResponse,
-    PointResponse, RegionResponse, SampleRequest, SampleResponse, SectionResponse, TableRequest, TableResponse,
-    TableRowResponse, TangentRequest, TangentResponse,
+    AnalysisRequest, AnalysisResponse, AreaRequest, AreaResponse, AsymptoteResponse, IntersectionRequest, IntersectionResponse,
+    LineResponse, PlotResponse,
+    PointResponse, RegionResponse, SampleRequest, SampleResponse, SectionResponse, SplineRequest, SplineResponse,
+    TableRequest, TableResponse, TableRowResponse, TangentRequest, TangentResponse,
 };
 
 /// The curve sketch of a function (analysis mode). Stateless, like `solve_circuit`.
@@ -284,6 +311,16 @@ pub fn tangent(settings: &Settings, request: &TangentRequest) -> Result<TangentR
 /// The area between the graph and the x-axis.
 pub fn area(settings: &Settings, request: &AreaRequest) -> Result<AreaResponse, ApiError> {
     Ok(crate::analysis::interface::area(settings, request)?)
+}
+
+/// Where two functions meet.
+pub fn intersections(settings: &Settings, request: &IntersectionRequest) -> Result<IntersectionResponse, ApiError> {
+    Ok(crate::analysis::interface::intersections(settings, request)?)
+}
+
+/// The spline or polynomial through given points, as a function to sketch.
+pub fn spline(settings: &Settings, request: &SplineRequest) -> Result<SplineResponse, ApiError> {
+    Ok(crate::analysis::interface::spline(settings, request)?)
 }
 
 /// A table of values.
@@ -307,6 +344,14 @@ pub fn kirchhoff(settings: &Settings, request: &KirchhoffRequest) -> Result<Kirc
     Ok(crate::kirchhoff::interface::kirchhoff(settings, request)?)
 }
 
+pub use crate::kirchhoff::compare::{CompareRequest, CompareResponse, Difference};
+
+/// Whether a drawing is the circuit a reference describes, however it is laid out: the pairing of
+/// its parts with the reference's, or the first difference.
+pub fn compare_circuits(settings: &Settings, request: &CompareRequest) -> Result<CompareResponse, ApiError> {
+    Ok(crate::kirchhoff::compare::compare_circuits(settings, request)?)
+}
+
 pub use crate::geometry::interface::{
     Entry, Form, GeometryRequest, GeometryResponse, Measure, ObjectResponse, Scene, SceneObject, Shape, Task, TaskResponse, ViewObject,
     ViewRequest, ViewResponse,
@@ -321,6 +366,24 @@ pub fn geometry(settings: &Settings, request: &GeometryRequest) -> Result<Geomet
 /// The scene projected for the 3D view: the primitives a shell draws, far to near.
 pub fn geometry_view(settings: &Settings, request: &ViewRequest) -> Result<ViewResponse, ApiError> {
     Ok(crate::geometry::interface::geometry_view(settings, request)?)
+}
+
+pub use crate::logic::interface::{
+    CircuitResponse as LogicCircuitResponse, ErrorResponse as LogicErrorResponse, KmapResponse, LogicRequest, LogicResponse,
+    LogicScene, LogicTask, Operand as LogicOperand, OutputResponse as LogicOutputResponse, SceneOutput as LogicOutput,
+    Source as LogicSource, TaskResponse as LogicTaskResponse,
+};
+
+/// A scene of logic functions, each from a truth table, an expression, a minterm list or the
+/// drawn circuit, and a task on it (Logic mode). Stateless: the shell keeps the scene.
+pub fn logic(settings: &Settings, request: &LogicRequest) -> Result<LogicResponse, ApiError> {
+    Ok(crate::logic::interface::logic(settings, request)?)
+}
+
+/// A number of a first course in digital technology written, read or converted in any base and
+/// word width, with the working (`basen::course`). Stateless.
+pub fn base_n_task(settings: &Settings, request: &crate::basen::course::NumberRequest) -> Result<crate::basen::course::NumberResponse, ApiError> {
+    Ok(crate::basen::course::answer(settings, request)?)
 }
 
 /// An ENG or ←ENG step on a result: its `value` (and `imaginary`) from the
@@ -347,7 +410,7 @@ pub fn engineering(settings: &Settings, request: &EngineeringRequest) -> Result<
     use crate::latex::numbers;
     use crate::num::Decimal;
     let parse = |text: &str| {
-        Decimal::parse(text).ok_or_else(|| ApiError { error: msg!("core.api.not_number"), position: None })
+        Decimal::parse(text).ok_or_else(|| ApiError::new(msg!("core.api.not_number")))
     };
     let prefixes = settings.decimal_prefixes && request.unit_latex.is_empty();
     let real = parse(&request.value)?;
@@ -403,7 +466,26 @@ pub fn conversion_units(language: crate::settings::Language) -> Vec<UnitCategory
     crate::units::catalogue::catalogue(language)
 }
 
-pub use crate::library_search::{HitKind, LibraryHit};
+pub use crate::units::suggest::{UnitSuggestion, UnitSuggestions};
+
+/// The input of a Physik calculation up to the cursor, for the units a soft key bar offers.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct UnitSuggestionRequest {
+    /// The LaTeX before the cursor.
+    pub before: String,
+    /// The labels of the units used last, newest first.
+    pub recent: Vec<String>,
+    /// A shown result: its ▶unit targets are offered instead.
+    pub result: Option<String>,
+}
+
+/// The units that fit the input at the cursor, best first (firmware/docs/unit-keys.md §2).
+pub fn unit_suggestions(request: &UnitSuggestionRequest) -> UnitSuggestions {
+    crate::units::suggest::suggest(&request.before, &request.recent, request.result.as_deref())
+}
+
+pub use crate::library_search::{HitKind, LibraryEntry, LibraryHit};
 
 /// A quick search over the constants and conversion units.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -418,6 +500,12 @@ pub struct LibrarySearchRequest {
 /// The constants and units that fit a query, best first, named in `language`.
 pub fn search_library(language: crate::settings::Language, request: &LibrarySearchRequest) -> Vec<LibraryHit> {
     crate::library_search::search(&request.query, language, request.limit.unwrap_or(8))
+}
+
+/// Everything the library search finds, with the names and symbols it is found by, named in
+/// `language`; the handheld ranks it together with its menu entries.
+pub fn library_index(language: crate::settings::Language) -> Vec<LibraryEntry> {
+    crate::library_search::index(language)
 }
 
 pub use crate::session::{HistoryEntry, ModeInputs, SessionFile};
@@ -542,6 +630,14 @@ pub fn delete_variable(store: &mut SessionStore, key: &str, session_id: Option<&
     store.session(session_id).remove(key);
 }
 
+pub use crate::equation_check::{EquationCheckRequest, EquationCheckResponse, Verdict as EquationVerdict};
+
+/// Whether a typed equation is one of the equations that hold, up to order, side, factor and
+/// form; if not, the term that is off. Stateless.
+pub fn check_equation(request: &EquationCheckRequest) -> Result<EquationCheckResponse, ApiError> {
+    Ok(crate::equation_check::check_equation(request)?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -641,7 +737,7 @@ mod tests {
     }
 
     #[test]
-    fn a_parse_error_carries_its_position_other_errors_do_not() {
+    fn errors_carry_the_span_they_are_about() {
         let mut store = SessionStore::new();
         let parse = evaluate(&mut store, &request("2 +")).unwrap_err();
         assert!(parse.position.is_some());
@@ -650,7 +746,12 @@ mod tests {
         let dimension = evaluate(&mut store, &request("1m + 1s")).unwrap_err();
         assert_eq!(
             json_of(&dimension),
-            json!({ "error": "Incompatible units: m (length) and s (time) cannot be added.", "position": null })
+            json!({
+                "error": "Incompatible units: m (length) and s (time) cannot be added.",
+                "position": 0,
+                "span": { "start": 0, "end": 7 },
+                "reason": "Incompatible units: m (length) and s (time) cannot be added."
+            })
         );
     }
 
@@ -707,7 +808,7 @@ mod tests {
         let body = json_of(&analyze(&Settings::default(), &request).unwrap());
         let mut keys: Vec<_> = body.as_object().unwrap().keys().cloned().collect();
         keys.sort();
-        assert_eq!(keys, ["asymptotes", "function", "period", "plot", "points", "sections", "variable"]);
+        assert_eq!(keys, ["asymptotes", "function", "parameters", "period", "plot", "points", "sections", "variable"]);
         assert_eq!(body["function"], "f(x) = x^{3} - 3x");
         let ids: Vec<_> = body["sections"].as_array().unwrap().iter().map(|s| s["id"].as_str().unwrap().to_string()).collect();
         assert_eq!(
@@ -729,7 +830,7 @@ mod tests {
         };
         assert_eq!(keys_of(&body["sections"][0]), ["id", "message", "result", "status", "steps", "title"]);
         assert_eq!(keys_of(max), ["kind", "latex", "name", "period", "x", "y"]);
-        assert_eq!(keys_of(&body["plot"]), ["segments", "xMax", "xMin", "yMax", "yMin"]);
+        assert_eq!(keys_of(&body["plot"]), ["ends", "segments", "xMax", "xMin", "yMax", "yMin"]);
         let pole = json_of(&analyze(&Settings::default(), &AnalysisRequest { latex: "\\frac{1}{x}".into(), ..Default::default() }).unwrap());
         assert_eq!(keys_of(&pole["asymptotes"][0]), ["intercept", "kind", "latex", "period", "side", "slope", "x"]);
 
@@ -777,10 +878,16 @@ mod tests {
         let table = value_table(&settings, &TableRequest { latex: "x^2".into(), from: "0".into(), to: "2".into(), step: "1".into(), ..Default::default() }).unwrap();
         assert_eq!(table.rows[2], TableRowResponse { x: "2".into(), y: Some("4".into()), x_value: 2.0, y_value: Some(4.0) });
 
+        let meet = json_of(&intersections(&settings, &IntersectionRequest { latex: "g(x) = f(x) + 1".into(), other: "x + 1".into(), definitions: vec!["f(x) = x^2".into()], ..Default::default() }).unwrap());
+        assert_eq!(meet["points"][0]["name"], "P_{1}");
+        assert_eq!(meet["points"][1]["latex"], "P_{2}\\left(1 \\mid 2\\right)");
         let parse = analyze(&settings, &AnalysisRequest { latex: "x^2 +".into(), ..Default::default() }).unwrap_err();
         assert!(parse.position.is_some());
-        let family = analyze(&settings, &AnalysisRequest { latex: "x^2 + a".into(), ..Default::default() }).unwrap_err();
-        assert!(family.error.contains("function families") && family.position.is_none());
+        let ambiguous = analyze(&settings, &AnalysisRequest { latex: "t^2 + a".into(), ..Default::default() }).unwrap_err();
+        assert!(ambiguous.error.contains("which is the variable") && ambiguous.position.is_none());
+        let family = json_of(&analyze(&settings, &AnalysisRequest { latex: "x^2 + a".into(), ..Default::default() }).unwrap());
+        assert_eq!(family["parameters"], serde_json::json!(["a"]));
+        assert!(!family["plot"]["segments"].as_array().unwrap().is_empty());
     }
 
     #[test]
@@ -811,7 +918,7 @@ mod tests {
         keys.sort();
         assert_eq!(
             keys,
-            ["alignBlock", "branches", "elements", "equivalent", "error", "junctions", "loops", "matrix", "notes", "powerBalance", "result", "steps", "unknowns"]
+            ["alignBlock", "branches", "elements", "equivalent", "error", "junctions", "learner", "loops", "matrix", "notes", "powerBalance", "result", "source", "steps", "unknowns"]
         );
         assert_eq!(body["result"], json!(["I_{1} = 2\\,\\mathrm{A}"]));
         assert_eq!(body["loops"][0]["name"], "L_{1}");

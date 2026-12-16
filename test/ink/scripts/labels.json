@@ -1,0 +1,250 @@
+{
+  "name": "labels",
+  "title": "Labels",
+  "description": "One label per box, on the line; write an index small and low, as in R₃.",
+  "box": "line",
+  "repeat": 1,
+  "shuffle": true,
+  "prompts": [
+    {
+      "type": "label",
+      "text": "V_3"
+    },
+    {
+      "type": "label",
+      "text": "E_6 = 9V"
+    },
+    {
+      "type": "label",
+      "text": "P = 1mW"
+    },
+    {
+      "type": "label",
+      "text": "L_6 = 1mH"
+    },
+    {
+      "type": "label",
+      "text": "L_1 = 10µH"
+    },
+    {
+      "type": "label",
+      "text": "L_4 = 10mH"
+    },
+    {
+      "type": "label",
+      "text": "V_4 = 12mV"
+    },
+    {
+      "type": "label",
+      "text": "40∠30°"
+    },
+    {
+      "type": "label",
+      "text": "V_4 = 24mV"
+    },
+    {
+      "type": "label",
+      "text": "24V"
+    },
+    {
+      "type": "label",
+      "text": "P = 60kW"
+    },
+    {
+      "type": "label",
+      "text": "Z_8"
+    },
+    {
+      "type": "label",
+      "text": "L_4 = 1mH"
+    },
+    {
+      "type": "label",
+      "text": "R = 10MΩ"
+    },
+    {
+      "type": "label",
+      "text": "V_6 = 12V"
+    },
+    {
+      "type": "label",
+      "text": "L = 2,5mH"
+    },
+    {
+      "type": "label",
+      "text": "L = 2,5H"
+    },
+    {
+      "type": "label",
+      "text": "f = 10kHz"
+    },
+    {
+      "type": "label",
+      "text": "U_9 = 1,5kV"
+    },
+    {
+      "type": "label",
+      "text": "22µH"
+    },
+    {
+      "type": "label",
+      "text": "I_R1 = 20A"
+    },
+    {
+      "type": "label",
+      "text": "R_i = 0,5Ω"
+    },
+    {
+      "type": "label",
+      "text": "P_6 = ?"
+    },
+    {
+      "type": "label",
+      "text": "1.5V"
+    },
+    {
+      "type": "label",
+      "text": "φ = −30°"
+    },
+    {
+      "type": "label",
+      "text": "36∠30°"
+    },
+    {
+      "type": "label",
+      "text": "C_7"
+    },
+    {
+      "type": "label",
+      "text": "φ = −45°"
+    },
+    {
+      "type": "label",
+      "text": "L_2 = 2.5µH"
+    },
+    {
+      "type": "label",
+      "text": "C_4 = ?"
+    },
+    {
+      "type": "label",
+      "text": "4+6j"
+    },
+    {
+      "type": "label",
+      "text": "L_3"
+    },
+    {
+      "type": "label",
+      "text": "C_6 = 10pF"
+    },
+    {
+      "type": "label",
+      "text": "440Hz"
+    },
+    {
+      "type": "label",
+      "text": "R_5 = ?"
+    },
+    {
+      "type": "label",
+      "text": "φ = 90°"
+    },
+    {
+      "type": "label",
+      "text": "R = 470Ω"
+    },
+    {
+      "type": "label",
+      "text": "C_2"
+    },
+    {
+      "type": "label",
+      "text": "P_3 = 1kW"
+    },
+    {
+      "type": "label",
+      "text": "C_4"
+    },
+    {
+      "type": "label",
+      "text": "60mW"
+    },
+    {
+      "type": "label",
+      "text": "C = 1µF"
+    },
+    {
+      "type": "label",
+      "text": "C_1 = ?"
+    },
+    {
+      "type": "label",
+      "text": "Z_3 = 36∠90°"
+    },
+    {
+      "type": "label",
+      "text": "R = 47MΩ"
+    },
+    {
+      "type": "label",
+      "text": "Z_6 = 11∠45°"
+    },
+    {
+      "type": "label",
+      "text": "470uF"
+    },
+    {
+      "type": "label",
+      "text": "9V"
+    },
+    {
+      "type": "label",
+      "text": "U_R7 = 12mV"
+    },
+    {
+      "type": "label",
+      "text": "R_i = 1Ω"
+    },
+    {
+      "type": "label",
+      "text": "R_1 = ?"
+    },
+    {
+      "type": "label",
+      "text": "V_7 = 24mV"
+    },
+    {
+      "type": "label",
+      "text": "P_R2 = 2kW"
+    },
+    {
+      "type": "label",
+      "text": "L_8 = 22µH"
+    },
+    {
+      "type": "label",
+      "text": "R_2"
+    },
+    {
+      "type": "label",
+      "text": "C_8 = 1nF"
+    },
+    {
+      "type": "label",
+      "text": "E = 12V"
+    },
+    {
+      "type": "label",
+      "text": "P_9"
+    },
+    {
+      "type": "label",
+      "text": "30∠45°"
+    },
+    {
+      "type": "label",
+      "text": "V = 12mV"
+    }
+  ]
+}

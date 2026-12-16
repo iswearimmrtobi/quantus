@@ -1,0 +1,60 @@
+# An amber CRT terminal: amber on brown-black.
+
+name = { en = "Amber", de = "Bernstein" }
+
+[colors]
+background = "#0d0803"
+surface = "#140c05"
+surface-raised = "#1d1207"
+surface-hover = "#27190a"
+hairline = "#3a260d"
+hairline-strong = "#6a4514"
+text = "#ffcc66"
+text-muted = "#e09a2a"
+text-faint = "#8a5f1c"
+primary = "#ffb000"
+primary-dim = "#4a3205"
+accent = "#ffe0a0"
+accent-dim = "#4d3a17"
+danger = "#ff6040"
+glow = "#ffb00040"
+overlay = "#000000a6"
+overlay-strong = "#000000cc"
+point-zero = "#ffb000"
+point-y-intercept = "#ffe0a0"
+point-max = "#ff6040"
+point-min = "#ffd040"
+point-inflection = "#ffffff"
+point-saddle = "#ff8a20"
+geometry-0 = "#ffb000"
+geometry-1 = "#ffe0a0"
+geometry-2 = "#ff8a20"
+geometry-3 = "#ffd040"
+geometry-4 = "#ffffff"
+geometry-5 = "#ff6040"
+geometry-6 = "#c88a1a"
+geometry-7 = "#fff0c8"
+
+[handheld]
+result = "#ffcc66"
+error = "#ff6040"
+shift = "#ffe0a0"
+alpha = "#ffd040"
+unit = "#ff8a20"
+# One pair per mode tile, in the order of the mode menu: the tile, and the chosen tile.
+tiles = [
+    ["#35260d", "#5a4116"],
+    ["#453211", "#6a4d1b"],
+    ["#291e0a", "#4e3813"],
+    ["#523b14", "#76561e"],
+    ["#3d2c0f", "#624718"],
+    ["#2d210b", "#523b14"],
+    ["#493512", "#6e501c"],
+    ["#35260d", "#5a4116"],
+    ["#453211", "#6a4d1b"],
+    ["#291e0a", "#4e3813"],
+    ["#523b14", "#76561e"],
+    ["#3d2c0f", "#624718"],
+    ["#2d210b", "#523b14"],
+    ["#493512", "#6e501c"],
+]

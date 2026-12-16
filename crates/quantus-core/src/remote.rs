@@ -57,7 +57,7 @@ pub struct RemoteResponse {
 }
 
 fn error(message: impl Into<String>) -> ApiError {
-    ApiError { error: message.into(), position: None }
+    ApiError::new(message)
 }
 
 /// Answers a request given as JSON with a response as JSON; `store` is the listener's own
@@ -156,6 +156,8 @@ fn call(store: &mut SessionStore, method: &str, raw: Json, session: Option<&str>
         "tangent" => json(api::tangent(&settings, &params(raw)?)?),
         "area" => json(api::area(&settings, &params(raw)?)?),
         "valueTable" => json(api::value_table(&settings, &params(raw)?)?),
+        "spline" => json(api::spline(&settings, &params(raw)?)?),
+        "intersections" => json(api::intersections(&settings, &params(raw)?)?),
         "linearSystem" => json(api::linear_system(&settings, &params(raw)?)?),
         "kirchhoff" => json(api::kirchhoff(&settings, &params(raw)?)?),
         "solveCircuit" => json(api::solve_circuit(&settings, &params(raw)?)?),
@@ -164,6 +166,7 @@ fn call(store: &mut SessionStore, method: &str, raw: Json, session: Option<&str>
         "constants" => json(api::constants(settings.language)),
         "conversionUnits" => json(api::conversion_units(settings.language)),
         "searchLibrary" => json(api::search_library(settings.language, &params(raw)?)),
+        "libraryIndex" => json(api::library_index(settings.language)),
         "getSettings" => json(api::get_settings(store)),
         "ping" => json(serde_json::json!({ "version": PROTOCOL_VERSION })),
         other => Err(error(format!("Unknown method '{other}'."))),
@@ -237,6 +240,7 @@ mod tests {
             ("constants", Json::Null),
             ("conversionUnits", Json::Null),
             ("searchLibrary", json!({ "query": "steff" })),
+            ("libraryIndex", Json::Null),
             ("getSettings", Json::Null),
             ("freeVariables", json!({ "latex": "a + b" })),
             ("solveFor", json!({ "latex": "2x = 4", "variable": "x" })),

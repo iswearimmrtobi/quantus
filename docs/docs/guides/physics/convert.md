@@ -17,6 +17,8 @@ $$
 
 ## Write the arrow
 
+- Type `->`: it becomes the arrow $\to$, which converts like `▶`. `\to`, `\rightarrow`,
+  `\longrightarrow` and the character `→` do too.
 - In the LaTeX source (<kbd>\\</kbd> or <kbd>Ctrl</kbd>+<kbd>L</kbd>), type `\blacktriangleright`,
   `\triangleright` or the character `▶` itself.
 - Or pick the unit in the **Convert** tab of the **Library** window (<kbd>Ctrl</kbd>+<kbd>K</kbd>):

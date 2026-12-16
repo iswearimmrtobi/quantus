@@ -40,6 +40,34 @@ export interface Calculation {
   unitLatex: string;
   /** The other ways to write the result, for the form switch; absent when there are none. */
   forms?: ResultForm[];
+  /** The bits of a Basis-N result; absent in the other modes. */
+  bits?: BitView;
+}
+
+/** What `quantus_core::basen::BitView` serialises to. */
+export interface BitView {
+  width: WordSize;
+  signed: boolean;
+  /** `'0'` and `'1'`, the most significant bit first. */
+  bits: string;
+  /** At 32 and 64 bits, the pattern read as a float. */
+  ieee?: IeeeView;
+}
+
+/** What `quantus_core::ieee754::IeeeView` serialises to. */
+export interface IeeeView {
+  sign: boolean;
+  exponentBits: string;
+  /** Without the bias; absent for infinity and NaN. */
+  exponent?: number | null;
+  mantissaBits: string;
+  class: 'normal' | 'subnormal' | 'zero' | 'infinity' | 'nan';
+  /** The exact value as LaTeX. */
+  exact: string;
+  /** The number typed into `f32(…)`/`f64(…)`, as LaTeX. */
+  typed?: string;
+  /** exact − typed, as LaTeX. */
+  error?: string;
 }
 
 export type FormKind =
@@ -55,7 +83,8 @@ export type FormKind =
   | 'dec'
   | 'hex'
   | 'bin'
-  | 'oct';
+  | 'oct'
+  | 'bits';
 
 /** What `quantus_core::forms::ResultForm` serialises to. */
 export interface ResultForm {
@@ -102,12 +131,19 @@ export interface UnitInfo {
   name: string;
 }
 
-/** A hit of the quick search: a unit goes in after `\blacktriangleright`, a constant as it is. */
+/**
+ * A hit of the quick search: a unit goes in after `\blacktriangleright`, a constant as it is, a
+ * function with its empty slots as placeholders, a prefix upright.
+ */
 export interface LibraryHit {
-  kind: 'constant' | 'unit';
+  kind: 'constant' | 'unit' | 'function' | 'prefix';
+  /** For a function the handheld's template with empty slots: `\sin()`, `\binom{}{}`. */
   latex: string;
   name: string;
-  /** The value with unit for a constant, the category for a unit. */
+  /**
+   * The value with unit for a constant and the power of ten for a prefix (LaTeX), the category
+   * for a unit or a function.
+   */
   detail: string;
 }
 
@@ -125,6 +161,7 @@ export interface SessionInfo {
 export interface ModeInputs {
   linear?: LinearSystemRequest | null;
   geometry?: GeometryRequest | null;
+  logic?: LogicRequest | null;
   [mode: string]: unknown;
 }
 
@@ -137,7 +174,7 @@ export interface HistoryEntry {
 
 /** One line of a solution block: an optional sentence and an equation. */
 export interface WriteupLine {
-  kind: 'law' | 'rearranged' | 'substituted' | 'result' | 'unitCheck';
+  kind: 'law' | 'rearranged' | 'substituted' | 'result' | 'unitCheck' | 'step' | 'figure';
   text?: string;
   latex: string;
 }
@@ -166,7 +203,12 @@ export type ElementKind =
   | 'voltageSource'
   | 'currentSource'
   | 'potentiometer'
-  | 'powerLoad';
+  | 'powerLoad'
+  | 'capacitor'
+  | 'inductor'
+  | 'impedance'
+  | 'acVoltageSource'
+  | 'acCurrentSource';
 
 /**
  * One element of a circuit as `CircuitRequest` takes it. Parameters are the text the user typed
@@ -180,6 +222,9 @@ export interface CircuitElement {
   b: number;
   wiper?: number;
   r?: string;
+  /** A resistor's rating instead of `r`: rated voltage and power, `R = U_N² / P_N`. */
+  ratedU?: string;
+  ratedP?: string;
   material?: string;
   length?: string;
   area?: string;
@@ -194,6 +239,15 @@ export interface CircuitElement {
   rTotal?: string;
   position?: string;
   p?: string;
+  /** A capacitor's capacitance. */
+  c?: string;
+  /** An inductor's inductance. */
+  l?: string;
+  /** An impedance, possibly complex: `3+4j`, `5\\angle 30°`. */
+  z?: string;
+  /** An AC source's frequency and phase; a plain phase is in degrees. */
+  f?: string;
+  phase?: string;
   x?: number;
   y?: number;
   rotation?: number;
@@ -207,7 +261,10 @@ export type ReverseParameter =
   | 'current'
   | 'power'
   | 'totalResistance'
-  | 'position';
+  | 'position'
+  | 'capacitance'
+  | 'inductance'
+  | 'frequency';
 
 export interface ReverseRequest {
   element: string;
@@ -240,10 +297,44 @@ export interface CircuitValue {
   unit: string | null;
   source: string | null;
   text: string | null;
+  /**
+   * The phase of a phasor in an AC circuit, LaTeX in degrees (`-45^{\\circ}`); `result` and
+   * `value` are then its magnitude. Left out in a DC circuit.
+   */
+  phase?: string | null;
+  /** The phase in degrees, in full precision, unformatted. */
+  phaseValue?: string | null;
+}
+
+/** An element at one frequency of a circuit with several; `reactive` is left out at 0 Hz. */
+export interface CircuitHarmonic {
+  frequency: CircuitValue;
+  voltage: CircuitValue;
+  current: CircuitValue;
+  power: CircuitValue;
+  reactive?: CircuitValue;
+}
+
+/** A standard value, and its deviation standard / given − 1 as a percentage (unit `%`). */
+export interface StandardValue {
+  value: CircuitValue;
+  deviation: CircuitValue;
+}
+
+/** The nearest standard value in each E series. */
+export interface CircuitStandard {
+  e12: StandardValue;
+  e24: StandardValue;
+  e96: StandardValue;
 }
 
 export interface CircuitResponse {
-  nodes: { id: number; voltage: CircuitValue }[];
+  nodes: {
+    id: number;
+    voltage: CircuitValue;
+    /** The voltage at each frequency, when there are several. */
+    harmonics?: { frequency: CircuitValue; voltage: CircuitValue }[];
+  }[];
   elements: {
     id: string;
     voltage: CircuitValue;
@@ -252,9 +343,59 @@ export interface CircuitResponse {
     /** Given, or U/I; `null` for a source. */
     resistance: CircuitValue | null;
     notes: string[];
+    /** Reactive power Q and apparent power S; left out in a DC circuit. */
+    reactive?: CircuitValue;
+    apparent?: CircuitValue;
+    /** U/I of a passive part, in an AC circuit with one frequency. */
+    impedance?: CircuitValue;
+    /** The values at each frequency, when there are several; the values above are then the totals. */
+    harmonics?: CircuitHarmonic[];
+    /** The standard values nearest to a given R, C or L; left out for every other part. */
+    standard?: CircuitStandard;
   }[];
   /** The parameter found; the values above are those with it. */
   reverse: { element: string; parameter: ReverseParameter; value: CircuitValue } | null;
+  /** The distinct frequencies of the sources, when there is AC. */
+  frequencies?: CircuitValue[];
+}
+
+/** What a sweep or a reverse solve looks at: a node's potential, or an element's U, I or P. */
+export type Measure = ReverseRequest['measure'];
+
+/** The frequency response H = output / input of a circuit, the input an AC source of 1 ∠ 0°. */
+export interface SweepRequest {
+  circuit: CircuitRequest;
+  /** The ID of an AC source; the other sources are switched off. */
+  input: string;
+  /** A node voltage, or the voltage or current of an element. */
+  output: Measure;
+  /** The range as typed, with its unit: `10Hz`, `1MHz`. */
+  from: string;
+  to: string;
+  /** Points per decade, 1 to 200. */
+  perDecade: number;
+}
+
+/** A cutoff (|H| 3 dB under its maximum) or a resonance, solved exactly at the calculator's precision. */
+export interface SweepMark {
+  kind: 'cutoff' | 'resonance';
+  frequency: CircuitValue;
+  /** |H| in dB. */
+  magnitude: CircuitValue;
+  /** φ in degrees. */
+  phase: CircuitValue;
+}
+
+/** The curve for plotting: `frequency` in Hz, `magnitude` = 20·log10|H| in dB, `phase` in degrees, unwrapped. */
+export interface SweepResponse {
+  frequency: number[];
+  magnitude: number[];
+  phase: number[];
+  /** In ascending order of frequency. */
+  marks: SweepMark[];
+  /** Q = f_0/B and B = f_hi − f_lo of the one resonance with a cutoff on each side. */
+  quality: CircuitValue | null;
+  bandwidth: CircuitValue | null;
 }
 
 /** A grid point, in grid steps. */
@@ -280,6 +421,53 @@ export interface KirchhoffRequest {
   precision?: number | null;
   /** The grid points of A and B: then the answer is the resistance between them. */
   terminals?: [GridPoint, GridPoint] | null;
+  /** The learner's own arrows and loops: the response's `learner` writes the rules in them. */
+  learner?: LearnerRequest | null;
+}
+
+/** An arrow beside a part or wire; `forward` if it points from terminal `a` to `b`. */
+export interface LearnerArrow {
+  id: string;
+  forward: boolean;
+}
+
+/** The learner's conventions: current and voltage arrows, voltages between two grid points, loops. */
+export interface LearnerRequest {
+  currents?: LearnerArrow[];
+  voltages?: LearnerArrow[];
+  spans?: { from: GridPoint; to: GridPoint; name: string }[];
+  /** A loop as the parts (and wires) around it and its turn on the screen. */
+  loops?: { members: string[]; clockwise: boolean }[];
+}
+
+/** `id`: the part for a loop term, the current for a junction term; `arrow`: drawn by the learner. */
+export interface LearnerTerm {
+  latex: string;
+  minus: boolean;
+  id: string;
+  arrow: boolean;
+}
+
+/** The quantity an arrow stands for, its value in the arrow's direction, or why it is not taken. */
+export interface LearnerArrowResult {
+  name: string;
+  branch: number | null;
+  value: CircuitValue | null;
+  error: string | null;
+}
+
+/** The rules in the learner's conventions (`quantus_core::kirchhoff::learner::LearnerResponse`). */
+export interface LearnerResult {
+  branches: { current: string; members: KirchhoffMember[]; arrows: number[]; conflict: boolean; value: CircuitValue | null }[];
+  currents: LearnerArrowResult[];
+  voltages: LearnerArrowResult[];
+  spans: LearnerArrowResult[];
+  junctions: { name: string; anchor: GridPoint; points: GridPoint[]; terms: LearnerTerm[]; latex: string; dropped: boolean }[];
+  loops: { members: KirchhoffMember[]; terms: LearnerTerm[]; latex: string; currents: string; independent: boolean; error: string | null }[];
+  /** Independent loops the circuit needs. */
+  needed: number;
+  independent: boolean;
+  enough: boolean;
 }
 
 /** A part in a branch or loop; `forward` if it is passed from `a` to `b`. */
@@ -288,6 +476,28 @@ export interface KirchhoffMember {
   /** A source's internal resistance, which has no part of its own on the canvas. */
   internal: boolean;
   forward: boolean;
+}
+
+/** What `quantus_core::api::EquationCheckRequest` takes: symbols and expressions in LaTeX. */
+export interface EquationCheckRequest {
+  equation: string;
+  /** The equations that hold; the typed one is right if it is one of them. */
+  expected: string[];
+  /** Quantities that stand for an expression: `U_{R1}` → `R_{1} I_{1}`. */
+  definitions?: Record<string, string>;
+  /** Known values in SI units without a unit, tried when the symbols alone do not match. */
+  values?: Record<string, string>;
+}
+
+/** What `quantus_core::api::EquationCheckResponse` serialises to. */
+export interface EquationCheck {
+  verdict: 'right' | 'noEquation' | 'unknownSymbols' | 'sign' | 'extra' | 'missing' | 'wrong';
+  /** The expected equation it is, or is closest to. */
+  expected: number | null;
+  /** The term that is off: as typed for `sign` and `extra`, as expected for `missing`. */
+  term: string | null;
+  /** Quantities none of the expected equations know. */
+  symbols: string[];
 }
 
 /** What `quantus_core::api::KirchhoffResponse` serialises to. */
@@ -310,6 +520,13 @@ export interface Kirchhoff {
   error: string | null;
   /** The resistance between A and B; each merge names the parts it stands for, in step order. */
   equivalent: { latex: string; resistance: CircuitValue; merges: MergeStep[] } | null;
+  /**
+   * With sources in the circuit, what it is between A and B: the open-circuit voltage, the
+   * resistance with the sources set to zero, and the short-circuit current from A to B.
+   */
+  source?: { voltage: CircuitValue; resistance: CircuitValue; current: CircuitValue; latex: string } | null;
+  /** For a request with `learner`. */
+  learner?: LearnerResult | null;
 }
 
 /**
@@ -336,8 +553,8 @@ export type GeometryShape =
   /** One typed line with its name: `A(1|2|3)`, `g: X = A + \lambda \vec{u}`, `E: 2x + y = 3`. */
   | { kind: 'typed'; latex: string };
 
-/** A named object; a typed one takes its name from the line. */
-export type GeometryObject = GeometryShape & { name?: string };
+/** A named object; a typed one takes its name from the line. A hidden one is built but not drawn. */
+export type GeometryObject = GeometryShape & { name?: string; hidden?: boolean };
 
 export type GeometryMeasure = 'length' | 'surface' | 'volume' | 'circumference' | 'area';
 export type PlaneForm = 'parameter' | 'normal' | 'coordinate';
@@ -381,30 +598,303 @@ export interface GeometryViewRequest {
   pitch: number;
   zoom: number;
   hatch?: boolean;
+  /** A task whose answer is drawn on top of the scene. */
+  task?: GeometryTask | null;
 }
 
 /** A point on the screen in view units, y up; the fitted box lies inside the unit circle. */
 export type ViewPoint = [number, number];
-export type ViewStroke = 'axis' | 'tick' | 'object' | 'hatch' | 'hidden';
+/** `result` is a line of a task's answer, `guide` its dashed helper line. */
+export type ViewStroke = 'axis' | 'tick' | 'object' | 'hatch' | 'hidden' | 'result' | 'guide';
 
-/** What `quantus_core::geometry::view::Primitive` serialises to; `object` indexes `objects`. */
+/**
+ * What `quantus_core::geometry::view::Primitive` serialises to; `object` indexes `objects`,
+ * `result` marks a part of a task's answer.
+ */
 export type ViewPrimitive =
-  | { kind: 'segment'; from: ViewPoint; to: ViewPoint; depth: number; stroke: ViewStroke; object: number | null }
-  | { kind: 'polygon'; points: ViewPoint[]; depth: number; object: number }
-  | { kind: 'marker'; at: ViewPoint; depth: number; object: number }
-  | { kind: 'label'; at: ViewPoint; depth: number; text: string; object: number | null };
+  | { kind: 'segment'; from: ViewPoint; to: ViewPoint; depth: number; stroke: ViewStroke; object: number | null; result?: boolean }
+  | { kind: 'polygon'; points: ViewPoint[]; depth: number; object: number; result?: boolean }
+  | { kind: 'marker'; at: ViewPoint; depth: number; object: number; result?: boolean }
+  | { kind: 'label'; at: ViewPoint; depth: number; text: string; object: number | null; result?: boolean };
 
 /** The scene drawn: far to near, then the labels. */
 export interface GeometryViewResponse {
   primitives: ViewPrimitive[];
-  /** The objects that could be drawn, in scene order; `name` as keyed (`P_1`, `a` for `\vec{a}`). */
-  objects: { name: string; kind: GeometryKind }[];
+  /**
+   * The objects that could be drawn, in scene order; `name` as keyed (`P_1`, `a` for `\vec{a}`),
+   * `index` the object's place in the scene (which also gives its colour). The figures of a
+   * task's answer follow, marked `result`, with their label as `name` and an index past the scene.
+   */
+  objects: { name: string; kind: GeometryKind | 'segment' | 'angle'; index: number; result?: boolean }[];
   camera: { yaw: number; pitch: number; zoom: number; centre: [number, number, number] };
   bounds: { min: [number, number, number]; max: [number, number, number] };
 }
 
+// ---- Logic mode (`quantus_core::logic::interface`).
+
+/** A row's value: 0, 1 or don't care. */
+export type LogicValue = '0' | '1' | '-';
+
+/** Where an output's function comes from; a table cell not filled is `null`. */
+export type LogicSource =
+  | { kind: 'circuit' }
+  | { kind: 'table'; values: (LogicValue | null)[] }
+  | { kind: 'expression'; latex: string }
+  | { kind: 'minterms'; latex: string };
+
+export interface LogicOutput {
+  /** A typed line that names its output overrides it. */
+  name?: string;
+  source: LogicSource;
+  /** The minimal DNF and KNF chosen among several. */
+  chosen?: number;
+  chosenKnf?: number;
+}
+
+export type GateType = 'and' | 'or' | 'not' | 'nand' | 'nor' | 'xor' | 'xnor' | 'buffer';
+
+/** An element of the circuit's netlist; an unconnected pin is `null`. */
+export type LogicElement = { id: string; inputs?: (number | null)[]; output?: number | null } & (
+  | { kind: 'input'; name: string }
+  | { kind: 'output'; name: string }
+  | { kind: 'constant'; value: boolean }
+  | { kind: 'gate'; gate: GateType }
+);
+
+export interface Netlist {
+  elements: LogicElement[];
+}
+
+export interface LogicScene {
+  /** The table's columns, the first the most significant bit. */
+  inputs: string[];
+  outputs: LogicOutput[];
+  circuit?: Netlist | null;
+  /** LaTeX times: t_pd for every gate, and per gate type. */
+  gateTimes?: { common?: string | null; perType?: { gate: GateType; time: string }[] };
+  /** The row the input switches are set to. */
+  row?: number;
+  /** The editor's own data, kept with the scene; the core does not read it. */
+  editor?: unknown;
+  /** The joint minimal DNF and KNF chosen among several. */
+  jointChosen?: number;
+  jointChosenKnf?: number;
+}
+
+/** `nand2` and `nor2`: gates of 2 inputs only; `nand` and `nor`: of any number. */
+export type DrawForm = 'dnf' | 'knf' | 'nand' | 'nand2' | 'nor' | 'nor2';
+
+export type LogicOperand =
+  | { kind: 'output'; name: string }
+  | { kind: 'circuit'; output: string }
+  | { kind: 'expression'; latex: string };
+
+/** A block drawn on the KV diagram: its rows, or a dragged rectangle. */
+export type KvBlock = number[] | { maps: number[]; col: number; row: number; width: number; height: number };
+
+export type LogicTask =
+  /** With `fromExpression`, a NAND or NOR form rewritten from the typed or traced expression. */
+  | { kind: 'draw'; form: DrawForm; output?: string | null; fromExpression?: boolean }
+  /** The typed or traced expression of `output` drawn gate by gate as it is written. */
+  | { kind: 'drawExpression'; output: string }
+  | { kind: 'equivalent'; first: LogicOperand; second: LogicOperand }
+  | { kind: 'checkBlocks'; output: string; form: 'dnf' | 'knf'; blocks: KvBlock[] }
+  | { kind: 'checkForm'; output: string; latex: string }
+  /** The drawn circuit laid out afresh, its gates and ids kept. */
+  | { kind: 'arrange' };
+
+export interface LogicRequest {
+  scene: LogicScene;
+  task?: LogicTask | null;
+  precision?: number | null;
+}
+
+/** A working at the detail setting and its `align*` block. */
+export interface Worked {
+  steps: Step[];
+  alignBlock: string;
+}
+
+export interface LogicError {
+  message: string;
+  /** The index in `outputs` of the output whose source has the error. */
+  output: number | null;
+  elements: string[];
+  rows: number[];
+}
+
+export interface LogicForm {
+  latex: string;
+  terms: { latex: string; pattern: string; rows: number[] }[];
+  cost: { terms: number; literals: number };
+}
+
+export interface GateFormResult {
+  kind: 'nand' | 'nor';
+  /** Only gates of 2 inputs; a form without wider gates is sent once, with this set. */
+  twoInput: boolean;
+  /** From the minimal DNF or KNF, or the given expression rewritten gate by gate. */
+  origin: 'minimal' | 'rewrite';
+  latex: string;
+  gates: number;
+  inputs: number;
+  levels: number;
+  worked: Worked;
+}
+
+export type KvEdge = 'top' | 'bottom' | 'left' | 'right';
+
+export interface KvBlockResult {
+  /** Index into the chosen form's terms. */
+  term: number;
+  latex: string;
+  cells: number[];
+  pieces: { map: number; col: number; row: number; width: number; height: number; open: { left: boolean; right: boolean; top: boolean; bottom: boolean } }[];
+}
+
+export interface Kmap {
+  columns: number;
+  rows: number;
+  maps: { map: number; x: number; y: number }[];
+  mapVars: string[];
+  colVars: string[];
+  rowVars: string[];
+  bars: { name: string; latex: string; edge: KvEdge; start: number; len: number; maps: boolean }[];
+  cells: { map: number; row: number; col: number; index: number; code: string; value: LogicValue }[];
+  blocks: KvBlockResult[];
+  knfBlocks: KvBlockResult[];
+  latex: string;
+  /** The diagram as a `tabular` with the bars, for Copy. */
+  tabular: string;
+}
+
+/** An output with every view of its function; without one (see `errors`) only name and source. */
+export interface LogicOutputResult {
+  name: string;
+  source: LogicSource['kind'];
+  table: LogicValue[];
+  tableWorked: Worked | null;
+  constant: string | null;
+  expression: { latex: string; worked: Worked } | null;
+  canonical: {
+    dnf: string;
+    knf: string;
+    sum: string;
+    product: string;
+    minterms: number[];
+    maxterms: number[];
+    dontCares: number[];
+    worked: Worked;
+  } | null;
+  minimal: {
+    dnf: LogicForm[];
+    knf: LogicForm[];
+    chosen: number;
+    chosenKnf: number;
+    worked: Worked;
+    knfWorked: Worked;
+    quineMcCluskey: Worked;
+  } | null;
+  kmap: Kmap | null;
+  /** NAND, NAND 2-input, NOR, NOR 2-input from the minimal forms, then the same rewritten from the expression. */
+  gateForms: GateFormResult[];
+}
+
+export interface LogicCircuitResult {
+  values: { net: number; value: boolean }[];
+  outputs: { name: string; levels: number; time: string | null; path: string[]; worked: Worked }[];
+  critical: string | null;
+  criticalPath: string[];
+  counts: { gate: GateType; count: number }[];
+  gates: number;
+  gateInputs: number;
+  levels: { id: string; level: number }[];
+  outOfDate: { output: string; rows: number[] }[];
+  warnings: LogicError[];
+}
+
+/** A grid point of the editor, in grid steps, `y` downwards. */
+export interface GridPoint {
+  x: number;
+  y: number;
+}
+
+export interface LogicTaskResult {
+  result: string[];
+  worked: Worked;
+  circuit: { netlist: Netlist; layout: { elements: { id: string; at: GridPoint }[]; wires: { from: GridPoint; to: GridPoint }[] } } | null;
+  equal: boolean | null;
+  minimal: boolean | null;
+  rows: number[];
+  /** `checkBlocks`: each block drawn, checked, and the 1s (0s) in no valid block. */
+  blocks: KvBlockCheck[];
+  uncovered: number[];
+  error: string | null;
+}
+
+/** A fault of a drawn block: wrong (`empty`, `size`, `shape`, `wrongValue`) or could be better (`grow`, `redundant`). */
+export interface KvFault {
+  kind: 'empty' | 'size' | 'shape' | 'wrongValue' | 'grow' | 'redundant';
+  text: string;
+  latex: string;
+}
+
+export interface KvBlockCheck {
+  cells: number[];
+  term: string | null;
+  valid: boolean;
+  faults: KvFault[];
+}
+
+/** The cost of a joint form: distinct terms, their literals, the inputs of the outputs' ORs (ANDs for the KNF). */
+export interface JointCost {
+  terms: number;
+  literals: number;
+  joins: number;
+}
+
+/** One joint minimal solution: its distinct terms (with the outputs, indexes into `JointResult.outputs`, that take each) and each output's form. */
+export interface JointForm {
+  terms: { latex: string; pattern: string; rows: number[]; outputs: number[] }[];
+  outputs: { name: string; latex: string; terms: number[] }[];
+  cost: JointCost;
+}
+
+export interface JointForms {
+  forms: JointForm[];
+  chosen: number;
+  worked: Worked | null;
+  /** Each output minimised alone, identical terms counted once. */
+  separate: JointCost | null;
+  error: string | null;
+}
+
+/** The joint minimisation of every output with a function, with two or more. */
+export interface JointResult {
+  outputs: string[];
+  /** Outputs left out because their source has an error. */
+  skipped: string[];
+  dnf: JointForms;
+  knf: JointForms;
+}
+
+/** What `quantus_core::api::LogicResponse` serialises to. */
+export interface LogicResponse {
+  inputs: string[];
+  outputs: LogicOutputResult[];
+  circuit: LogicCircuitResult | null;
+  task: LogicTaskResult | null;
+  /** The joint minimisation of the outputs, with two or more. */
+  joint: JointResult | null;
+  errors: LogicError[];
+  /** The truth table of every output as a `tabular`, for Copy; empty without one. */
+  tableLatex: string;
+}
+
 export type BinomialForm = 'auto' | 'expanded' | 'binomial';
-export type Mode = 'algebra' | 'physics' | 'imaginary' | 'electronics' | 'analysis' | 'linear' | 'kirchhoff' | 'baseN' | 'verify' | 'geometry';
+export type LogicSymbols = 'iec' | 'ansi';
+export type LogicNotation = 'logic' | 'technical';
+export type Mode = 'algebra' | 'physics' | 'imaginary' | 'electronics' | 'analysis' | 'linear' | 'kirchhoff' | 'baseN' | 'verify' | 'geometry' | 'logic';
 export type QuadraticFormula = 'auto' | 'pq' | 'abc';
 import type { Language } from './i18n';
 export type { Language };
@@ -434,6 +924,7 @@ export type NumberFormat =
 export type FractionForm = 'improper' | 'mixed';
 export type ComplexForm = 'rectangular' | 'polar';
 export type NumberBase = 'dec' | 'hex' | 'bin' | 'oct';
+export type WordSize = 8 | 16 | 32 | 64;
 
 /** What `quantus_core::settings::Settings` serialises to. */
 export interface Settings {
@@ -479,6 +970,47 @@ export interface Settings {
   complexForm: ComplexForm;
   /** The base the Basis-N mode reads and writes. */
   numberBase: NumberBase;
+  /** The width of the Basis-N word. */
+  wordSize: WordSize;
+  /** Whether Basis-N reads a word as two's complement rather than unsigned. */
+  signed: boolean;
+  /** The id of the colour theme (`themes/`), or `system` for light or dark as the system is set. */
+  theme: string;
+  /** The Logic mode's gate symbols. */
+  logicSymbols: LogicSymbols;
+  /** How the Logic mode writes expressions: A ∧ ¬B or A · B̄. */
+  logicNotation: LogicNotation;
+  /** Whether the truth table and the KV diagram show the 0s. */
+  logicZeros: boolean;
+}
+
+/** A theme on offer: built in, or a file in the user's themes folder. */
+export interface ThemeInfo {
+  id: string;
+  /** In the language of the settings. */
+  name: string;
+  dark: boolean;
+  builtIn: boolean;
+  /** Why the file cannot be used; such a theme cannot be chosen. */
+  error: string | null;
+  /** Keys of the file that were ignored. */
+  warnings: string[];
+}
+
+export interface Themes {
+  /** The folder of the user's themes. */
+  dir: string;
+  themes: ThemeInfo[];
+}
+
+/** The colours of a theme as CSS variables. */
+export interface ThemeColors {
+  /** The theme shown: the one asked for, or `dark` if that cannot be used. */
+  id: string;
+  dark: boolean;
+  vars: [string, string][];
+  /** Why the theme asked for is not shown. */
+  error: string | null;
 }
 
 /** A linear system as typed (`2x + y = 5; x - y = 1` or a `cases` block) or as the rows of `[A | b]`. */
@@ -534,7 +1066,8 @@ export type PointKind =
   | 'hole'
   | 'boundaryMax'
   | 'boundaryMin'
-  | 'tangent';
+  | 'tangent'
+  | 'intersection';
 
 export interface MarkedPoint {
   kind: PointKind;
@@ -563,6 +1096,26 @@ export interface PlotData {
   yMin: number;
   yMax: number;
   segments: Segment[];
+  /** The ends of a given domain or of the pieces: filled where they belong to f, hollow where not. */
+  ends: { x: number; y: number; closed: boolean }[];
+}
+
+/** What `quantus_core::api::IntersectionResponse` serialises to. */
+export interface IntersectionResult {
+  steps: Step[];
+  points: MarkedPoint[];
+  result: string;
+}
+
+/** How a curve through points ends, or that it is one polynomial. */
+export type SplineEnds = 'natural' | 'clamped' | 'polynomial';
+
+/** What `quantus_core::api::SplineResponse` serialises to. */
+export interface SplineResult {
+  /** The curve as a function to sketch: cases for a spline. */
+  function: string;
+  steps: Step[];
+  points: [number, number][];
 }
 
 /** What `quantus_core::api::AnalysisResponse` serialises to. */
@@ -574,6 +1127,8 @@ export interface Analysis {
   asymptotes: Asymptote[];
   period: string | null;
   plot: PlotData;
+  /** The parameters of a family (`a` of `f_a`); empty for one function. */
+  parameters: string[];
 }
 
 export interface Line {
@@ -595,7 +1150,8 @@ export interface AreaResult {
   steps: Step[];
   area: string;
   signed: string;
-  regions: { from: number; to: number; positive: boolean; segments: Segment[] }[];
+  /** `lower`: the other curve, for an area between two curves; empty down to the axis. */
+  regions: { from: number; to: number; positive: boolean; segments: Segment[]; lower: Segment[] }[];
 }
 
 export interface TableResult {
@@ -608,11 +1164,29 @@ export interface EngineInfo {
   precision: number;
 }
 
-/** An error the backend explained in words — [position] points into the input (F2). */
+/** A stretch of the input, in characters (code points, not UTF-16 units): `end` is exclusive. */
+export interface Span {
+  start: number;
+  end: number;
+}
+
+/**
+ * An error the backend explained in words — [position] points into the input (F2), [span] is
+ * the part of it the error is about, and [reason] the message without the position, for when
+ * the input shows the span.
+ */
 export class ApiError extends Error {
-  constructor(message: string, readonly position: number | null = null) {
+  readonly reason: string;
+
+  constructor(
+    message: string,
+    readonly position: number | null = null,
+    readonly span: Span | null = null,
+    reason?: string,
+  ) {
     super(message);
     this.name = 'ApiError';
+    this.reason = reason || message;
   }
 }
 
@@ -627,15 +1201,42 @@ export function setSessionId(id: string): void {
 interface ErrorPayload {
   error?: string;
   position?: number | null;
+  span?: Span | null;
+  reason?: string;
+}
+
+/** As `inShell` in `shell.ts`, which imports this module. */
+const inShell = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+/**
+ * In a plain browser, the web dev mode (`npm run web`): the same command over HTTP to
+ * `quantus-web`, which Vite forwards `/api` to. A failure there carries the same payload as one
+ * from `invoke`.
+ */
+async function overHttp<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  const notRunning = 'The engine server is not running (npm run web).';
+  const response = await fetch(`/api/${command}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(args ?? {}),
+  }).catch(() => {
+    throw notRunning;
+  });
+  // Vite answers with an empty error of its own when it cannot reach the server.
+  const body: unknown = await response.json().catch(() => {
+    throw notRunning;
+  });
+  if (!response.ok) throw body;
+  return body as T;
 }
 
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   try {
-    return await invoke<T>(command, args);
+    return inShell ? await invoke<T>(command, args) : await overHttp<T>(command, args);
   } catch (failure) {
     if (typeof failure === 'object' && failure !== null && 'error' in failure) {
-      const { error, position } = failure as ErrorPayload;
-      throw new ApiError(error ?? 'Unknown error.', position ?? null);
+      const { error, position, span, reason } = failure as ErrorPayload;
+      throw new ApiError(error ?? 'Unknown error.', position ?? null, span ?? null, reason);
     }
     throw new ApiError(String(failure));
   }
@@ -697,34 +1298,74 @@ export const api = {
 
   solveCircuit: (request: CircuitRequest) => call<CircuitResponse>('solve_circuit', { request }),
 
+  /** The frequency response of a circuit: the Bode curve and its marks. */
+  sweepCircuit: (request: SweepRequest) => call<SweepResponse>('sweep_circuit', { request }),
+
   /** A resistor network by the junction and loop rules, with all the working. */
   solveKirchhoff: (request: KirchhoffRequest) => call<Kirchhoff>('solve_kirchhoff', { request }),
+
+  /** Whether a typed equation is one of the equations that hold, or the term that is off. */
+  checkEquation: (request: EquationCheckRequest) => call<EquationCheck>('check_equation', { request }),
 
   /** Builds a Geometry scene and answers its task, with the steps at the detail setting. */
   geometry: (request: GeometryRequest) => call<Geometry>('geometry', { request }),
   /** The scene projected for the 3D view. */
   geometryView: (request: GeometryViewRequest) => call<GeometryViewResponse>('geometry_view', { request }),
 
+  /** A Logic scene worked out, and its task answered (`quantus_core::api::logic`). */
+  logic: (request: LogicRequest) => call<LogicResponse>('logic', { request }),
+
   /** Reads a circuit file; a broken one is an `ApiError` and nothing is returned. */
   loadCircuit: (path: string) => call<unknown>('load_circuit', { path }),
 
   saveCircuit: (path: string, circuit: unknown) => call<void>('save_circuit', { path, circuit }),
 
-  /** The curve sketch; the variable is read off the input (`f(t) = …`). */
-  analyze: (latex: string) => call<Analysis>('analyze', { request: { latex } }),
+  /** Reads a Logic scene file (`.quantus-logic.json`); a broken one is an `ApiError`. */
+  loadLogic: (path: string) => call<LogicScene>('load_logic', { path }),
+  saveLogic: (path: string, scene: LogicScene) => call<void>('save_logic', { path, scene }),
+
+  /** Writes a file the frontend made (a picture, a scene) to a path from the save dialog. */
+  saveFile: (path: string, bytes: Uint8Array) => call<void>('save_file', { path, bytes: Array.from(bytes) }),
+
+  /** The curve sketch; the variable is read off the input (`f(t) = …`). `domain` restricts it (`[0, 3]`, `x > 0`). */
+  /** `parameters`: values for a family's parameters, for one member of it. */
+  analyze: (latex: string, domain: string | null = null, definitions: string[] = [], parameters: Record<string, string> = {}) =>
+    call<Analysis>('analyze', { request: { latex, domain, definitions, parameters } }),
 
   /** Fresh curve segments for a panned or zoomed view; the y-range is for clipping. */
-  sampleFunction: (latex: string, view: { xMin: number; xMax: number; yMin: number; yMax: number }, samples: number) =>
-    call<{ segments: Segment[] }>('sample_function', { request: { latex, ...view, samples } }),
+  sampleFunction: (
+    latex: string,
+    view: { xMin: number; xMax: number; yMin: number; yMax: number },
+    samples: number,
+    domain: string | null = null,
+    definitions: string[] = [],
+    parameters: Record<string, string> = {},
+  ) => call<{ segments: Segment[] }>('sample_function', { request: { latex, domain, definitions, parameters, ...view, samples } }),
 
-  tangent: (latex: string, x0: string) => call<TangentResult>('tangent', { request: { latex, x0 } }),
+  tangent: (latex: string, x0: string, domain: string | null = null, definitions: string[] = [], parameters: Record<string, string> = {}) =>
+    call<TangentResult>('tangent', { request: { latex, domain, definitions, parameters, x0 } }),
 
   /** Without bounds, the area between the outermost zeros. */
-  areaUnderCurve: (latex: string, from: string | null, to: string | null) =>
-    call<AreaResult>('area_under_curve', { request: { latex, from, to } }),
+  areaUnderCurve: (
+    latex: string,
+    from: string | null,
+    to: string | null,
+    domain: string | null = null,
+    definitions: string[] = [],
+    other: string | null = null,
+    parameters: Record<string, string> = {},
+  ) => call<AreaResult>('area_under_curve', { request: { latex, domain, definitions, parameters, other, from, to } }),
 
-  valueTable: (latex: string, from: string, to: string, step: string) =>
-    call<TableResult>('value_table', { request: { latex, from, to, step } }),
+  /** Where the analysed function meets another; both may use `definitions`. */
+  intersections: (latex: string, other: string, definitions: string[] = []) =>
+    call<IntersectionResult>('intersections', { request: { latex, other, definitions } }),
+
+  /** The spline (`natural`, `clamped` with end slopes) or the polynomial (`polynomial`) through points. */
+  spline: (points: string, ends: SplineEnds, startSlope: string | null = null, endSlope: string | null = null) =>
+    call<SplineResult>('spline', { request: { points, ends, startSlope, endSlope } }),
+
+  valueTable: (latex: string, from: string, to: string, step: string, domain: string | null = null, definitions: string[] = [], parameters: Record<string, string> = {}) =>
+    call<TableResult>('value_table', { request: { latex, domain, definitions, parameters, from, to, step } }),
 
   /** Solves a linear system; it uses no session variables. */
   solveLinearSystem: (request: LinearSystemRequest) => call<LinearSystem>('solve_linear_system', { request }),
@@ -740,4 +1381,11 @@ export const api = {
 
   /** Checks and saves; returns what the engine now uses. */
   saveSettings: (settings: Settings) => call<Settings>('set_settings', { settings }),
+
+  /** Every theme, read again from the themes folder. */
+  themes: () => call<Themes>('themes'),
+
+  theme: (id: string) => call<ThemeColors>('theme', { id }),
+
+  openThemesFolder: () => call<void>('open_themes_folder'),
 };

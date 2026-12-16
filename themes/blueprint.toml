@@ -1,0 +1,60 @@
+# White and pale cyan lines on deep blueprint blue.
+
+name = { en = "Blueprint", de = "Blaupause" }
+
+[colors]
+background = "#0e3766"
+surface = "#12406f"
+surface-raised = "#174a7c"
+surface-hover = "#1c5588"
+hairline = "#2a5f93"
+hairline-strong = "#4a7fb2"
+text = "#f2f7ff"
+text-muted = "#a9c6e6"
+text-faint = "#6f93bb"
+primary = "#8fd3ff"
+primary-dim = "#1f5687"
+accent = "#ffffff"
+accent-dim = "#2a6194"
+danger = "#ffb38a"
+glow = "#8fd3ff30"
+overlay = "#06182e66"
+overlay-strong = "#06182eaa"
+point-zero = "#9ff0d0"
+point-y-intercept = "#8fd3ff"
+point-max = "#ffb38a"
+point-min = "#c8d8ff"
+point-inflection = "#ffe28a"
+point-saddle = "#ffffff"
+geometry-0 = "#ffffff"
+geometry-1 = "#8fd3ff"
+geometry-2 = "#ffe28a"
+geometry-3 = "#9ff0d0"
+geometry-4 = "#ffb38a"
+geometry-5 = "#c8b8ff"
+geometry-6 = "#ff9fbf"
+geometry-7 = "#d0f08a"
+
+[handheld]
+result = "#8fd3ff"
+error = "#ffb38a"
+shift = "#ffe28a"
+alpha = "#9ff0d0"
+unit = "#c8d8ff"
+# One pair per mode tile, in the order of the mode menu: the tile, and the chosen tile.
+tiles = [
+    ["#2e6b61", "#3d8f81"],
+    ["#2e566b", "#3d738f"],
+    ["#2e376b", "#3d498f"],
+    ["#2e6b67", "#3d8f8a"],
+    ["#2e506b", "#3d6a8f"],
+    ["#2e306b", "#3d408f"],
+    ["#2e696b", "#3d8c8f"],
+    ["#2e496b", "#3d628f"],
+    ["#322e6b", "#423d8f"],
+    ["#2e626b", "#3d838f"],
+    ["#2e436b", "#3d598f"],
+    ["#444059", "#5b5676"],
+    ["#2e5c6b", "#3d7b8f"],
+    ["#3a435f", "#4e597e"],
+]

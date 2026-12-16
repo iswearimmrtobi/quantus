@@ -1,0 +1,60 @@
+# Neutral grey without any tint and one blue accent, for those who find purple too much.
+
+name = { en = "Graphite", de = "Graphit" }
+
+[colors]
+background = "#18181a"
+surface = "#1f1f22"
+surface-raised = "#27272b"
+surface-hover = "#2f2f34"
+hairline = "#333338"
+hairline-strong = "#48484f"
+text = "#ececee"
+text-muted = "#a0a0a8"
+text-faint = "#5f5f66"
+primary = "#5aa0ff"
+primary-dim = "#1f3a5e"
+accent = "#8cc0ff"
+accent-dim = "#2a3d55"
+danger = "#ff7a7a"
+glow = "#5aa0ff25"
+overlay = "#0a0a0b59"
+overlay-strong = "#0a0a0b99"
+point-zero = "#5ad0a0"
+point-y-intercept = "#5aa0ff"
+point-max = "#ff7a7a"
+point-min = "#b0b0ff"
+point-inflection = "#8cc0ff"
+point-saddle = "#ffd27f"
+geometry-0 = "#5aa0ff"
+geometry-1 = "#5ad0a0"
+geometry-2 = "#ff7a7a"
+geometry-3 = "#ffd27f"
+geometry-4 = "#b0b0ff"
+geometry-5 = "#ececee"
+geometry-6 = "#f0a070"
+geometry-7 = "#8cc0ff"
+
+[handheld]
+result = "#8cc0ff"
+error = "#ff7a7a"
+shift = "#ffd27f"
+alpha = "#5ad0a0"
+unit = "#5aa0ff"
+# One pair per mode tile, in the order of the mode menu: the tile, and the chosen tile.
+tiles = [
+    ["#463f50", "#5f556d"], # purple
+    ["#3f4350", "#555b6d"], # blue
+    ["#3f4d50", "#55696d"], # teal
+    ["#3f5049", "#556d63"], # green
+    ["#4c503f", "#676d55"], # olive
+    ["#504a3f", "#6d6555"], # amber
+    ["#50433f", "#6d5b55"], # rust
+    ["#503f42", "#6d5559"], # red
+    ["#503f4d", "#6d5569"], # plum
+    ["#3f3f50", "#55556d"], # indigo
+    ["#3f4950", "#55636d"], # steel
+    ["#44464b", "#5c5f66"], # slate
+    ["#42503f", "#596d55"], # moss
+    ["#4a424d", "#645a68"], # mauve
+]

@@ -3,7 +3,7 @@
 //! wait for the engine or the firmware is noted there.
 
 use crate::app::Mode;
-use crate::backend::Catalogue;
+use crate::backend::{Catalogue, Item};
 use crate::menu::{opt, Action, Entry, Info, Kind, Opt, Page, TimeField, ON_OFF};
 use crate::settings::Setting as S;
 use crate::text::{same, tx, Lang, Text};
@@ -161,9 +161,13 @@ static DEVICE: Page = Page {
         entry(tx!("hui.tree.brightness"), Kind::Number(S::Brightness, 1, 10)),
         entry(
             tx!("hui.tree.font_size"),
-            Kind::Choice(S::FontSize, &[opt(same("Normal"), 0), opt(tx!("hui.tree.small"), 1)]),
+            Kind::Choice(
+                S::FontSize,
+                &[opt(tx!("hui.tree.small"), 0), opt(tx!("hui.tree.medium"), 1), opt(tx!("hui.tree.large"), 2)],
+            ),
         ),
         entry(tx!("hui.tree.wallpaper"), Kind::Page(&WALLPAPER)),
+        entry(tx!("hui.tree.theme"), Kind::Themes),
         entry(tx!("hui.tree.storage"), Kind::Storage),
         entry(
             tx!("hui.tree.auto_power_off"),
@@ -289,6 +293,20 @@ static BLUETOOTH: Page = Page {
 
 /// The Sitzungen tile of MODE (§6). Renaming, duplicating and deleting act on the open session;
 /// the backend keeps them, on the SD card when there is one.
+/// The list of apps, which the app fills in: a page with no entries of its own.
+pub static APPS: Page = Page { title: tx!("hui.app.apps"), entries: &[] };
+
+/// OPTN inside an app: the hui's, which the app cannot change (apps.md §2).
+pub static APP_MENU: Page = Page {
+    title: crate::text::APP_MENU,
+    entries: &[
+        entry(crate::text::APP_INFO, Kind::Do(Action::AppInfo)),
+        entry(tx!("hui.apps.restart"), Kind::Do(Action::AppRestart)),
+        entry(crate::text::APP_DELETE_DATA, Kind::Confirm(Action::AppDeleteData)),
+        entry(tx!("hui.apps.quit"), Kind::Do(Action::AppQuit)),
+    ],
+};
+
 pub static SESSIONS: Page = Page {
     title: tx!("hui.tree.sessions"),
     entries: &[
@@ -311,6 +329,76 @@ const fn group(label: Text, page: &'static Page) -> Entry {
     entry(label, Kind::Page(page))
 }
 
+/// Every entry of a mode's OPTN menu that inserts something, by name: the CATALOG.
+pub fn functions(mode: Mode, lang: Lang) -> Vec<Item> {
+    fn walk(page: &Page, lang: Lang, items: &mut Vec<Item>) {
+        for entry in page.entries {
+            match &entry.kind {
+                Kind::Page(page) => walk(page, lang, items),
+                Kind::Insert(latex) => items.push(Item { name: entry.label.get(lang).to_string(), latex: latex.to_string() }),
+                _ => {}
+            }
+        }
+    }
+    let mut items = Vec::new();
+    walk(optn(mode), lang, &mut items);
+    items.sort_by_cached_key(|item| item.name.to_lowercase());
+    items.dedup_by(|a, b| a.name == b.name);
+    items
+}
+
+/// The menu a search hit lives in: SETUP or the mode's OPTN.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Root {
+    Setup,
+    Optn,
+}
+
+impl Root {
+    pub fn page(self, mode: Mode) -> &'static Page {
+        match self {
+            Root::Setup => &SETUP,
+            Root::Optn => optn(mode),
+        }
+    }
+}
+
+/// An entry of SETUP or of a mode's OPTN, with the way to it: the index on each page from the
+/// root's, the last one the entry's own.
+#[derive(Clone, Debug)]
+pub struct Place {
+    pub entry: &'static Entry,
+    /// The title of the page it stands on.
+    pub parent: Text,
+    pub root: Root,
+    pub path: Vec<usize>,
+}
+
+/// Every entry of SETUP and of `mode`'s OPTN, for the search in CATALOG; a page reached twice
+/// is listed once.
+pub fn places(mode: Mode) -> Vec<Place> {
+    fn walk(page: &'static Page, root: Root, path: &mut Vec<usize>, seen: &mut Vec<*const Page>, places: &mut Vec<Place>) {
+        if seen.contains(&(page as *const Page)) {
+            return;
+        }
+        seen.push(page);
+        for (index, entry) in page.entries.iter().enumerate() {
+            path.push(index);
+            places.push(Place { entry, parent: page.title, root, path: path.clone() });
+            if let Kind::Page(sub) = &entry.kind {
+                walk(sub, root, path, seen, places);
+            }
+            path.pop();
+        }
+    }
+    let mut places = Vec::new();
+    let mut seen = Vec::new();
+    for root in [Root::Setup, Root::Optn] {
+        walk(root.page(mode), root, &mut Vec::new(), &mut seen, &mut places);
+    }
+    places
+}
+
 /// The OPTN page of a mode.
 pub fn optn(mode: Mode) -> &'static Page {
     match mode {
@@ -325,8 +413,8 @@ pub fn optn(mode: Mode) -> &'static Page {
         Mode::Statistics => &OPTN_STATISTICS,
         Mode::Distributions => &OPTN_DISTRIBUTIONS,
         Mode::Verify => &OPTN_VERIFY,
-        // The tile opens the sessions menu; OPTN never sees it as the mode.
-        Mode::Sessions => &OPTN_PHYSICS,
+        // The tiles open their menus; OPTN never sees them as the mode.
+        Mode::Sessions | Mode::Apps | Mode::Setup => &OPTN_PHYSICS,
     }
 }
 
@@ -341,7 +429,7 @@ static ANALYSIS: Page = Page {
     title: same("Analysis"),
     entries: &[
         ins(tx!("hui.tree.integral"), r"\int_{}^{}"),
-        ins(tx!("hui.tree.derivative"), r"\frac{d}{dx}"),
+        ins(tx!("hui.tree.derivative"), crate::layer::DERIVATIVE),
         ins(tx!("hui.tree.sum"), r"\sum_{}^{}"),
         ins(tx!("hui.tree.product"), r"\prod_{}^{}"),
         ins(tx!("hui.tree.lim_limit"), r"\lim_{x\to}"),
@@ -626,7 +714,14 @@ static OPTN_BASE_N: Page = Page {
             tx!("hui.tree.base"),
             Kind::Choice(S::NumberBase, &[opt(same("DEC"), 0), opt(same("HEX"), 1), opt(same("BIN"), 2), opt(same("OCT"), 3)]),
         ),
+        entry(
+            tx!("hui.tree.word_size"),
+            Kind::Choice(S::WordSize, &[opt(same("8 Bit"), 0), opt(same("16 Bit"), 1), opt(same("32 Bit"), 2), opt(same("64 Bit"), 3)]),
+        ),
+        entry(tx!("hui.tree.signedness"), Kind::Choice(S::Signedness, &[opt(tx!("hui.tree.signed"), 0), opt(tx!("hui.tree.unsigned"), 1)])),
         group(tx!("hui.tree.prefixes_d_h_b_o"), &BASE_PREFIXES),
+        group(tx!("hui.tree.shift_rotate"), &BASE_SHIFTS),
+        group(same("IEEE 754"), &BASE_FLOATS),
         ins(same("and"), r"\operatorname{and}"),
         ins(same("or"), r"\operatorname{or}"),
         ins(same("xor"), r"\operatorname{xor}"),
@@ -634,6 +729,24 @@ static OPTN_BASE_N: Page = Page {
         ins(same("Not"), r"\operatorname{Not}()"),
         ins(same("Neg"), r"\operatorname{Neg}()"),
     ],
+};
+
+static BASE_SHIFTS: Page = Page {
+    title: tx!("hui.tree.shift_rotate"),
+    entries: &[
+        ins(same("<<"), "<<"),
+        ins(same(">>"), ">>"),
+        ins(same("shl"), r"\operatorname{shl}(;)"),
+        ins(same("shr"), r"\operatorname{shr}(;)"),
+        ins(same("sar"), r"\operatorname{sar}(;)"),
+        ins(same("rol"), r"\operatorname{rol}(;)"),
+        ins(same("ror"), r"\operatorname{ror}(;)"),
+    ],
+};
+
+static BASE_FLOATS: Page = Page {
+    title: same("IEEE 754"),
+    entries: &[ins(same("f32 (32 Bit)"), r"\operatorname{f32}()"), ins(same("f64 (64 Bit)"), r"\operatorname{f64}()")],
 };
 
 static BASE_PREFIXES: Page = Page {
@@ -702,3 +815,105 @@ static OPTN_VERIFY: Page = Page {
         ins(same("≥"), r"\ge "),
     ],
 };
+
+// The soft keys (design/handheld-menus.md §7.4.1): the mode's OPTN commands, one press each.
+// Physik's units and the result forms are made by `crate::soft`.
+
+/// A soft key: its short label, LaTeX as the strip draws it, and what it does, as OPTN does it.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Soft {
+    pub label: Text,
+    pub entry: Entry,
+}
+
+const fn soft(label: Text, entry: Entry) -> Soft {
+    Soft { label, entry }
+}
+
+/// A soft key that inserts `latex`, labelled with `label`.
+const fn soft_ins(label: &'static str, latex: &'static str) -> Soft {
+    soft(same(label), ins(same(label), latex))
+}
+
+/// What a soft key's command opens over: a message or a list, which closes back to the input.
+pub static SOFT_PAGE: Page = Page { title: same(""), entries: &[] };
+
+/// The soft keys of a mode while its input is typed; Physik's are its units.
+pub fn soft_keys(mode: Mode) -> &'static [Soft] {
+    match mode {
+        Mode::Algebra => &SOFT_ALGEBRA,
+        Mode::Imaginary => &SOFT_COMPLEX,
+        Mode::Analysis => &SOFT_ANALYSIS,
+        Mode::Matrix => &SOFT_MATRIX,
+        Mode::BaseN => &SOFT_BASE_N,
+        Mode::Verify => &SOFT_VERIFY,
+        _ => &[],
+    }
+}
+
+pub static SOFT_ALGEBRA: [Soft; 12] = [
+    soft_ins(";", ";"),
+    soft_ins("∫", r"\int_{}^{}"),
+    soft_ins("d/dx", crate::layer::DERIVATIVE),
+    soft_ins("Σ", r"\sum_{}^{}"),
+    soft_ins("Π", r"\prod_{}^{}"),
+    soft_ins("lim", r"\lim_{x\to}"),
+    soft_ins("nCr", r"\binom{}{}"),
+    soft_ins("|x|", "||"),
+    soft_ins("x!", "!"),
+    soft(tx!("hui.tree.gcd"), ins(tx!("hui.tree.gcd"), r"\operatorname{ggT}(;)")),
+    soft(tx!("hui.tree.lcm"), ins(tx!("hui.tree.lcm"), r"\operatorname{kgV}(;)")),
+    soft_ins("mod", r"\bmod "),
+];
+
+/// Komplex: the parts of a number, then the forms a result is shown in (they wait for the engine).
+pub static SOFT_COMPLEX: [Soft; 8] = [
+    soft_ins("arg", r"\arg()"),
+    soft(tx!("hui.soft.conjugate"), pending(tx!("hui.tree.conjugate"))),
+    soft_ins("Re", r"\Re()"),
+    soft_ins("Im", r"\Im()"),
+    soft_ins("|z|", "||"),
+    soft(same(r"\blacktriangleright r\angle\theta"), pending(tx!("hui.tree.polar_form"))),
+    soft(same(r"\blacktriangleright a+bi"), pending(tx!("hui.tree.bi"))),
+    soft(same(r"\angle"), pending(tx!("hui.tree.angle_input"))),
+];
+
+/// Kurvendiskussion: the pages of the last sketch and the three tasks, then two templates.
+pub static SOFT_ANALYSIS: [Soft; 6] = [
+    soft(tx!("hui.soft.sections"), entry(tx!("hui.tree.sections"), Kind::Sections)),
+    soft(tx!("hui.soft.tangent"), entry(tx!("hui.tree.tangent_normal"), Kind::Do(Action::TangentForm))),
+    soft(tx!("hui.tree.area"), entry(tx!("hui.tree.area"), Kind::Do(Action::AreaForm))),
+    soft(tx!("hui.soft.table"), entry(tx!("hui.tree.table"), Kind::Do(Action::PointsForm))),
+    soft_ins("d/dx", crate::layer::DERIVATIVE),
+    soft_ins("∫", r"\int_{}^{}"),
+];
+
+pub static SOFT_MATRIX: [Soft; 8] = [
+    soft(tx!("hui.soft.define"), entry(tx!("hui.tree.define"), Kind::Do(Action::DefineMatrix))),
+    soft(tx!("hui.soft.edit"), entry(tx!("hui.tree.edit"), Kind::Do(Action::EditMatrix))),
+    soft_ins("det", r"\det "),
+    soft(same("A^{T}"), ins(tx!("hui.tree.transpose"), "^{T}")),
+    soft(same("A^{-1}"), ins(tx!("hui.tree.inverse"), "^{-1}")),
+    soft(tx!("hui.soft.identity"), ins(tx!("hui.tree.identity"), r"\operatorname{Identity}()")),
+    soft_ins("REF", r"\operatorname{ref}()"),
+    soft_ins("RREF", r"\operatorname{rref}()"),
+];
+
+/// Basis-N: the logic; the four bases come first, from `crate::soft`.
+pub static SOFT_BASE_N: [Soft; 6] = [
+    soft_ins("and", r"\operatorname{and}"),
+    soft_ins("or", r"\operatorname{or}"),
+    soft_ins("xor", r"\operatorname{xor}"),
+    soft_ins("xnor", r"\operatorname{xnor}"),
+    soft_ins("Not", r"\operatorname{Not}()"),
+    soft_ins("Neg", r"\operatorname{Neg}()"),
+];
+
+pub static SOFT_VERIFY: [Soft; 6] = [
+    soft_ins("=", "="),
+    soft_ins("≠", r"\neq "),
+    soft_ins("<", "<"),
+    soft_ins(">", ">"),
+    soft_ins("≤", r"\le "),
+    soft_ins("≥", r"\ge "),
+];

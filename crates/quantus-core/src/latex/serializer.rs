@@ -288,6 +288,9 @@ fn text(node: &Node, mode: SerializerMode) -> String {
             expression_with_mode(upper, mode),
             expression_with_mode(body, mode)
         ),
+        Node::Antiderivative { variable, body, .. } => {
+            format!("\\int {} \\,d{variable}", expression_with_mode(body, mode))
+        }
         Node::Limit { variable, target, body, side, .. } => {
             let side = match side {
                 1 => "^{+}",
@@ -500,7 +503,7 @@ fn precedence(node: &Node) -> u8 {
         Node::Call { name, .. } if name == "cross" => PRECEDENCE_MULTIPLICATIVE,
         Node::Negation { .. } => PRECEDENCE_ADDITIVE,
         // Their bodies reach as far right as a term, so they need brackets as a factor.
-        Node::Sum { .. } | Node::Integral { .. } | Node::Limit { .. } | Node::Derivative { at: None, .. } => {
+        Node::Sum { .. } | Node::Integral { .. } | Node::Antiderivative { .. } | Node::Limit { .. } | Node::Derivative { at: None, .. } => {
             PRECEDENCE_ADDITIVE
         }
         Node::Power { .. } => PRECEDENCE_POWER,
@@ -532,6 +535,20 @@ fn derivative_operator(variable: &str, partial: bool) -> String {
     } else {
         format!("\\frac{{d}}{{d{variable}}}")
     }
+}
+
+/// The coordinates of a point, `(1|2|3)`.
+fn coordinate_list(coordinates: &[Node], mode: SerializerMode) -> String {
+    bar_point(coordinates.iter().map(|c| expression_with_mode(c, mode)))
+}
+
+/// Coordinates in school notation, `(4|0|{-1})`. A bar is an ordinary symbol to TeX, so a minus
+/// after it would be set as a subtraction, `(4|0| − 1)`; in braces it is a sign. After the
+/// opening bracket a minus is a sign anyway.
+pub(crate) fn bar_point(entries: impl IntoIterator<Item = String>) -> String {
+    let entries: Vec<String> =
+        entries.into_iter().enumerate().map(|(i, e)| if i > 0 && e.starts_with('-') { format!("{{{e}}}") } else { e }).collect();
+    format!("({})", entries.join("|"))
 }
 
 #[cfg(test)]
@@ -614,9 +631,4 @@ mod tests {
         assert_eq!(round_trip("e \\cdot i"), "e \\cdot i");
         assert_eq!(round_trip("2 \\cdot \\pi"), "2 \\cdot \\pi");
     }
-}
-
-/// The coordinates of a point, `(1|2|3)`.
-fn coordinate_list(coordinates: &[Node], mode: SerializerMode) -> String {
-    format!("({})", coordinates.iter().map(|c| expression_with_mode(c, mode)).collect::<Vec<_>>().join("|"))
 }

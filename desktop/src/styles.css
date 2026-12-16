@@ -3,9 +3,13 @@
  * work offline), MathLive as the input widget, KaTeX for everything static.
  */
 
+/*
+ * The colours are those of the dark theme (themes/dark.toml), so nothing flashes before the theme is loaded;
+ * src/theme.ts then sets every one of them from the chosen theme. A new colour needs a key in quantus-themes.
+ */
 :root {
   color-scheme: dark;
-  --bg: #17161d;
+  --background: #17161d;
   --surface: #1e1d27;
   --surface-raised: #262532;
   --surface-hover: #2d2b3a;
@@ -14,14 +18,17 @@
   --text: #edebf3;
   --text-muted: #8b87a3;
   --text-faint: #55506a;
-  --cyan: #9186e8;
-  --cyan-dim: #423a63;
-  --amber: #d8a9ff;
-  --amber-dim: #4e3c63;
+  --primary: #9186e8;
+  --primary-dim: #423a63;
+  --accent: #d8a9ff;
+  --accent-dim: #4e3c63;
   --danger: #ff8fa8;
+  /* The glow behind a result, and the shade behind dialogs. */
+  --glow: #d8a9ff38;
+  --overlay: #0a090e59;
+  --overlay-strong: #0a090e99;
   /* The analysis graph: asymptotes, tangent and normal, and one colour per kind of point. */
   --muted: var(--text-muted);
-  --accent: var(--amber);
   --point-zero: #7fd1b9;
   --point-y-intercept: #8fb8ff;
   --point-max: #ff8fa8;
@@ -30,6 +37,7 @@
   --point-saddle: #ffd27f;
   --point-hole: var(--text);
   --point-tangent: var(--accent);
+  --point-intersection: #f0a070;
   /* The objects of the Geometry view, one colour each in scene order. */
   --geometry-0: #9186e8;
   --geometry-1: #7fd1b9;
@@ -54,19 +62,19 @@ html,
 body {
   min-height: 100%;
   margin: 0;
-  background: var(--bg);
+  background: var(--background);
   color: var(--text);
   font-family: var(--sans);
   overflow: hidden;
 }
 
 ::selection {
-  background: var(--cyan-dim);
+  background: var(--primary-dim);
   color: var(--text);
 }
 
 :focus-visible {
-  outline: 1.5px solid var(--cyan);
+  outline: 1.5px solid var(--primary);
   outline-offset: 2px;
 }
 
@@ -144,7 +152,7 @@ code {
   font-size: 12.5px;
 }
 .wordmark span {
-  color: var(--cyan);
+  color: var(--primary);
 }
 
 .topbar-mid {
@@ -172,12 +180,12 @@ code {
   color: var(--text-faint);
 }
 .dim-readout .vec {
-  color: var(--cyan);
+  color: var(--primary);
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .dim-readout .unit {
-  color: var(--amber);
+  color: var(--accent);
   font-weight: 500;
 }
 
@@ -193,8 +201,8 @@ code {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--cyan);
-  box-shadow: 0 0 6px var(--cyan);
+  background: var(--primary);
+  box-shadow: 0 0 6px var(--primary);
   display: inline-block;
 }
 
@@ -236,7 +244,7 @@ code {
   padding: 10px 68px 10px 14px;
 }
 .input-row:focus-within {
-  border-color: var(--cyan-dim);
+  border-color: var(--primary-dim);
 }
 
 .math-host {
@@ -252,11 +260,18 @@ code {
   border: none;
   background: transparent;
   outline: none;
-  --caret-color: var(--cyan);
-  --selection-background-color: var(--cyan-dim);
+  --caret-color: var(--primary);
+  --selection-background-color: var(--primary-dim);
   --contains-highlight-background-color: transparent;
   --smart-fence-color: var(--text-muted);
   --placeholder-color: var(--text-faint);
+}
+/* The part of the input an error is about, selected in the error colour. */
+.math-input.error-mark {
+  --selection-background-color: color-mix(in srgb, var(--danger) 35%, transparent);
+}
+.latex-input.error-mark::selection {
+  background: color-mix(in srgb, var(--danger) 35%, transparent);
 }
 .math-input::part(container) {
   padding: 0;
@@ -280,7 +295,7 @@ code {
   font-family: var(--mono);
   font-size: 17px;
   line-height: 1.5;
-  caret-color: var(--cyan);
+  caret-color: var(--primary);
   field-sizing: content;
 }
 .latex-input::placeholder {
@@ -288,7 +303,7 @@ code {
 }
 
 .input-row.latex {
-  border-color: var(--cyan-dim);
+  border-color: var(--primary-dim);
 }
 
 .mode-toggle {
@@ -305,12 +320,12 @@ code {
   line-height: 1.2;
 }
 .mode-toggle:hover {
-  color: var(--cyan);
-  border-color: var(--cyan-dim);
+  color: var(--primary);
+  border-color: var(--primary-dim);
 }
 .input-row.latex .mode-toggle {
-  color: var(--cyan);
-  border-color: var(--cyan-dim);
+  color: var(--primary);
+  border-color: var(--primary-dim);
 }
 
 /* Im Quelltext-Modus steht unter dem Feld die gesetzte Formel statt des Quelltexts. */
@@ -371,7 +386,7 @@ code {
   font-family: var(--mono);
   font-size: 9.5px;
   letter-spacing: 0.08em;
-  color: var(--cyan);
+  color: var(--primary);
   flex-shrink: 0;
 }
 
@@ -388,7 +403,7 @@ code {
 }
 
 .domain-item .katex {
-  color: var(--cyan);
+  color: var(--primary);
 }
 
 .result-main {
@@ -407,19 +422,19 @@ code {
 .result-value {
   font-size: 30px;
   font-weight: 500;
-  color: var(--amber);
-  text-shadow: 0 0 18px rgba(216, 169, 255, 0.22);
+  color: var(--accent);
+  text-shadow: 0 0 18px var(--glow);
 }
 .result-value .katex {
-  color: var(--amber);
+  color: var(--accent);
 }
 .result-unit {
   font-size: 12px;
   font-family: var(--mono);
   padding: 4px 8px;
-  border: 1px solid var(--amber-dim);
+  border: 1px solid var(--accent-dim);
   border-radius: var(--radius);
-  color: var(--amber);
+  color: var(--accent);
   align-self: center;
   white-space: nowrap;
 }
@@ -430,7 +445,7 @@ code {
   gap: 14px;
   margin-top: 22px;
   padding: 12px 14px;
-  border: 1px solid var(--amber-dim);
+  border: 1px solid var(--accent-dim);
   border-left: 2px solid var(--danger);
   border-radius: var(--radius);
   background: var(--surface);
@@ -475,8 +490,8 @@ code {
   transition: color 120ms ease, border-color 120ms ease;
 }
 .steps-toggle:hover {
-  color: var(--cyan);
-  border-color: var(--cyan-dim);
+  color: var(--primary);
+  border-color: var(--primary-dim);
 }
 .steps-toggle .chev {
   display: inline-block;
@@ -540,7 +555,7 @@ code {
   flex-shrink: 0;
 }
 .step-label.result-label {
-  color: var(--amber);
+  color: var(--accent);
 }
 .step-latex {
   flex: 1;
@@ -567,7 +582,7 @@ code {
   flex-shrink: 0;
 }
 .copy-btn:hover {
-  color: var(--cyan);
+  color: var(--primary);
   border-color: var(--hairline-strong);
 }
 
@@ -590,11 +605,11 @@ code {
 }
 .form-chip:hover {
   color: var(--text);
-  border-color: var(--cyan-dim);
+  border-color: var(--primary-dim);
 }
 .form-chip.active {
-  color: var(--amber);
-  border-color: var(--amber-dim);
+  color: var(--accent);
+  border-color: var(--accent-dim);
   background: var(--surface-raised);
 }
 
@@ -617,6 +632,23 @@ code {
   flex-wrap: wrap;
   gap: 4px;
 }
+.insert-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+/* A labelled group wraps as a whole, never inside. */
+.insert-bar.labelled {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+.insert-label {
+  margin-right: 2px;
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
 .insert-key {
   min-width: 30px;
   font-family: var(--mono);
@@ -627,9 +659,155 @@ code {
   border-radius: var(--radius);
 }
 .insert-key:hover {
-  color: var(--cyan);
-  border-color: var(--cyan-dim);
+  color: var(--primary);
+  border-color: var(--primary-dim);
   background: var(--surface-hover);
+}
+
+/* A Basis-N result in all four bases, one line each, the set base marked. */
+.base-forms {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 2px;
+  margin: 10px 0 0;
+  padding: 0 4px;
+}
+.base-form {
+  display: contents;
+}
+.base-form dt {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-faint);
+}
+.base-form dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.base-form code {
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.base-form.active dt,
+.base-form.active code {
+  color: var(--accent);
+}
+
+/* The bits of a Basis-N result: groups of four, the index under each group's lowest bit. */
+.bit-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 0 4px;
+}
+.bit-panel > .segmented {
+  flex: 0 0 auto;
+}
+.bit-panel > .segmented .segment {
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+.bit-view {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.bit-row {
+  display: flex;
+  gap: 10px;
+}
+.bit-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.bit-cells {
+  display: flex;
+}
+.bit {
+  width: 15px;
+  padding: 2px 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  text-align: center;
+  color: var(--text-faint);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+/* The 1s set apart from the 0s: in the accent, bold. */
+.bit.one {
+  color: var(--accent);
+  font-weight: 700;
+}
+.bit.sign {
+  box-shadow: inset 0 -2px 0 var(--accent-dim);
+}
+.bit.sign.one {
+  color: var(--accent);
+}
+.bit:hover,
+.bit:focus-visible {
+  background: var(--surface-hover);
+  color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary-dim);
+  outline: none;
+}
+/* IEEE 754: sign, exponent and mantissa in their colours, in the bits and in the list below. */
+.bit.field-sign,
+.ieee-fields .field-sign {
+  color: var(--point-max);
+}
+.bit.field-exponent,
+.ieee-fields .field-exponent {
+  color: var(--point-tangent);
+}
+.bit.field-mantissa,
+.ieee-fields .field-mantissa {
+  color: var(--point-zero);
+}
+.bit.field-sign:not(.one),
+.bit.field-exponent:not(.one),
+.bit.field-mantissa:not(.one) {
+  opacity: 0.55;
+}
+.ieee-fields {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 14px;
+  margin: 0;
+  font-size: 12px;
+  max-width: 100%;
+}
+.ieee-fields dt {
+  color: var(--text-muted);
+}
+.ieee-fields dd {
+  margin: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.ieee-fields code {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  word-break: break-all;
+}
+/* Under the group's lowest bit, centred on it even when two digits are wider than the bit. */
+.bit-index {
+  display: flex;
+  justify-content: center;
+  width: 15px;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  color: var(--text-faint);
+  white-space: nowrap;
 }
 
 /* ---------- Side rail and panel ---------- */
@@ -664,7 +842,7 @@ code {
   color: var(--text);
 }
 .rail-btn.active {
-  color: var(--cyan);
+  color: var(--primary);
   background: var(--surface-hover);
 }
 .rail-btn svg {
@@ -712,7 +890,7 @@ code {
 }
 .panel-tab.active {
   color: var(--text);
-  border-color: var(--cyan);
+  border-color: var(--primary);
 }
 .panel-tab:hover {
   color: var(--text);
@@ -801,7 +979,7 @@ code {
 }
 .settings-cat.active {
   color: var(--text);
-  border-color: var(--cyan);
+  border-color: var(--primary);
   background: var(--surface-hover);
 }
 .settings-body {
@@ -866,7 +1044,7 @@ code {
   color: var(--text);
 }
 .segment.active {
-  background: var(--cyan-dim);
+  background: var(--primary-dim);
   color: var(--text);
 }
 .setting-select {
@@ -875,7 +1053,7 @@ code {
   font-family: var(--mono);
   font-size: 11.5px;
   color: var(--text);
-  background: var(--bg);
+  background: var(--background);
   border: 1px solid var(--hairline-strong);
   border-radius: var(--radius);
 }
@@ -885,7 +1063,7 @@ select option {
 }
 .setting-select:focus {
   outline: none;
-  border-color: var(--cyan);
+  border-color: var(--primary);
 }
 .setting-toggle {
   display: flex;
@@ -896,7 +1074,7 @@ select option {
 }
 .setting-toggle input {
   margin: 1px 0 0;
-  accent-color: var(--cyan);
+  accent-color: var(--primary);
 }
 .setting-toggle .setting-hint {
   margin-top: 2px;
@@ -912,13 +1090,13 @@ select option {
   font-family: var(--mono);
   font-size: 12px;
   color: var(--text);
-  background: var(--bg);
+  background: var(--background);
   border: 1px solid var(--hairline-strong);
   border-radius: var(--radius);
 }
 .setting-precision input:focus {
   outline: none;
-  border-color: var(--cyan);
+  border-color: var(--primary);
 }
 .setting-precision .setting-hint {
   margin: 0;
@@ -937,6 +1115,13 @@ select option {
   color: var(--text-muted);
   border: 1px solid var(--hairline-strong);
   border-radius: var(--radius);
+}
+.setting-actions {
+  display: flex;
+  gap: 8px;
+}
+.setting-actions .setting-reset {
+  margin-top: 8px;
 }
 .setting-reset:hover {
   background: var(--surface-hover);
@@ -968,14 +1153,14 @@ select option {
   gap: 8px;
 }
 .hist-meta .val {
-  color: var(--amber);
+  color: var(--accent);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 60%;
 }
 .hist-meta .val .katex {
-  color: var(--amber);
+  color: var(--accent);
   font-size: 11px;
 }
 
@@ -999,7 +1184,7 @@ select option {
   overflow: hidden;
 }
 .var-name .katex {
-  color: var(--cyan);
+  color: var(--primary);
   font-size: 15px;
 }
 .var-val .katex {
@@ -1038,13 +1223,13 @@ select option {
   font-family: var(--mono);
   font-size: 11.5px;
   color: var(--text);
-  background: var(--bg);
+  background: var(--background);
   border: 1px solid var(--hairline-strong);
   border-radius: var(--radius);
 }
 .library-filter:focus {
   outline: none;
-  border-color: var(--cyan);
+  border-color: var(--primary);
 }
 .library-filter:disabled {
   opacity: 0.5;
@@ -1076,7 +1261,7 @@ select option {
   align-self: center;
 }
 .library-symbol .katex {
-  color: var(--cyan);
+  color: var(--primary);
   font-size: 14px;
 }
 .library-name {
@@ -1107,7 +1292,7 @@ select option {
   font-size: 12px;
 }
 .library-unit:hover {
-  border-color: var(--cyan-dim);
+  border-color: var(--primary-dim);
   background: var(--surface-hover);
 }
 
@@ -1209,7 +1394,7 @@ select option {
 /* The quick search: a launcher line near the top. */
 .quick-backdrop {
   padding-top: 14vh;
-  background: rgba(10, 9, 14, 0.35);
+  background: var(--overlay);
 }
 .dialog.quick-search {
   width: min(560px, calc(100vw - 32px));
@@ -1221,13 +1406,13 @@ select option {
   font-family: var(--mono);
   font-size: 15px;
   color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--cyan-dim);
+  background: var(--background);
+  border: 1px solid var(--primary-dim);
   border-radius: var(--radius);
 }
 .quick-input:focus {
   outline: none;
-  border-color: var(--cyan);
+  border-color: var(--primary);
 }
 .quick-search .hits {
   margin-top: 6px;
@@ -1260,7 +1445,7 @@ select option {
   background: var(--surface-hover);
 }
 .hit.selected {
-  box-shadow: inset 2px 0 0 var(--cyan);
+  box-shadow: inset 2px 0 0 var(--primary);
 }
 .hit-symbol {
   grid-row: 1 / 3;
@@ -1268,7 +1453,7 @@ select option {
   overflow: hidden;
 }
 .hit-symbol .katex {
-  color: var(--cyan);
+  color: var(--primary);
   font-size: 14px;
 }
 .hit-name {
@@ -1316,7 +1501,7 @@ select option {
   background: var(--surface-hover);
 }
 .session-item.active {
-  border-left-color: var(--cyan);
+  border-left-color: var(--primary);
   background: var(--surface-raised);
 }
 .session-open {
@@ -1371,7 +1556,7 @@ select option {
   align-items: flex-start;
   justify-content: center;
   padding-top: 12vh;
-  background: rgba(10, 9, 14, 0.6);
+  background: var(--overlay-strong);
 }
 .dialog {
   width: min(420px, calc(100vw - 32px));
@@ -1387,7 +1572,7 @@ select option {
   font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.08em;
-  color: var(--cyan);
+  color: var(--primary);
 }
 .dialog-input {
   display: block;
@@ -1402,7 +1587,7 @@ select option {
   margin-top: 8px;
 }
 .dialog-row input[type='radio'] {
-  accent-color: var(--cyan);
+  accent-color: var(--primary);
 }
 .dialog-row .library-filter {
   margin-top: 0;
@@ -1415,7 +1600,7 @@ select option {
   font-size: 11px;
 }
 .dialog-letter .katex {
-  color: var(--cyan);
+  color: var(--primary);
   font-size: 14px;
 }
 .dialog-buttons {
@@ -1425,8 +1610,8 @@ select option {
 }
 .setting-reset.primary {
   color: var(--text);
-  background: var(--cyan-dim);
-  border-color: var(--cyan-dim);
+  background: var(--primary-dim);
+  border-color: var(--primary-dim);
 }
 .setting-reset:disabled {
   opacity: 0.5;
@@ -1466,44 +1651,130 @@ select option {
 }
 
 .warning-row .domain-label {
-  color: var(--amber);
+  color: var(--accent);
 }
 .mode-switch .segment {
   flex: none;
   padding: 3px 10px;
 }
 
-/* ---------- Electronics: the schematic editor ---------- */
+/* ---------- The schematic editor of Electronics, Kirchhoff and Logic ---------- */
 
 .workspace.circuit-workspace {
   display: block;
   overflow: hidden;
 }
 
-.circuit {
+.schematic-editor {
   display: grid;
-  grid-template-columns: 170px 1fr 250px;
+  grid-template-columns: 170px 1fr;
   grid-template-rows: minmax(0, 1fr);
   height: 100%;
 }
-.circuit-centre {
+/* Without its palette (a figure on a page) the canvas takes the whole width. */
+.schematic-editor.without-palette {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* Fitted, the editor is as high as the drawing needs at its width. */
+.schematic-editor.fitted {
+  height: auto;
+}
+.schematic-editor.fitted .schematic-stage {
+  flex: none;
+}
+.schematic-editor.read-only .schematic-canvas {
+  cursor: default;
+}
+.schematic-editor.tapping .schematic-canvas {
+  cursor: pointer;
+}
+/* Component frames: dashed around what models one real thing, a box when closed. */
+.frame-outline {
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-width: 1.3;
+  stroke-dasharray: 6 5;
+  pointer-events: none;
+}
+.frame.closed .frame-outline {
+  fill: var(--background);
+  stroke: var(--text);
+  stroke-dasharray: none;
+}
+.frame-label-back {
+  fill: var(--background);
+}
+.frame-label text {
+  fill: var(--text-muted);
+  font-family: var(--sans);
+  font-size: 13px;
+  pointer-events: none;
+}
+.frame-terminal {
+  fill: var(--text);
+  pointer-events: none;
+}
+.frame-terminal-name {
+  fill: var(--text);
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.frame-unknown {
+  fill: var(--text-muted);
+  font-family: var(--sans);
+  font-size: 28px;
+  pointer-events: none;
+}
+/* A frame's label opens its values in the editor. */
+.schematic-editor:not(.read-only) .frame-label {
+  cursor: pointer;
+}
+.palette-hint.frame-refused {
+  color: var(--danger);
+}
+.field.field-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+/* What a tap is about to land on, while pressed. */
+.part.pressed .symbol,
+.part.pressed .wire {
+  stroke: var(--primary);
+  stroke-width: 3;
+}
+.tap-face {
+  fill: color-mix(in srgb, var(--primary) 18%, transparent);
+  pointer-events: none;
+}
+.tap-node {
+  fill: color-mix(in srgb, var(--primary) 30%, transparent);
+  stroke: var(--primary);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+/* An editor filling the window, over the app but under its dialogs. */
+.schematic-editor.fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  height: auto;
+  background: var(--background);
+}
+.schematic-centre {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
 }
 
-.circuit-palette,
-.circuit-inspector {
+.schematic-palette {
   padding: 14px 12px;
   overflow-y: auto;
   background: var(--surface);
-}
-.circuit-palette {
   border-right: 1px solid var(--hairline);
-}
-.circuit-inspector {
-  border-left: 1px solid var(--hairline);
 }
 
 .palette-title {
@@ -1529,6 +1800,10 @@ select option {
   background: var(--surface-hover);
   border-color: var(--hairline-strong);
 }
+.palette-item.active {
+  background: var(--accent-dim);
+  border-color: var(--primary);
+}
 .palette-item svg {
   flex: none;
   fill: none;
@@ -1542,24 +1817,95 @@ select option {
   font-size: 11px;
   line-height: 1.5;
 }
+/* The keys of the canvas, folded away under the hints. */
+.palette-keys {
+  margin: 10px 2px 0;
+  color: var(--text-faint);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.palette-keys summary {
+  cursor: pointer;
+}
+.palette-keys dl {
+  margin: 6px 0 0;
+}
+.palette-keys dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  margin-bottom: 4px;
+}
+.palette-keys dt {
+  display: flex;
+  gap: 3px;
+}
+.palette-keys dd {
+  margin: 0;
+}
 
-.circuit-stage {
+.schematic-stage {
   position: relative;
   flex: 1;
   min-width: 0;
   min-height: 0;
 }
 
-.circuit-canvas {
+.schematic-canvas {
   width: 100%;
   height: 100%;
   display: block;
   outline: none;
   touch-action: none;
+  -webkit-user-select: none;
   user-select: none;
+  /* Safari: a long press must not open the callout. */
+  -webkit-touch-callout: none;
 }
 .grid-dot {
   fill: var(--hairline-strong);
+}
+/* The zoom buttons in the canvas's top left corner. */
+.zoom-controls {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  display: flex;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
+}
+.zoom-button {
+  font-family: var(--mono);
+  font-size: 12px;
+  min-width: 26px;
+  padding: 3px 7px;
+  color: var(--text-muted);
+}
+.zoom-button + .zoom-button {
+  border-left: 1px solid var(--hairline);
+}
+.zoom-button.active {
+  color: var(--accent);
+}
+.zoom-button:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+.zoom-level {
+  min-width: 52px;
+  font-size: 11px;
+}
+.zoom-button:disabled {
+  color: var(--text-faint);
+  opacity: 0.5;
+  background: none;
+}
+/* Undo and redo stand apart from the zoom. */
+.zoom-button.zoom-gap {
+  border-right: 1px solid var(--hairline-strong);
 }
 
 .part .symbol,
@@ -1572,7 +1918,7 @@ select option {
 }
 .part.selected .symbol,
 .part.selected .wire {
-  stroke: var(--cyan);
+  stroke: var(--primary);
 }
 .junction-dot {
   fill: var(--text);
@@ -1585,24 +1931,28 @@ select option {
   pointer-events: none;
 }
 .part.selected .terminal-name {
-  fill: var(--cyan);
+  fill: var(--primary);
 }
-.part .hit {
+.part .part-hit {
   fill: transparent;
   stroke: transparent;
   stroke-width: 14;
   cursor: move;
 }
+/* A wire is grabbed along its line, not inside the corner it makes. */
+.part polyline.part-hit {
+  fill: none;
+}
 .part .terminal,
 .part .end {
-  fill: var(--bg);
-  stroke: var(--cyan);
+  fill: var(--background);
+  stroke: var(--primary);
   stroke-width: 1.5;
   cursor: crosshair;
 }
 .part .terminal:hover,
 .part .end:hover {
-  fill: var(--cyan);
+  fill: var(--primary);
 }
 /* A connected end keeps its handle but shows it only under the pointer. */
 .part .connected:not(:hover) {
@@ -1617,10 +1967,13 @@ select option {
 }
 .wire-ghost {
   fill: none;
-  stroke: var(--cyan);
+  stroke: var(--primary);
   stroke-width: 2;
   stroke-dasharray: 4 4;
   pointer-events: none;
+}
+.wire-ghost.blocked {
+  stroke: var(--danger);
 }
 
 .circuit-shown {
@@ -1634,13 +1987,13 @@ select option {
   flex: none;
   min-width: 28px;
 }
-.circuit-labels {
+.schematic-labels {
   position: absolute;
   inset: 0;
   overflow: hidden;
   pointer-events: none;
 }
-.circuit-labels-drawing {
+.schematic-labels-drawing {
   position: absolute;
   left: 0;
   top: 0;
@@ -1655,7 +2008,7 @@ select option {
   line-height: 1.35;
 }
 .part-label {
-  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  background: color-mix(in srgb, var(--background) 82%, transparent);
 }
 .node-label {
   font-size: 10px;
@@ -1663,13 +2016,66 @@ select option {
 }
 .part-id {
   display: block;
-  color: var(--amber);
+  color: var(--accent);
   font-family: var(--mono);
   font-size: 11px;
+}
+/* A stroke being drawn with the pen. */
+.ink-live {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+/* The ink read lately, fading over what it became (3 s, as the editor's GHOST). */
+.ink-ghost {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  animation: ink-ghost 3s ease-in forwards;
+}
+@keyframes ink-ghost {
+  from {
+    opacity: 0.5;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ink-ghost {
+    animation-timing-function: steps(1, end);
+  }
+}
+/* An ink note: the pen's strokes, quieter than the parts until chosen. */
+.part:not(.selected) .symbol .ink-note {
+  stroke: var(--text-muted);
+  stroke-width: 1.5;
 }
 .canvas-value {
   font-size: 11px;
   color: var(--text);
+}
+.canvas-value.given {
+  color: var(--text-muted);
+}
+/* A target of reverse solving, and the value found for it. */
+.canvas-value.target,
+.canvas-value.found {
+  color: var(--primary);
+}
+.value-mark {
+  margin-left: 4px;
+  padding: 0 3px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 .node-label .canvas-value {
   font-size: 10px;
@@ -1684,7 +2090,7 @@ select option {
   font-family: var(--mono);
 }
 .value-relative {
-  color: var(--amber);
+  color: var(--accent);
 }
 
 /* ---------- Kirchhoff: marks over the schematic ---------- */
@@ -1698,23 +2104,60 @@ select option {
   stroke: transparent;
   stroke-width: 12;
 }
+/*
+ * Each loop in its own colour, from the Geometry view's (not those of the current arrows or of
+ * the highlight); pointed at, a thicker line in its full colour, and its parts drawn thicker in it.
+ */
+:root {
+  --loop-0: var(--geometry-0);
+  --loop-1: var(--geometry-2);
+  --loop-2: var(--geometry-4);
+  --loop-3: var(--geometry-6);
+}
+.kirchhoff-loop {
+  --loop: var(--text-muted);
+}
+.kirchhoff-loop.loop-c0 { --loop: var(--loop-0); }
+.kirchhoff-loop.loop-c1 { --loop: var(--loop-1); }
+.kirchhoff-loop.loop-c2 { --loop: var(--loop-2); }
+.kirchhoff-loop.loop-c3 { --loop: var(--loop-3); }
+.kirchhoff-loop.active {
+  --loop-shade: var(--loop);
+}
 .kirchhoff-loop path {
   fill: none;
-  stroke: var(--text-muted);
-  stroke-width: 1.5;
+  stroke: var(--loop);
+  stroke-width: 1.8;
+  stroke-dasharray: 0.1 4.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
-.kirchhoff-loop polygon {
-  fill: var(--text-muted);
+.kirchhoff-loop polygon,
+.kirchhoff-loop-name {
+  fill: var(--loop);
 }
 .kirchhoff-loop.active path {
-  stroke: var(--point-saddle);
+  stroke: var(--loop-shade);
+  stroke-width: 3;
 }
 .kirchhoff-loop.active polygon,
 .kirchhoff-loop.active .kirchhoff-loop-name {
-  fill: var(--point-saddle);
+  fill: var(--loop-shade);
 }
+.kirchhoff-loop path.kirchhoff-loop-hit {
+  stroke: transparent;
+  stroke-width: 12;
+  stroke-dasharray: none;
+  pointer-events: stroke;
+}
+svg:has(.kirchhoff-loop.active) .part.highlighted :is(.symbol, .wire) {
+  stroke-width: 3;
+}
+svg:has(.kirchhoff-loop.active.loop-c0) .part.highlighted :is(.symbol, .wire) { stroke: var(--loop-0); }
+svg:has(.kirchhoff-loop.active.loop-c1) .part.highlighted :is(.symbol, .wire) { stroke: var(--loop-1); }
+svg:has(.kirchhoff-loop.active.loop-c2) .part.highlighted :is(.symbol, .wire) { stroke: var(--loop-2); }
+svg:has(.kirchhoff-loop.active.loop-c3) .part.highlighted :is(.symbol, .wire) { stroke: var(--loop-3); }
 .kirchhoff-loop-name {
-  fill: var(--text-muted);
   font-family: 'KaTeX_Math', serif;
   font-style: italic;
   font-size: 12px;
@@ -1837,24 +2280,6 @@ select option {
   margin-bottom: 2px;
 }
 
-.circuit-note {
-  position: absolute;
-  left: 12px;
-  bottom: 12px;
-  right: 12px;
-  padding: 8px 12px;
-  font-size: 12px;
-  color: var(--text-muted);
-  background: var(--surface);
-  border: 1px solid var(--hairline-strong);
-  border-radius: var(--radius);
-}
-.circuit-note.error {
-  color: var(--danger);
-  border-color: var(--amber-dim);
-  border-left: 2px solid var(--danger);
-}
-
 .inspector-head {
   display: flex;
   align-items: baseline;
@@ -1862,7 +2287,7 @@ select option {
   margin-bottom: 12px;
 }
 .inspector-id {
-  color: var(--amber);
+  color: var(--accent);
   font-family: var(--mono);
 }
 .inspector-kind {
@@ -1870,11 +2295,34 @@ select option {
   color: var(--text-muted);
   font-size: 12px;
 }
+.inspector-delete,
+.inspector-close {
+  display: inline-grid;
+  place-items: center;
+  align-self: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius);
+}
 .inspector-delete {
+  color: var(--danger);
+}
+.inspector-delete svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.inspector-close {
   color: var(--text-faint);
 }
-.inspector-delete:hover {
-  color: var(--danger);
+.inspector-delete:hover,
+.inspector-close:hover {
+  background: var(--surface-hover);
+}
+.inspector-close:hover {
+  color: var(--text);
 }
 
 .field {
@@ -1894,7 +2342,7 @@ select option {
   color: var(--text);
   font-family: var(--mono);
   font-size: 12px;
-  background: var(--bg);
+  background: var(--background);
   border: 1px solid var(--hairline-strong);
   border-radius: var(--radius);
 }
@@ -1915,6 +2363,25 @@ select option {
 .result-line-label {
   color: var(--text-muted);
 }
+/* The series select sits in the label of the standard value's row. */
+.result-standard select {
+  padding: 0 2px;
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  background: var(--background);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius);
+}
+.result-heading {
+  margin-bottom: 6px;
+  color: var(--text-faint);
+  font-size: 11px;
+  font-weight: 600;
+}
+.result-harmonic {
+  margin-top: 12px;
+}
 .inspector-note {
   margin-top: 6px;
   color: var(--text-faint);
@@ -1932,9 +2399,9 @@ select option {
 }
 
 .marquee {
-  fill: var(--cyan);
+  fill: var(--primary);
   fill-opacity: 0.12;
-  stroke: var(--cyan);
+  stroke: var(--primary);
   stroke-width: 1;
   stroke-dasharray: 4 3;
 }
@@ -1946,13 +2413,16 @@ select option {
   container-type: inline-size;
 }
 
+/* The panel fills the workspace: input and tabs on top, below them the graph and the sheet, which
+   scrolls on its own. */
 .analysis-panel {
-  /* Its own height, not the workspace's: otherwise the bottom padding falls outside the scroll range. */
-  align-self: flex-start;
+  display: flex;
+  flex-direction: column;
   width: 100%;
-  max-width: 1280px;
-  margin-top: 4vh;
-  padding: 0 24px 40px;
+  max-width: 1600px;
+  height: 100%;
+  min-height: 0;
+  padding: 16px 24px 16px;
 }
 
 .analysis-tabs {
@@ -1965,22 +2435,48 @@ select option {
 }
 
 .analysis-body {
+  flex: 1;
+  min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 3fr) minmax(340px, 2fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: 20px;
-  align-items: start;
-}
-
-@container (max-width: 900px) {
-  .analysis-body {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 .analysis-sheet {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 10px;
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  /* Room for the cards' borders and a scroll bar that does not cover them. */
+  padding-right: 4px;
+}
+
+.analysis-sheet > * {
+  flex-shrink: 0;
+}
+
+/* Narrow: one column, the graph first, the page scrolling as a whole. */
+@container (max-width: 900px) {
+  .analysis-panel {
+    height: auto;
+  }
+  .analysis-body {
+    flex: none;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+  .analysis-sheet {
+    overflow-y: visible;
+    padding-right: 0;
+  }
+  .analysis-graph .plot-canvas {
+    flex: none;
+    height: 55vh;
+    min-height: 300px;
+  }
 }
 
 .analysis-function {
@@ -2015,6 +2511,12 @@ select option {
   text-align: left;
 }
 
+.section-head:disabled {
+  cursor: default;
+  color: inherit;
+  opacity: 1;
+}
+
 .section-head .chev {
   color: var(--text-faint);
   transform: rotate(-90deg);
@@ -2038,8 +2540,8 @@ select option {
   letter-spacing: 0.08em;
   padding: 2px 6px;
   border-radius: var(--radius);
-  color: var(--amber);
-  border: 1px solid var(--amber-dim);
+  color: var(--accent);
+  border: 1px solid var(--accent-dim);
 }
 
 .section-status.failed {
@@ -2113,9 +2615,67 @@ select option {
   padding: 5px 8px;
 }
 
+.domain-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.other-functions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.other-function {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.other-function-name {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.other-function-field {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+}
+
+.add-function {
+  align-self: flex-start;
+}
+
+.spline-row {
+  flex-wrap: wrap;
+}
+
+.spline-row label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.domain-row-label {
+  color: var(--text-muted);
+  flex: none;
+}
+
+.domain-input {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+
 .task-input:focus {
   outline: none;
-  border-color: var(--cyan);
+  border-color: var(--primary);
 }
 
 .task-results {
@@ -2151,11 +2711,43 @@ select option {
 }
 
 .analysis-graph {
-  position: sticky;
-  top: 12px;
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 10px;
   min-width: 0;
+  min-height: 0;
+}
+
+.function-plot {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* The graph filling the window, over the app but under its dialogs. */
+.function-plot.fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  border: none;
+  border-radius: 0;
+  background: var(--background);
+}
+
+.plot-fullscreen {
+  font-size: 14px;
+  line-height: 1;
+}
+.plot-fullscreen.active {
+  color: var(--primary);
+}
+
+.function-plot .plot-canvas {
+  flex: 1;
+  height: auto;
+  min-height: 300px;
+  overflow: hidden;
 }
 
 .plot {
@@ -2199,7 +2791,7 @@ select option {
 
 .plot-curve {
   fill: none;
-  stroke: var(--cyan);
+  stroke: var(--primary);
   stroke-width: 2;
   stroke-linejoin: round;
 }
@@ -2216,21 +2808,85 @@ select option {
 }
 
 .plot-region {
-  fill: var(--cyan);
+  fill: var(--primary);
   fill-opacity: 0.18;
   stroke: none;
 }
 
 .plot-region.negative {
-  fill: var(--amber);
+  fill: var(--accent);
+}
+
+.family-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.family-slider {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.family-value {
+  width: 64px;
+}
+
+.derivative-toggles {
+  display: flex;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.derivative-toggles label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.plot-curve.extra {
+  stroke-width: 1.6;
+  opacity: 0.9;
+}
+
+.plot-curve.extra.faint {
+  stroke-width: 1.2;
+  opacity: 0.3;
+}
+
+.legend-curve {
+  cursor: default;
+}
+
+.curve-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--point);
 }
 
 .plot-dot {
   fill: var(--accent);
 }
 
+/* The end of a given domain or of a piece: hollow when it does not belong to f. */
+.plot-end {
+  fill: var(--background);
+  stroke: var(--primary);
+  stroke-width: 1.8;
+}
+
+.plot-end.closed {
+  fill: var(--primary);
+}
+
 .plot-point {
-  stroke: var(--bg);
+  stroke: var(--background);
   stroke-width: 1.5;
   cursor: pointer;
 }
@@ -2258,8 +2914,10 @@ select option {
 
 .plot-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 4px 12px;
   padding: 4px 10px;
   border-top: 1px solid var(--hairline);
 }
@@ -2270,25 +2928,25 @@ select option {
   color: var(--text-faint);
 }
 
-.point-list {
-  display: grid;
-  gap: 2px;
+.plot-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 4px;
+  flex: 1;
+  min-width: 0;
 }
 
-.point-item {
+.legend-item {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
+  gap: 5px;
+  padding: 2px 6px;
   border-radius: var(--radius);
-  text-align: left;
-  font-size: 13px;
-  min-width: 0;
-  overflow-x: auto;
+  font-size: 12px;
 }
 
-.point-item:hover,
-.point-item.selected {
+.legend-item:hover,
+.legend-item.selected {
   background: var(--surface-hover);
 }
 
@@ -2299,14 +2957,7 @@ select option {
   flex-shrink: 0;
 }
 
-.point-kind {
-  font-size: 11px;
-  color: var(--text-muted);
-  width: 110px;
-  flex-shrink: 0;
-}
-
-/* One colour per kind of point, in the graph and in the list. */
+/* One colour per kind of point, in the graph and in its legend. */
 .kind-zero { --point: var(--point-zero); }
 .kind-yIntercept { --point: var(--point-y-intercept); }
 .kind-max { --point: var(--point-max); }
@@ -2317,6 +2968,7 @@ select option {
 .kind-boundaryMax { --point: var(--point-max); }
 .kind-boundaryMin { --point: var(--point-min); }
 .kind-tangent { --point: var(--point-tangent); }
+.kind-intersection { --point: var(--point-intersection); }
 
 .plot-point { fill: var(--point); }
 .point-swatch { background: var(--point); }
@@ -2407,7 +3059,7 @@ select option {
   min-width: 0;
 }
 .matrix-cell:focus-within {
-  border-color: var(--cyan-dim);
+  border-color: var(--primary-dim);
 }
 .matrix-cell.rhs,
 .matrix-head.rhs {
@@ -2451,7 +3103,7 @@ select option {
   background: var(--surface-raised);
 }
 .json-text:focus {
-  border-color: var(--cyan-dim);
+  border-color: var(--primary-dim);
 }
 
 .matrix-large {
@@ -2476,16 +3128,106 @@ select option {
 
 /* ---- Geometry mode ------------------------------------------------------------------------ */
 
-.geometry-panel {
-  max-width: 1280px;
+/* The objects in a sidebar on the left, the view filling the rest; each column scrolls on its own. */
+.workspace.geometry-workspace {
+  display: block;
+  overflow: hidden;
+}
+
+.geometry-layout {
+  display: grid;
+  grid-template-columns: var(--sidebar-w, 380px) 6px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+}
+.geometry-layout.collapsed {
+  grid-template-columns: 34px minmax(0, 1fr);
+}
+
+.geometry-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 12px 12px 24px;
+  border-right: 1px solid var(--hairline);
+}
+.geometry-sidebar-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.geometry-sidebar-head .geometry-typed {
+  flex: 1;
+  min-width: 0;
+}
+
+.geometry-strip {
+  display: flex;
+  justify-content: center;
+  padding-top: 12px;
+  border-right: 1px solid var(--hairline);
+}
+
+.geometry-splitter {
+  cursor: col-resize;
+  background: var(--surface);
+  border-right: 1px solid var(--hairline);
+  touch-action: none;
+}
+.geometry-splitter:hover {
+  background: var(--surface-hover);
+}
+
+.geometry-stage {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px;
+}
+.geometry-stage > .analysis-empty {
+  margin: auto;
 }
 
 .geometry-plot {
-  margin: 14px 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .geometry-plot .plot-canvas {
-  height: 460px;
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Narrow: the sidebar over the view, the page scrolling as a whole. */
+@media (max-width: 760px) {
+  .workspace.geometry-workspace {
+    overflow-y: auto;
+  }
+  .geometry-layout,
+  .geometry-layout.collapsed {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+  }
+  .geometry-sidebar,
+  .geometry-strip {
+    overflow: visible;
+    border-right: none;
+  }
+  .geometry-splitter {
+    display: none;
+  }
+  .geometry-stage {
+    height: 60vh;
+    min-height: 60vh;
+  }
 }
 
 .geometry-plot-buttons {
@@ -2494,45 +3236,45 @@ select option {
 }
 
 .geometry-axis {
-  stroke: var(--text-faint);
-  stroke-width: 1.2;
+  stroke: var(--text-muted);
+  stroke-width: 1.3;
 }
 
 .geometry-tick {
-  stroke: var(--text-faint);
-  stroke-width: 1;
+  stroke: var(--text-muted);
+  stroke-width: 1.2;
 }
 
 .geometry-object {
-  stroke: var(--object, var(--cyan));
+  stroke: var(--object, var(--primary));
   stroke-width: 1.8;
   stroke-linecap: round;
 }
 
 .geometry-hatch {
-  stroke: var(--object, var(--cyan));
+  stroke: var(--object, var(--primary));
   stroke-opacity: 0.35;
   stroke-width: 1;
 }
 
 .geometry-hidden {
-  stroke: var(--object, var(--cyan));
+  stroke: var(--object, var(--primary));
   stroke-opacity: 0.35;
   stroke-width: 1;
   stroke-dasharray: 3 3;
 }
 
 .geometry-face {
-  fill: var(--object, var(--cyan));
+  fill: var(--object, var(--primary));
   fill-opacity: 0.14;
-  stroke: var(--object, var(--cyan));
+  stroke: var(--object, var(--primary));
   stroke-opacity: 0.5;
   stroke-width: 1;
 }
 
 .geometry-marker {
-  fill: var(--object, var(--cyan));
-  stroke: var(--bg);
+  fill: var(--object, var(--primary));
+  stroke: var(--background);
   stroke-width: 1.5;
 }
 
@@ -2546,40 +3288,196 @@ select option {
   font-size: 10px;
 }
 
-.geometry-tick-label {
-  fill: var(--text-faint);
-  font-family: var(--mono);
-  font-size: 10px;
+/* While a row is hovered: its object stronger, the others faded. */
+.geometry-plot .strong.geometry-object {
+  stroke-width: 3.2;
+}
+.geometry-plot .strong.geometry-face {
+  fill-opacity: 0.26;
+  stroke-opacity: 0.9;
+}
+.geometry-plot .strong.geometry-marker {
+  r: 6px;
+}
+.geometry-plot .strong.geometry-label {
+  font-weight: 600;
+}
+.geometry-plot .faded {
+  opacity: 0.25;
+}
+.geometry-plot [data-object] {
+  cursor: pointer;
 }
 
-.geometry-objects {
+/* A task's answer, on top of the scene in the accent colour. */
+.geometry-plot .geometry-result {
+  --object: var(--accent);
+}
+.geometry-result.geometry-result {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+.geometry-guide {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+.geometry-guide.geometry-result {
+  stroke-width: 1.5;
+}
+.geometry-face.geometry-result {
+  fill: var(--accent);
+  fill-opacity: 0.12;
+  stroke-width: 1;
+}
+.geometry-marker.geometry-result {
+  fill: var(--accent);
+  stroke: var(--background);
+  stroke-width: 1.5;
+}
+.geometry-label.geometry-result {
+  fill: var(--accent);
+  stroke: none;
+  font-weight: 600;
+}
+
+/* The tick numbers and axis names: muted, not faint, with a halo of the canvas so they read over a plane. */
+.geometry-tick-label {
+  fill: var(--text-muted);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+/* The + menu beside the typed line. */
+.geometry-add {
+  position: relative;
+}
+.geometry-add-button {
+  font-size: 15px;
+  line-height: 1;
+}
+.geometry-add-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 10;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  min-width: 140px;
+  padding: 4px;
+  background: var(--surface-raised);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 18px var(--overlay);
+}
+.geometry-add-menu button {
+  text-align: left;
+  padding: 5px 10px;
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: 13px;
+}
+.geometry-add-menu button:hover {
+  background: var(--surface-hover);
 }
 
-.geometry-add {
+/* One compact row per object; a click opens its editor under it. */
+.geometry-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.geometry-row {
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+}
+.geometry-row:hover {
+  background: var(--surface);
+}
+.geometry-row.open {
+  background: var(--surface);
+  border-color: var(--hairline);
+}
+.geometry-row.selected {
+  border-color: var(--object, var(--primary));
+  box-shadow: inset 3px 0 0 var(--object, var(--primary));
+}
+.geometry-row-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 3px 4px 3px 8px;
+  cursor: pointer;
+}
+.geometry-row-head:focus-visible {
+  outline: 1px solid var(--primary);
+  outline-offset: -1px;
+}
+.geometry-row-formula {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+}
+.geometry-row-error {
+  color: var(--danger);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.geometry-row-button {
+  display: inline-flex;
+  align-items: center;
+  opacity: 0.6;
+}
+.geometry-row:hover .geometry-row-button,
+.geometry-row.open .geometry-row-button,
+.geometry-row.hidden .geometry-row-button[aria-pressed='true'] {
+  opacity: 1;
+}
+.geometry-row.hidden .geometry-row-formula,
+.geometry-row.hidden .geometry-swatch {
+  opacity: 0.4;
+}
+.geometry-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 10px 8px;
+}
+.geometry-row-moves {
+  display: flex;
+  gap: 4px;
+  padding: 0 6px 6px;
+}
+.geometry-row-moves .copy-btn:disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+/* The task at the foot of the sidebar. */
+.geometry-sidebar > .geometry-task {
+  margin-top: auto;
+}
+.geometry-suggestions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-}
-
-.geometry-add-label {
-  font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-faint);
-  margin-right: 4px;
-}
-
-.geometry-object-row {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding-top: 10px;
-  border-top: 1px solid var(--hairline);
 }
 
 .geometry-object-form {
@@ -2676,15 +3574,6 @@ select option {
   color: var(--text-muted);
 }
 
-.geometry-remove {
-  margin-left: auto;
-}
-
-.geometry-built {
-  font-size: 14px;
-  padding-left: 18px;
-}
-
 .geometry-task {
   margin-top: 14px;
   display: flex;
@@ -2717,7 +3606,7 @@ select option {
 }
 
 .geometry-object-steps {
-  padding-left: 18px;
+  padding-left: 0;
 }
 .geometry-object-steps summary {
   cursor: pointer;
@@ -2735,7 +3624,7 @@ select option {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--accent);
-  border: 1px solid var(--amber-dim);
+  border: 1px solid var(--accent-dim);
   border-radius: var(--radius);
   padding: 2px 8px;
 }
@@ -2743,4 +3632,1349 @@ select option {
 .geometry-error {
   color: var(--text-muted);
   font-size: 13px;
+}
+
+/* ---- Logic mode --------------------------------------------------------------------------- */
+
+/* The circuit editor: the electronics mode's columns in a frame of its own height. */
+.logic-circuit {
+  display: grid;
+  gap: 6px;
+}
+.logic-editor-frame {
+  height: 460px;
+  min-height: 260px;
+  resize: vertical;
+  overflow: hidden;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+}
+.logic-draw .logic-output-tabs {
+  margin-left: 8px;
+}
+.logic-editor .schematic-palette {
+  padding: 10px 8px;
+}
+.logic-editor {
+  grid-template-columns: 150px 1fr;
+}
+/* The inspector of the chosen part, beside it over the canvas. */
+.inspector-popover {
+  position: absolute;
+  z-index: 2;
+  overflow-y: auto;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+}
+.part .symbol .logic-body,
+.part .symbol .logic-bubble,
+.part .symbol .logic-lamp {
+  fill: var(--background);
+}
+.logic-sign {
+  fill: var(--text);
+  stroke: none;
+  font-family: var(--mono);
+  font-size: 11px;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  pointer-events: none;
+}
+.palette-item .logic-sign {
+  fill: var(--text-muted);
+  font-size: 14px;
+}
+.part.selected .logic-sign {
+  fill: var(--primary);
+}
+.logic-name-label,
+.logic-gate-label {
+  position: absolute;
+  padding: 0 3px;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+.logic-name-label {
+  font-size: 14px;
+}
+.logic-gate-label {
+  color: var(--text-faint);
+  font-family: var(--mono);
+  font-size: 10px;
+}
+.field input.invalid {
+  border-color: var(--danger);
+}
+.part.error .symbol,
+.part.error .logic-sign {
+  stroke: var(--danger);
+}
+.part.error .logic-sign {
+  fill: var(--danger);
+}
+.part.warning .symbol {
+  stroke: var(--point-saddle);
+}
+
+/* The simulation: a net at 1 bright, at 0 dim; a switch at 1 and a lit lamp in the colour of 1. */
+.part .wire.on,
+.part .symbol .logic-switch.on {
+  stroke: var(--point-zero);
+}
+.part .wire.off {
+  stroke: var(--text-muted);
+}
+.part .symbol .logic-knob {
+  fill: var(--text-muted);
+  stroke: none;
+}
+.part .symbol .logic-knob.on {
+  fill: var(--point-zero);
+}
+.part .symbol .logic-lamp.on {
+  fill: var(--point-saddle);
+}
+.logic-row-set {
+  width: 100%;
+  color: inherit;
+  font: inherit;
+}
+.logic-row-set:hover {
+  color: var(--primary);
+}
+.logic-table tr.current td {
+  background: color-mix(in srgb, var(--point-zero) 14%, transparent);
+}
+.kv-cell.current {
+  box-shadow: inset 0 0 0 2px var(--point-zero);
+}
+
+/* Draw from… and Arrange in a bar above the canvas, and the figures in the canvas's corner. */
+.schematic-toolbar {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--hairline);
+}
+.logic-draw {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.logic-draw .palette-title {
+  margin-bottom: 0;
+}
+.logic-draw .file-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+.logic-draw-forms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+/* An empty canvas: the forms to draw from in its middle, the drop target still under them. */
+.schematic-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  pointer-events: none;
+}
+.schematic-empty {
+  color: var(--text-faint);
+  font-size: 13px;
+  text-align: center;
+}
+.logic-canvas-start {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  max-width: 460px;
+  text-align: center;
+}
+.logic-canvas-start .palette-title {
+  margin-bottom: 0;
+}
+.logic-canvas-start .logic-draw-forms {
+  justify-content: center;
+  pointer-events: auto;
+}
+.schematic-empty .panel-empty {
+  margin: 0;
+}
+/* The bar under the canvas: the figures, the critical path and t_pd, then the note or the errors. */
+.schematic-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  padding: 6px 10px;
+  font-size: 11px;
+  color: var(--text-muted);
+  border-top: 1px solid var(--hairline);
+}
+.logic-figures {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+.schematic-bar-note {
+  flex: 1 1 260px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 10px;
+  font-size: 12px;
+  text-align: right;
+}
+.schematic-bar-note.error {
+  justify-content: flex-start;
+  flex-direction: column;
+  align-items: flex-start;
+  color: var(--danger);
+  text-align: left;
+}
+.logic-path {
+  padding: 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-faint);
+  text-align: left;
+}
+.logic-path.active {
+  color: var(--danger);
+}
+.logic-tpd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.logic-tpd input {
+  width: 70px;
+  padding: 1px 6px;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 11px;
+  background: var(--background);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius);
+}
+/* The critical path, when turned on: its gates and wires dashed in a colour of their own, apart
+   from the yellow of 1 and of the selection. */
+.part.critical .symbol {
+  stroke: var(--danger);
+  stroke-dasharray: 5 3;
+}
+.part .wire.critical {
+  stroke: var(--danger);
+  stroke-dasharray: 6 4;
+}
+/* A chosen wire shows it, whatever its value or the critical path (its dash stays). */
+.part.selected .wire.on,
+.part.selected .wire.off,
+.part.selected .wire.critical {
+  stroke: var(--primary);
+}
+
+.logic-panel {
+  display: grid;
+  gap: 12px;
+}
+
+.logic-table-new {
+  justify-self: start;
+  width: auto;
+}
+
+.logic-table-card {
+  padding: 0;
+}
+
+.logic-table-scroll {
+  overflow-x: auto;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.logic-table {
+  border-collapse: collapse;
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+.logic-table th,
+.logic-table td {
+  padding: 0;
+  text-align: center;
+  min-width: 34px;
+}
+
+.logic-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--hairline-strong);
+  padding: 6px 6px;
+  font-weight: 400;
+  white-space: nowrap;
+  z-index: 1;
+}
+
+.logic-table tbody tr:nth-child(4n) td {
+  border-bottom: 1px solid var(--hairline);
+}
+
+.logic-row-number {
+  color: var(--text-faint);
+  font-size: 11px;
+  padding: 0 8px !important;
+}
+
+.logic-bit {
+  color: var(--text-muted);
+  height: 26px;
+}
+
+/* The line between the inputs and the outputs. */
+.logic-table .first {
+  border-left: 1px solid var(--hairline-strong);
+}
+
+.logic-add-head {
+  min-width: 24px !important;
+}
+
+.logic-add,
+.logic-head-remove {
+  border: none;
+  background: none;
+  color: var(--text-faint);
+  cursor: pointer;
+  padding: 0 4px;
+  font-size: 12px;
+}
+.logic-add:hover:not(:disabled) {
+  color: var(--accent);
+}
+.logic-head-remove:hover:not(:disabled) {
+  color: var(--danger);
+}
+.logic-add:disabled,
+.logic-head-remove:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.logic-header-name {
+  border: none;
+  background: none;
+  color: var(--text);
+  padding: 0 2px;
+  cursor: text;
+}
+.logic-header-name:disabled {
+  cursor: default;
+}
+
+.logic-header-input {
+  font-family: var(--mono);
+  font-size: 13px;
+  background: var(--surface-raised);
+  color: var(--text);
+  border: 1px solid var(--primary-dim);
+  border-radius: var(--radius);
+  padding: 1px 4px;
+}
+.logic-header-input.invalid {
+  border-color: var(--danger);
+}
+
+.logic-ask {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  margin-left: 4px;
+  font-size: 11px;
+  color: var(--danger);
+}
+.logic-ask button {
+  font-size: 11px;
+  padding: 0 4px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.logic-cell button {
+  width: 100%;
+  height: 26px;
+  border: none;
+  background: none;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 13px;
+  cursor: pointer;
+}
+.logic-cell button:hover {
+  background: var(--surface-hover);
+}
+.logic-cell button:focus-visible {
+  outline: 1px solid var(--primary);
+  outline-offset: -1px;
+}
+.logic-cell.empty button {
+  background: var(--surface-raised);
+}
+.logic-cell.wrong button,
+.logic-cell.wrong {
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+
+.logic-fill {
+  margin: 6px 4px;
+  font-size: 11px;
+  padding: 2px 6px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.logic-fill:hover {
+  color: var(--text);
+}
+
+.logic-name {
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+/* Which view an output's function comes from. */
+.logic-source {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  padding: 1px 5px;
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  border: 1px solid var(--hairline-strong);
+  white-space: nowrap;
+}
+.logic-source-table {
+  color: var(--accent);
+  border-color: var(--accent-dim);
+}
+.logic-source-circuit {
+  color: var(--point-zero);
+}
+
+.logic-lines {
+  display: grid;
+  gap: 6px;
+}
+
+.logic-line {
+  display: grid;
+  gap: 4px;
+}
+
+.logic-line-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.logic-line-row .math-host {
+  flex: 1;
+  min-width: 0;
+}
+
+.logic-line.has-error .logic-line-row .math-host {
+  box-shadow: inset 2px 0 0 var(--danger);
+}
+
+.logic-line-name {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.logic-line-remove {
+  border: none;
+  background: none;
+  color: var(--text-faint);
+  cursor: pointer;
+  padding: 2px 6px;
+}
+.logic-line-remove:hover {
+  color: var(--danger);
+}
+
+.logic-line-add {
+  justify-self: start;
+  width: auto;
+}
+
+.logic-results {
+  display: grid;
+  gap: 10px;
+}
+
+/* Two results in one card, side by side with a rule between; one under the other when narrow. */
+.logic-card-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 28px;
+}
+.logic-card-pair > .logic-result:only-child {
+  grid-column: 1 / -1;
+}
+.logic-card-pair > .logic-result + .logic-result {
+  position: relative;
+}
+.logic-card-pair > .logic-result + .logic-result::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -14px;
+  border-left: 1px solid var(--hairline);
+}
+@media (max-width: 900px) {
+  .logic-card-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .logic-card-pair > .logic-result + .logic-result::before {
+    top: -5px;
+    bottom: auto;
+    left: 0;
+    right: 0;
+    border-left: none;
+    border-top: 1px solid var(--hairline);
+  }
+}
+
+/* Table & KV | Circuit, and the outputs' tabs beside it. */
+.logic-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.logic-output-tabs {
+  padding: 0;
+  margin: 0;
+}
+
+.logic-results-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.logic-results-head .section-message {
+  margin: 0;
+}
+
+.logic-result-body {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.logic-result-meta {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.logic-choices {
+  align-items: center;
+  margin-top: 4px;
+  padding: 0;
+}
+
+.logic-result-toggles {
+  padding: 0;
+  margin-top: 8px;
+}
+
+/* The truth table and the KV diagram side by side; narrow, the table under the diagram. */
+.logic-views {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.logic-views > * {
+  min-width: 0;
+}
+.logic-views > .logic-table-card {
+  flex: none;
+  max-width: 60%;
+}
+.logic-views > .kv-card {
+  flex: 0 1 auto;
+}
+@media (max-width: 980px) {
+  .logic-views {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .logic-views > .logic-table-card {
+    max-width: none;
+  }
+}
+
+.kv-card {
+  display: grid;
+  gap: 8px;
+}
+
+.kv-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.kv-head .section-title {
+  margin-right: auto;
+}
+
+.kv-scroll {
+  overflow-x: auto;
+}
+
+.kv-diagram {
+  position: relative;
+  font-family: var(--mono);
+  font-size: 14px;
+}
+
+.kv-bar {
+  position: absolute;
+  border-top: 2px solid var(--text-muted);
+  border-left: 2px solid var(--text-muted);
+  margin: -1px 0 0 -1px;
+}
+
+.kv-bar-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  color: var(--text);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.kv-cell {
+  position: absolute;
+  border: 1px solid var(--hairline-strong);
+  margin: 0 0 0 0;
+  background: none;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 14px;
+  padding: 0;
+  cursor: pointer;
+}
+.kv-cell:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+.kv-cell:disabled {
+  cursor: default;
+}
+.kv-cell:focus-visible {
+  outline: 1px solid var(--primary);
+  outline-offset: -2px;
+}
+.kv-cell.empty {
+  background: var(--surface-raised);
+}
+
+.kv-number {
+  position: absolute;
+  top: 1px;
+  left: 3px;
+  font-size: 9px;
+  color: var(--text-faint);
+  pointer-events: none;
+}
+
+/* The blocks of the minimal form, one SVG over the cells: each in its colour, open towards an edge it wraps over. */
+.kv-blocks {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+.kv-block-fill {
+  fill: var(--block);
+  fill-opacity: 0.1;
+}
+.kv-block-line {
+  fill: none;
+  stroke: var(--block);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.kv-block.active .kv-block-fill {
+  fill-opacity: 0.26;
+}
+.kv-block.active .kv-block-line {
+  stroke-width: 3;
+}
+.kv-block.faded {
+  opacity: 0.25;
+}
+.kv-block-label circle {
+  fill: var(--block);
+}
+.kv-block-label text {
+  fill: var(--background);
+  font-family: var(--mono);
+  font-size: 10px;
+  text-anchor: middle;
+}
+
+.kv-form {
+  max-width: 100%;
+}
+
+.logic-term {
+  border-radius: var(--radius);
+  box-shadow: inset 0 -2px 0 var(--block);
+  padding: 0 3px;
+  cursor: default;
+  transition: background 120ms ease;
+}
+.logic-term.active {
+  background: color-mix(in srgb, var(--block) 26%, transparent);
+}
+.logic-term.shared {
+  box-shadow: inset 0 -2px 0 var(--block), inset 0 2px 0 var(--block);
+}
+
+.logic-joint-lines {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.logic-terms {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px;
+}
+.logic-terms-part {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.kv-diagram.drawing {
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+.kv-diagram.drawing .kv-cell {
+  cursor: crosshair;
+}
+.kv-cell.uncovered {
+  box-shadow: inset 0 0 0 2px var(--danger);
+}
+.kv-block.dragging .kv-block-line {
+  stroke-dasharray: 4 3;
+}
+
+.kv-mine {
+  display: grid;
+  gap: 6px;
+  max-width: 520px;
+}
+
+.kv-verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+.kv-verdict.right {
+  color: var(--point-zero);
+}
+.kv-verdict.better {
+  color: var(--point-saddle);
+}
+.kv-verdict.wrong {
+  color: var(--danger);
+}
+.kv-verdict .katex {
+  color: var(--text);
+}
+
+.kv-uncovered {
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.kv-mine-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.kv-mine-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12px;
+}
+.kv-mine-number {
+  flex: none;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--block);
+  color: var(--background);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+.kv-mine-body {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+}
+.kv-mine-right {
+  color: var(--text-muted);
+}
+.kv-mine-fault {
+  color: var(--text-muted);
+}
+.kv-mine-actions {
+  padding: 0;
+}
+
+/* ---------- Phone layout (the Android app) ---------- */
+
+/* The menu's actions as buttons: only the phone layout shows them, the desktop has the menu bar. */
+.action-bar {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  :root {
+    --rail-w: 0px;
+    --panel-w: 100vw;
+    --tab-bar-h: 52px;
+  }
+
+  /* The topbar sits under the status bar and the tab bar above the gesture area. */
+  .app {
+    height: 100dvh;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    grid-template-rows: auto minmax(0, 1fr) var(--tab-bar-h);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .topbar {
+    grid-column: 1;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    padding: 8px 12px;
+  }
+  .topbar-mid {
+    flex: 1 1 0;
+  }
+  .dim-readout {
+    max-width: 100%;
+  }
+  /* The mode switch gets a row of its own and scrolls sideways. */
+  .topbar-right {
+    order: 3;
+    flex: 1 0 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .topbar-right > :not(.mode-switch) {
+    display: none;
+  }
+  /* The global scrollbar style would draw a thumb under the mode switch. */
+  .topbar-right::-webkit-scrollbar,
+  .topbar-right ::-webkit-scrollbar {
+    display: none;
+  }
+  .mode-switch .segment {
+    padding: 8px 12px;
+  }
+
+  .workspace {
+    grid-column: 1;
+  }
+  .app.panel-open .workspace {
+    padding-right: 0;
+  }
+  .calc-panel {
+    margin-top: 16px;
+    padding: 0 12px 24px;
+  }
+  .analysis-panel {
+    padding: 16px 12px 24px;
+  }
+
+  /* The rail becomes the tab bar at the bottom, the status bar gives way to it. */
+  .statusbar {
+    display: none;
+  }
+  .side-rail {
+    grid-column: 1;
+    grid-row: 3;
+    flex-direction: row;
+    justify-content: space-around;
+    padding: 0 4px;
+    border-left: none;
+    border-top: 1px solid var(--hairline);
+  }
+  .rail-settings {
+    margin-top: 0;
+  }
+  .rail-btn {
+    width: 48px;
+    height: 44px;
+  }
+  .rail-btn svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  /* Panels cover the workspace, above the tab bar that switches between them. */
+  .side-panel {
+    grid-column: 1;
+    width: 100%;
+    border-left: none;
+  }
+  .panel-tab {
+    padding: 14px 3px;
+    font-size: 12px;
+  }
+  .panel-collapse {
+    width: 48px;
+  }
+  .panel-collapse svg {
+    transform: rotate(90deg);
+  }
+
+  .action-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .action-key {
+    flex: 1 1 auto;
+    min-height: 40px;
+    min-width: 44px;
+    padding: 0 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text-muted);
+    border: 1px solid var(--hairline-strong);
+    border-radius: var(--radius);
+    background: var(--surface-raised);
+  }
+  .action-key svg {
+    width: 18px;
+    height: 18px;
+  }
+  /* The two copy keys share the second row. */
+  .action-copy {
+    flex: 1 1 calc(50% - 3px);
+  }
+  .action-key:disabled {
+    opacity: 0.4;
+  }
+  .action-evaluate {
+    flex: 1 0 100%;
+    font-size: 16px;
+    color: var(--background);
+    background: var(--primary);
+    border-color: var(--primary);
+  }
+  .action-label {
+    font-size: 12px;
+  }
+
+  /* Finger-sized keys and chips. */
+  .copy-btn,
+  .form-chip,
+  .insert-key,
+  .steps-toggle {
+    min-height: 36px;
+  }
+  /* Keyboard shortcuts mean nothing on a phone. */
+  .steps-toggle kbd,
+  .step-hint {
+    display: none;
+  }
+  .step-row-all .copy-btn {
+    margin-left: auto;
+  }
+  .step-row {
+    flex-wrap: wrap;
+    padding: 10px 12px;
+  }
+  .step-latex {
+    overflow-x: auto;
+  }
+
+  /* Dialogs fill the screen; the settings' categories become a row that scrolls. */
+  .dialog-backdrop {
+    padding: env(safe-area-inset-top) 0 0;
+    align-items: stretch;
+  }
+  /* The backdrop already leaves the status bar free, so the dialog is that much shorter. */
+  .dialog {
+    width: 100vw;
+    max-height: calc(100dvh - env(safe-area-inset-top));
+    overflow-y: auto;
+    border: none;
+  }
+  .dialog.settings-dialog,
+  .dialog.settings-dialog.writeup-dialog {
+    width: 100vw;
+    height: calc(100dvh - env(safe-area-inset-top));
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+  }
+  .settings-head {
+    grid-column: 1;
+  }
+  .settings-close {
+    width: 44px;
+    height: 40px;
+  }
+  .settings-nav {
+    grid-row: 2;
+    flex-direction: row;
+    overflow-x: auto;
+    padding: 0;
+    border-right: none;
+    border-bottom: 1px solid var(--hairline);
+    scrollbar-width: none;
+  }
+  .settings-cat {
+    flex: none;
+    padding: 12px 14px;
+    border-left: none;
+    border-bottom: 2px solid transparent;
+  }
+  .settings-body {
+    grid-row: 3;
+    padding: 0 14px;
+  }
+  .settings-foot {
+    grid-row: 4;
+    padding: 0 14px calc(14px + env(safe-area-inset-bottom));
+  }
+  .library-dialog .settings-body {
+    grid-row: 2 / 5;
+  }
+  .writeup-dialog .settings-body {
+    grid-row: 2 / 5;
+    padding: 4px 14px 18px;
+  }
+  .library-constants {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .quick-backdrop {
+    padding-top: env(safe-area-inset-top);
+  }
+
+  /* The schematic editor: parts above the drawing, the inspector below, the page scrolls. */
+  .workspace.circuit-workspace {
+    overflow-y: auto;
+  }
+  .schematic-editor {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(360px, 70dvh);
+    height: auto;
+  }
+  .schematic-palette {
+    border: none;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .palette-item {
+    display: inline-flex;
+    width: auto;
+    min-height: 40px;
+  }
+}
+
+.logic-table-copy {
+  text-align: left;
+}
+
+.schematic-export {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+.schematic-export-buttons {
+  display: flex;
+  gap: 6px;
+}
+
+.logic-file {
+  justify-content: flex-end;
+  align-items: center;
+}
+
+/* The Gates card's switches: the six forms, then minimal or from the expression. */
+.logic-gates-switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 6px;
+}
+.logic-gates-switches .segmented {
+  flex: 0 1 auto;
+}
+.logic-gates-switches .segment {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+}
+/* The Gates card's circuit, read-only, at most as wide as the card. */
+.logic-gates-circuit {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-top: 10px;
+}
+.logic-gates-picture {
+  max-width: 100%;
+  height: auto;
+}
+
+/* The Bode plot of Electronics: |H| and φ over a shared logarithmic frequency axis. */
+.bode-canvas {
+  position: relative;
+  height: 360px;
+  cursor: crosshair;
+  user-select: none;
+}
+
+.bode-canvas svg {
+  display: block;
+}
+
+.bode-frame {
+  fill: none;
+  stroke: var(--hairline-strong);
+  stroke-width: 1;
+}
+
+.plot-grid.minor {
+  opacity: 0.5;
+}
+
+.bode-title {
+  fill: var(--text-faint);
+  font-size: 11px;
+}
+
+.bode-mark {
+  stroke: var(--accent);
+  stroke-width: 1.2;
+  stroke-dasharray: 5 4;
+}
+
+.bode-mark.kind-resonance {
+  stroke: var(--geometry-2);
+}
+
+.bode-cursor {
+  stroke: var(--text-faint);
+  stroke-width: 1;
+}
+
+.bode-mark-label {
+  position: absolute;
+  pointer-events: none;
+  padding: 0 4px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.bode-readout {
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.bode-swatch {
+  display: inline-block;
+  width: 14px;
+  border-top: 2px dashed var(--accent);
+}
+
+.bode-swatch.kind-resonance {
+  border-top-color: var(--geometry-2);
+}
+
+.inspector-bode {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.inspector-bode .field {
+  flex: 1;
+}
+
+/* Reverse solving in a part's inspector: the target, the value to find, the value found. */
+.inspector-target {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.inspector-target .field {
+  flex: 1;
+}
+.field.solve-for {
+  margin-top: -4px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.inspector-field.unknown input[type='text'] {
+  color: var(--text-faint);
+  text-decoration: line-through;
+}
+.result-found {
+  align-items: center;
+  gap: 8px;
+  color: var(--primary);
+}
+.result-found .form-chip {
+  margin-left: auto;
+}
+
+/* The Bode panel under the Electronics canvas. */
+.bode-panel {
+  flex: none;
+  max-height: 60%;
+  overflow: auto;
+  padding: 8px 12px 12px;
+  border-top: 1px solid var(--hairline);
+}
+
+.bode-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+  margin-bottom: 8px;
+}
+
+.bode-heading {
+  flex: 1;
+  font-weight: 600;
+  align-self: center;
+}
+
+.bode-head .field input {
+  width: 90px;
+}
+
+.bode-failure {
+  color: var(--danger);
+  font-size: 13px;
+}
+
+/* A phasor diagram: voltages and currents on the complex plane, each in its colour and scale. */
+.phasor-canvas {
+  position: relative;
+  user-select: none;
+}
+
+.phasor-canvas svg {
+  display: block;
+}
+
+.phasor line,
+.phasor polyline {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.phasor.kind-voltage line {
+  stroke: var(--primary);
+}
+
+.phasor.kind-voltage polygon {
+  fill: var(--primary);
+}
+
+.phasor.kind-current line,
+.phasor.kind-current polyline {
+  stroke: var(--geometry-1);
+}
+
+.phasor-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  padding: 0 2px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.phasor-label.kind-voltage {
+  color: var(--primary);
+}
+
+.phasor-label.kind-current {
+  color: var(--geometry-1);
+}
+
+.phasor-swatch {
+  display: inline-block;
+  width: 14px;
+  border-top: 2px solid var(--primary);
+}
+
+.phasor-swatch.kind-current {
+  border-top-color: var(--geometry-1);
+}
+
+.inspector-phasors {
+  margin: 10px 0 6px;
+}
+
+.phasor-toggle {
+  display: block;
+  margin-top: 10px;
+}
+
+.phasor-panel .phasor-diagram {
+  max-width: 640px;
 }

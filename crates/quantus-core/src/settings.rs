@@ -4,7 +4,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::algebra::pipeline::{OutputStyle, PipelineConfig};
-pub use crate::basen::NumberBase;
+pub use crate::basen::{NumberBase, WordSize};
+pub use crate::logic::expr::Notation as LogicNotation;
 use crate::latex::numbers::Style;
 use crate::latex::parser::ParseOptions;
 use crate::num::{DEFAULT_PRECISION, MAX_PRECISION};
@@ -161,6 +162,20 @@ pub enum Mode {
     /// Vectors, points, lines, planes, spheres and circles in 3D ([`crate::geometry`]). Inputs are read
     /// as in `Algebra`.
     Geometry,
+    /// Combinational logic: truth tables, minimal forms, KV diagrams and circuits
+    /// ([`crate::logic`]). Inputs are read as in `Algebra`.
+    Logic,
+}
+
+/// The gate symbols of the logic mode's circuits.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum LogicSymbols {
+    /// IEC 60617: rectangles with `&`, `≥1`, `=1`, `1`.
+    #[default]
+    Iec,
+    /// ANSI distinctive shapes.
+    Ansi,
 }
 
 /// The unit a plain number in a trigonometric function is read in, and inverse functions answer in.
@@ -257,6 +272,20 @@ pub struct Settings {
     pub complex_form: ComplexForm,
     /// The base Basis-N mode reads and writes numbers in.
     pub number_base: NumberBase,
+    /// The width of the Basis-N word: 8, 16, 32 or 64 bits.
+    pub word_size: WordSize,
+    /// Whether Basis-N reads a word as two's complement rather than as an unsigned number.
+    pub signed: bool,
+    /// The id of the desktop's colour theme (quantus-themes), or `system` for the light or the dark
+    /// one as the system is set. The engine does not use it; an unknown id shows the dark theme.
+    pub theme: String,
+    /// The logic mode's gate symbols.
+    pub logic_symbols: LogicSymbols,
+    /// How the logic mode writes expressions: $A \land \lnot B$ or $A \cdot \overline{B}$.
+    /// Any notation is read whatever the setting.
+    pub logic_notation: LogicNotation,
+    /// Whether the truth table and the KV diagram show the 0s rather than leaving them empty.
+    pub logic_zeros: bool,
 }
 
 impl Default for Settings {
@@ -288,6 +317,12 @@ impl Default for Settings {
             recurring: true,
             complex_form: ComplexForm::Rectangular,
             number_base: NumberBase::Dec,
+            word_size: WordSize::W32,
+            signed: true,
+            theme: "system".to_string(),
+            logic_symbols: LogicSymbols::Iec,
+            logic_notation: LogicNotation::Logic,
+            logic_zeros: true,
         }
     }
 }
@@ -317,7 +352,7 @@ impl Settings {
             a_and_y_as_variables: self.a_and_y_as_variables,
             letter_products: self.letter_products,
             extra_unit_letters: self.extra_unit_letters,
-            units: !matches!(self.mode, Mode::Algebra | Mode::Imaginary | Mode::Analysis | Mode::Linear | Mode::BaseN | Mode::Matrix | Mode::Statistics | Mode::Distributions | Mode::Verify | Mode::Geometry),
+            units: !matches!(self.mode, Mode::Algebra | Mode::Imaginary | Mode::Analysis | Mode::Linear | Mode::BaseN | Mode::Matrix | Mode::Statistics | Mode::Distributions | Mode::Verify | Mode::Geometry | Mode::Logic),
             imaginary_i: self.complex(),
             geometry: self.mode == Mode::Geometry,
         }
@@ -409,9 +444,22 @@ mod tests {
                 "fractionForm": "improper",
                 "recurring": true,
                 "complexForm": "rectangular",
-                "numberBase": "dec"
+                "numberBase": "dec",
+                "wordSize": 32,
+                "signed": true,
+                "theme": "system",
+                "logicSymbols": "iec",
+                "logicNotation": "logic",
+                "logicZeros": true
             })
         );
+    }
+
+    #[test]
+    fn a_file_with_a_setting_that_is_gone_still_loads() {
+        // `logicTwoInput` went when every output got both NAND and NOR forms.
+        let settings: Settings = serde_json::from_value(json!({ "logicTwoInput": false, "logicZeros": false })).unwrap();
+        assert_eq!(settings, Settings { logic_zeros: false, ..Settings::default() });
     }
 
     #[test]
@@ -431,6 +479,8 @@ mod tests {
         assert_eq!(serde_json::to_value(Mode::Verify).unwrap(), json!("verify"));
         assert_eq!((options(Mode::Geometry).units, options(Mode::Geometry).imaginary_i), (false, false));
         assert_eq!(serde_json::to_value(Mode::Geometry).unwrap(), json!("geometry"));
+        assert_eq!((options(Mode::Logic).units, options(Mode::Logic).imaginary_i), (false, false));
+        assert_eq!(serde_json::to_value(Mode::Logic).unwrap(), json!("logic"));
     }
 
     #[test]

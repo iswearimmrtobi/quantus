@@ -77,15 +77,18 @@ before sums.
 | `\int_0^1 x^2\,dx` | numerical, at most 30 digits. Differentials `dx`, `d x`, `\mathrm{d}x` |
 | `\int_1^{\infty} \frac{1}{x^2}\,dx` | improper integrals with `\infty` bounds |
 | `\left[\int x^2\,dx\right]_0^2` | an antiderivative evaluated between limits: the integral from 0 to 2 |
+| `\int x^2\,dx` | the antiderivative, $\frac{1}{3}x^{3} + C$, with its working; also with both limits left empty, `\int_{}^{}`, as the ∫ key leaves them |
 | `\lim_{x \to 0} f`, `\lim_{x \to 0^+} f`, `\lim_{x \to \infty} f` | two-sided, one-sided, at infinity; `\rightarrow` works too |
 | `\left.\frac{d}{dx} x^3\right\|_{x=2}` | derivative at a point, symbolic; also `\mathrm{d}` and `\partial` |
+| `\frac{d}{dx} x^3`, `(x^3)'`, `x^3\frac{d}{dx}` | the derivative as a function, $3x^{2}$, with its working; written at the end, `\frac{d}{dx}` applies to everything before it (after an `=`) |
 | `\left.\frac{d^2}{dx^2} x^3\right\|_{x=2}` | higher derivatives, up to the 9th |
 | `\left.(x^3 - x)'\right\|_{x=2}` | prime notation for the derivative of a bracket, `''` for the second |
 | `\left.\frac{\partial}{\partial x} (x^2 z)\right\|_{x=2, z=3}` | partial derivative at a point in several variables, in any order; a letter the point names is a variable in the body, even a unit such as `t` |
 | `\left.\frac{\partial^2}{\partial x \partial z} f\right\|_{x=1, z=2}` | mixed partials, also `\partial^3 / \partial x^2 \partial z` |
 
-An integral needs bounds (`\oint` is refused) and a derivative needs a point; for antiderivatives and derivatives as
-functions use [Curve sketching](../guides/analysis/index.md).
+An integral without bounds and a derivative without a point have to be the whole input, and a
+function of one variable without units; inside a calculation they need bounds or a point.
+`\oint` is refused.
 
 ## Equations
 
@@ -153,7 +156,7 @@ and the variants `\varepsilon`, `\vartheta`, `\varphi`.
 | `2\,\mathrm{kg}`, `3\text{ m}` | explicit, works in every mode |
 | `\qty{12}{cm}`, `\SI{12}{cm}`, `\num{12}`, `\unit{cm}`, `\si{cm}` | siunitx; the unit is written with symbols, not `\kilo\metre` |
 | `25°C`, `77°F`, `30^\circ` | degree Celsius, degree Fahrenheit, degree of angle |
-| `5\,\mathrm{cm} \blacktriangleright \mathrm{in}`, `▶` | the value written in the unit after the arrow, in every mode; the dimensions must match. Temperatures convert with their offset: `50°F ▶ ^\circ\mathrm{C}` is $10\,^\circ\mathrm{C}$; see [Converting units](../guides/physics/convert.md) |
+| `5\,\mathrm{cm} \blacktriangleright \mathrm{in}`, `▶`, `->`, `\to`, `\rightarrow`, `→` | the value written in the unit after the arrow, in every mode; the dimensions must match. Temperatures convert with their offset: `50°F ▶ ^\circ\mathrm{C}` is $10\,^\circ\mathrm{C}$; see [Converting units](../guides/physics/convert.md) |
 
 The full list is in [Units and constants](units-and-constants.md).
 
@@ -177,21 +180,59 @@ later inputs use it by that name.
 
 ## Basis-N
 
-The mode `baseN` works with whole numbers in the [number base](settings.md#outside-the-window) set, as
-32-bit two's complement: from −2147483648 to 2147483647 in decimal, any 32-bit pattern in the
-other bases (`FFFFFFFF` is −1). The result comes in the other three bases as its forms. In the
-app, the switch above the input sets the base, and keys put in the logic and the prefixes.
+The mode `baseN` works with whole numbers in the [number base](settings.md#outside-the-window) set,
+in a word of 8, 16, 32 or 64 bits (`wordSize`, default 32), signed (two's complement) or unsigned
+(`signed`). A result outside the word wraps modulo 2ⁿ and the response carries a `warning`. A
+number typed must fit the word: in decimal up to the top of the range (signed: up to 2ⁿ⁻¹ after a
+minus), in the other bases any pattern of at most n bits (`FF` is −1 in 8 bit signed). The result
+comes in the other three bases and as its bits as its forms. In the app, switches above the input
+set the base, the word size and the signedness, and keys put in the logic, the shifts, the floats
+and the prefixes.
 
 | Input | Meaning |
 |---|---|
 | `1F`, `\mathrm{1F}` | a number in the set base; letters A–F in hexadecimal |
 | `\mathrm{h}1F`, `\mathrm{d}10`, `\mathrm{b}101`, `\mathrm{o}17` | one number in another base; plain `h1F` works where the letter is no digit of the set base |
-| `+`, `-`, `\cdot`, `\div`, `\frac{a}{b}` | arithmetic; division truncates toward zero |
+| `+`, `-`, `\cdot`, `\div`, `\frac{a}{b}` | arithmetic; division truncates toward zero, signed or unsigned as the word |
 | `\operatorname{and}`, `or`, `xor`, `xnor` | bitwise operations, written plain or in `\operatorname{}` |
 | `\operatorname{Not}(x)`, `\operatorname{Neg}(x)` | bitwise not (one's complement), negation (two's complement) |
+| `x << n`, `x \ll n`; `x >> n`, `x \gg n` | shift left; shift right, arithmetic when signed, logical when unsigned |
+| `\operatorname{shl}(x, n)`, `shr`, `sar` | shift left, logical right, arithmetic right; `,` or `;` between the arguments |
+| `\operatorname{rol}(x, n)`, `ror` | rotate left, right within the word |
+| `\operatorname{f32}(x)`, `f64(x)` | the IEEE-754 pattern of the decimal number `x` (`0{,}1`, `1.5e3`, `2 \cdot 10^{-3}`) |
 
-Signs, `Not` and `Neg` bind first, then products, then sums, then `and`, then `or`, `xor` and
-`xnor`.
+Signs, `Not`, `Neg` and the functions bind first, then products, then sums, then `<<` and `>>`,
+then `and`, then `or`, `xor` and `xnor`. A shift by the width or more leaves 0 (`sar`: all sign
+bits); a rotation turns by n mod width; a negative count is an error. `f32` and `f64` need a word
+of 32 or 64 bits; `F32` in capitals is a hexadecimal number. Each operator in detail:
+[Base-N operators](../guides/base-n-operators.md).
+
+## Logic
+
+The mode `logic` reads one function per line, of up to 8 variables, with a parser of its own:
+`+`, juxtaposition and the overline mean OR, AND and NOT here. See
+[Logic](../guides/logic/input.md).
+
+| Input | Meaning |
+|---|---|
+| `f = …`, `f(A, B, C) = …`, or the expression alone | an output, with its inputs in this order; alone, the output is the next free of $f$, $g$, $h$, … |
+| `A`, `x_1`, `Y_{12}`, `\mathrm{Start}` | a variable; `AB` is the two variables $A$ and $B$ |
+| `0`, `1`, `\top`, `\bot` | the constants |
+| `\overline{A}`, `\bar{A}`, `\neg A`, `\lnot A`, `!A`, `A'`, `not A` | NOT |
+| `A \land B`, `\wedge`, `\cdot`, `*`, `\&`, `and`, `AB` | AND |
+| `A \lor B`, `\vee`, `+`, `\mid`, `or` | OR |
+| `A \oplus B`, `\veebar`, `xor` | XOR |
+| `A \odot B`, `\leftrightarrow`, `\Leftrightarrow`, `\equiv`, `xnor` | XNOR |
+| `A \uparrow B`, `\barwedge`, `nand` | NAND |
+| `A \downarrow B`, `nor` | NOR |
+| `( )`, `[ ]`, `\left( \right)` | grouping |
+| `\sum m(1, 3, 7) + d(5)` | a minterm list: 1 in the rows given, – in the rows of `d`; also `\sum_m`, `\Sigma m`, `m(…)`, `\sum(…)` |
+| `\prod M(0, 2) \cdot d(5)` | a maxterm list: 0 in the rows given |
+
+NOT binds first, then AND (also juxtaposition), then NAND, then XOR and XNOR, then OR, then NOR.
+NAND and NOR are not associative, so `A \uparrow B \uparrow C` asks for brackets. The words
+`and`, `or`, … also work inside `\mathrm{}` and `\operatorname{}`. The first variable is the
+most significant bit of the row number. Each operator's meaning and rules: [Operators](../guides/logic/operators.md).
 
 ## Ignored layout
 

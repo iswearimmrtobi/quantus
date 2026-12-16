@@ -1,7 +1,7 @@
 //! The analysis mode end to end: the function in, each section's result and the marked points
 //! out, for the cases of `design/analysis-mode.md` (§17).
 
-use quantus_core::analysis::{analyze, Asymptote, Discussion};
+use quantus_core::analysis::{analyze, Asymptote, Discussion, PointKind};
 use quantus_core::settings::{Language, QuadraticFormula, Settings};
 
 fn sketch(latex: &str) -> Discussion {
@@ -217,7 +217,8 @@ fn inputs_are_read_with_or_without_a_name() {
     }
     let error = analyze("f(x) = x^2 +", None, &Settings::default(), None).unwrap_err();
     assert_eq!(error.position(), analyze("x^2 +", None, &Settings::default(), None).unwrap_err().position().map(|p| p + 7));
-    assert!(analyze("x^2 + a", None, &Settings::default(), None).unwrap_err().to_string().contains("function families"));
+    assert_eq!(analyze("x^2 + a", None, &Settings::default(), None).unwrap().parameters, ["a"]);
+    assert!(analyze("t^2 + a", None, &Settings::default(), None).unwrap_err().to_string().contains("which is the variable"));
     assert!(analyze("\\ln(-x^2 - 1)", None, &Settings::default(), None).unwrap_err().to_string().contains("defined nowhere"));
 }
 
@@ -326,10 +327,11 @@ fn every_antiderivative_differentiates_back() {
 
     let settings = Settings::default();
     for input in ["x^3-3x", "x e^x", "\\frac{x^2-1}{x-2}", "\\frac{\\ln x}{x}", "\\sin x", "\\frac{1}{x^2+1}", "\\arctan x", "x^4-2x^2", "\\sqrt{x}", "e^{x}-2"] {
-        let (f, var) = parse_function(input, None, &settings).unwrap();
+        let (f, var) = parse_function(input, None, None, &settings).unwrap();
+        let f = f.pieces[0].expr.clone();
         let (d, _) = domain(&f, &DomainContext { settings: &settings, var: &var, digits: 6 }).unwrap();
         let found = antiderivative(&simplify(&f), &IntegrateContext { settings: &settings, var: &var, domain: &d }).unwrap_or_else(|| panic!("{input}"));
-        let back = simplify(&Expr::Sum(vec![derivative(&found.result), Expr::neg(f.clone())]));
+        let back = simplify(&Expr::Sum(vec![derivative(&found.result), Expr::negate(f.clone())]));
         assert!(is_zero(&back) || is_zero_numeric(&back, &d.sample_points(9)), "{input}");
     }
 }
@@ -404,8 +406,9 @@ fn the_product_rule_shows_the_chain_rule_of_its_parts_and_puts_them_in() {
     use quantus_core::settings::StepDetail;
     let d = sketch("x e^{2x}");
     let detailed = working(&d, "derivatives", StepDetail::Detailed);
-    assert_eq!(detailed[0], (r"v' = e^{2x} \cdot 2".to_string(), "v' by the chain rule: outer e^{u}, inner u = 2x, u' = 2".to_string()));
-    assert_eq!(detailed[2], (r"f'(x) = 1 \cdot e^{2x} + x \cdot 2e^{2x}".to_string(), "Put in".to_string()));
+    assert_eq!(detailed[0], (r"g(z) = e^{z}, \quad g'(z) = e^{z}, \quad h(x) = 2x, \quad h'(x) = 2".to_string(), "v' by the chain rule".to_string()));
+    assert_eq!(detailed[1].0, r"v' = e^{2x} \cdot 2");
+    assert_eq!(detailed[3], (r"f'(x) = 1 \cdot e^{2x} + x \cdot 2e^{2x}".to_string(), "Put in".to_string()));
     assert!(!working(&d, "derivatives", StepDetail::Standard).iter().any(|(_, text)| text == "Put in"));
 
     let d = sketch(r"\sin(x^2)");
@@ -420,7 +423,7 @@ fn the_chain_rule_writes_a_power_and_multiplies_outer_by_inner() {
     let standard = working(&d, "derivatives", StepDetail::Standard);
     let at = standard.iter().position(|(_, text)| text == "Write as a power").unwrap();
     assert_eq!(standard[at].0, "f''(x) = 4(x - 1)^{-3}");
-    assert_eq!(standard[at + 1].1, "Inner function");
+    assert_eq!(standard[at + 1], (r"g(z) = \frac{1}{z^{3}}, \quad g'(z) = -\frac{3}{z^{4}}, \quad h(x) = x - 1, \quad h'(x) = 1".to_string(), "Outer and inner function".to_string()));
     assert_eq!(standard[at + 2], (r"f'''(x) = 4 \cdot \left(-3\right)(x - 1)^{-4} \cdot 1".to_string(), "Outer derivative times inner derivative".to_string()));
 }
 
@@ -468,7 +471,7 @@ fn task_working(steps: &[quantus_core::eval::Step], detail: quantus_core::settin
 #[test]
 fn the_tangent_puts_x0_in_and_multiplies_out() {
     use quantus_core::settings::StepDetail;
-    let r = quantus_core::analysis::tasks::tangent("x^2-3x", None, "1", &Settings::default(), None).unwrap();
+    let r = quantus_core::analysis::tasks::tangent("x^2-3x", None, None, "1", &Settings::default(), None).unwrap();
     let brief = task_working(&r.steps, StepDetail::Brief);
     let standard = task_working(&r.steps, StepDetail::Standard);
     assert_eq!(brief[0].0, "f(1) = -2");
@@ -482,7 +485,7 @@ fn the_tangent_puts_x0_in_and_multiplies_out() {
 #[test]
 fn an_area_puts_the_bounds_into_the_antiderivative() {
     use quantus_core::settings::StepDetail;
-    let r = quantus_core::analysis::tasks::area("x^2-1", None, Some("0"), Some("2"), &Settings::default(), None).unwrap();
+    let r = quantus_core::analysis::tasks::area("x^2-1", None, None, Some("0"), Some("2"), &Settings::default(), None).unwrap();
     let standard = task_working(&r.steps, StepDetail::Standard);
     let at = standard.iter().position(|(_, text)| text == "Upper minus lower bound").unwrap();
     assert!(standard[at].0.starts_with("A_{1} = F(1) - F(0) = "));
@@ -572,4 +575,137 @@ fn a_sign_condition_of_the_domain_solves_for_the_zeros_first() {
     assert_eq!(standard[0], ("x^{2} - 4 = 0".to_string(), "Where the sign can change".to_string()));
     assert!(standard.contains(&(r"x_{1,2} = \pm 2".to_string(), "Take the root".to_string())));
     assert_eq!(working(&d, "domain", StepDetail::Brief).len(), 2);
+}
+
+#[test]
+fn a_given_domain_restricts_the_sketch() {
+    let d = sketch(r"f(x) = x^2, \ x \in [-1, 2]");
+    assert_eq!(d.function, r"f(x) = x^{2}, \ -1 \le x \le 2");
+    assert_eq!(result(&d, "domain"), r"D = \mathbb{R} \cap [-1, 2] = [-1, 2]");
+    let kinds: Vec<(PointKind, f64)> = d.points.iter().filter(|p| p.kind != PointKind::YIntercept && p.kind != PointKind::Zero).map(|p| (p.kind, p.x)).collect();
+    assert_eq!(kinds, [(PointKind::BoundaryMax, -1.0), (PointKind::Min, 0.0), (PointKind::BoundaryMax, 2.0)]);
+    assert!(d.f.eval_f64(3.0).is_none() && d.f.eval_f64(1.0) == Some(1.0));
+
+    let log = sketch(r"\ln x, \ x > 1");
+    assert_eq!(result(&log, "zeros"), r"\text{No zeros}");
+    assert_eq!(result(&log, "yIntercept"), r"\text{0 ∉ D: no y-intercept}");
+
+    let open = sketch(r"\frac{1}{x}, \ 0 < x \le 2");
+    assert!(steps(&open, "behaviour").iter().any(|s| s.contains(r"x \to 0^{+}")), "{:?}", steps(&open, "behaviour"));
+    assert!(open.points.iter().any(|p| p.kind == PointKind::BoundaryMin && p.x == 2.0));
+}
+
+#[test]
+fn global_extrema_compare_the_extrema_with_the_ends() {
+    let d = sketch(r"x^2, \ x \in [-1, 2]");
+    assert_eq!(result(&d, "globalExtrema"), r"\text{Global maximum} \ f(2) = 4, \quad \text{Global minimum} \ f(0) = 0");
+    let both = sketch(r"x^2, \ x \in [-1, 1]");
+    assert_eq!(result(&both, "globalExtrema"), r"\text{Global maximum} \ f(-1) = f(1) = 1, \quad \text{Global minimum} \ f(0) = 0");
+    let pole = sketch(r"\frac{1}{x}, \ 0 < x \le 2");
+    assert_eq!(result(&pole, "globalExtrema"), r"\text{No global maximum: f is unbounded above}, \quad \text{Global minimum} \ f(2) = \frac{1}{2}");
+    let decay = sketch(r"e^{-x}, \ x \ge 0");
+    assert_eq!(result(&decay, "globalExtrema"), r"\text{Global maximum} \ f(0) = 1, \quad \text{No global minimum, the infimum is not attained:} \ \inf f = 0");
+    assert!(sketch("x^2").sections.iter().all(|s| s.id != "globalExtrema"));
+}
+
+#[test]
+fn a_piecewise_function_is_sketched_piece_by_piece() {
+    let d = sketch(r"\begin{cases}x^2 & x\le 1\\ 2x-1 & x>1\end{cases}");
+    assert_eq!(d.function, r"f(x) = \begin{cases} x^{2} & x \le 1 \\ 2x - 1 & x > 1 \end{cases}");
+    assert!(result(&d, "derivatives").starts_with(r"f'(x) = \begin{cases} 2x & x < 1 \\ 2 & x > 1 \end{cases}"), "{}", result(&d, "derivatives"));
+    assert!(steps(&d, "derivatives").contains(&r"f(x) = 2x - 1, \ x > 1".to_string()));
+    assert_eq!(result(&d, "zeros"), r"Z\left(0 \mid 0\right) \ \text{(double root: touches the axis)}");
+    assert_eq!(result(&d, "extrema"), r"Min\left(0 \mid 0\right)");
+    assert_eq!(result(&d, "inflection"), r"\text{No inflection points}");
+    assert_eq!(result(&d, "curvature"), r"\text{left-curved (convex) on}: (-\infty, 1], \quad \text{straight (no curvature)}: (1, \infty)");
+    assert_eq!(result(&d, "globalExtrema"), r"\text{No global maximum: f is unbounded above}, \quad \text{Global minimum} \ f(0) = 0");
+    assert_eq!(d.piece_domains.len(), 2);
+
+    let wave = sketch(r"\begin{cases}\sin x & x<0\\ x^2 & x \ge 0\end{cases}");
+    assert!(!result(&wave, "zeros").contains(r"k \in"), "{}", result(&wave, "zeros"));
+    assert!(wave.points.iter().filter(|p| p.x == 0.0).all(|p| p.kind == PointKind::Zero || p.kind == PointKind::YIntercept));
+    let on_part = sketch(r"\sin x, \ x \in [0, 10]");
+    assert!(on_part.period.is_none() && !result(&on_part, "extrema").contains(r"k \in"));
+}
+
+#[test]
+fn the_joins_are_checked_for_continuity_and_differentiability() {
+    let kink = sketch(r"\begin{cases}-x & x<0\\ x & x\ge 0\end{cases}");
+    assert_eq!(result(&kink, "joins"), r"x = 0\colon \ \text{continuous, not differentiable (kink)}");
+    assert_eq!(result(&kink, "extrema"), r"Min\left(0 \mid 0\right)");
+    assert!(steps(&kink, "joins").contains(&r"\lim_{x \to 0^{-}} f(x) = -0 = 0".to_string()) || steps(&kink, "joins").iter().any(|s| s.starts_with(r"\lim_{x \to 0^{-}} f(x) = ")), "{:?}", steps(&kink, "joins"));
+    let smooth = sketch(r"\begin{cases}x^2 & x\le 1\\ 2x-1 & x>1\end{cases}");
+    assert_eq!(result(&smooth, "joins"), r"x = 1\colon \ \text{continuous and differentiable}");
+    assert!(steps(&smooth, "joins").iter().any(|s| s.ends_with(r"\Rightarrow f'(1) = 2")));
+    let jump = sketch(r"\begin{cases}x & x<1\\ x+1 & x\ge 1\end{cases}");
+    assert_eq!(result(&jump, "joins"), r"x = 1\colon \ \text{not continuous (jump)}");
+    let pole = sketch(r"\begin{cases}\frac{1}{x} & x<0\\ \sqrt{x} & x\ge 0\end{cases}");
+    assert_eq!(result(&pole, "joins"), r"x = 0\colon \ \text{not continuous (pole)}");
+    assert!(result(&pole, "behaviour").contains(r"\text{vertical asymptote} x = 0"));
+}
+
+#[test]
+fn a_piecewise_antiderivative_joins_up_where_f_is_continuous() {
+    let smooth = sketch(r"\begin{cases}x^2 & x\le 1\\ 2x-1 & x>1\end{cases}");
+    assert_eq!(result(&smooth, "antiderivative"), r"F(x) = \begin{cases} \frac{1}{3}x^{3} & x \le 1 \\ x^{2} - x + \frac{1}{3} & x > 1 \end{cases} + C");
+    let jump = sketch(r"\begin{cases}x & x<1\\ x+1 & x\ge 1\end{cases}");
+    assert_eq!(result(&jump, "antiderivative"), r"F(x) = \begin{cases} \frac{1}{2}x^{2} + C_{1} & x < 1 \\ \frac{1}{2}x^{2} + x + C_{2} & x \ge 1 \end{cases}");
+}
+
+#[test]
+fn a_family_is_sketched_in_terms_of_its_parameter() {
+    let d = sketch(r"f_a(x) = x^3 - ax");
+    assert_eq!(d.parameters, ["a"]);
+    assert!(d.function.starts_with(r"f_{a}(x) = x^{3} - a"));
+    assert!(result(&d, "derivatives").starts_with(r"f_{a}'(x) = 3x^{2} - a"), "{}", result(&d, "derivatives"));
+    assert_eq!(result(&d, "parameters"), r"a \in \mathbb{R}");
+    let k = sketch(r"f_k(x) = kx^2 - 4x, \ k > 0");
+    assert_eq!(result(&k, "parameters"), "k > 0");
+    assert_eq!(result(&k, "domain"), r"D = \mathbb{R}");
+    assert!(quantus_core::analysis::tasks::tangent("x^2 + a", None, None, "1", &Settings::default(), None).unwrap_err().to_string().contains("choose a value"));
+}
+
+#[test]
+fn a_member_of_a_family_is_sketched_like_any_function() {
+    use quantus_core::analysis::interface::{analyze, AnalysisRequest};
+    let request = AnalysisRequest { latex: "f_a(x) = x^3 - ax".into(), parameters: [("a".to_string(), "3".to_string())].into(), ..Default::default() };
+    let member = analyze(&Settings::default(), &request).unwrap();
+    assert!(member.parameters.is_empty());
+    assert_eq!(member.function, r"f(x) = x^{3} - 3x");
+    assert_eq!(member.points.iter().filter(|p| p.kind == "max" || p.kind == "min").count(), 2);
+}
+
+#[test]
+fn a_family_is_solved_case_by_case_of_its_parameter() {
+    let d = sketch(r"f_a(x) = x^3 - ax");
+    assert_eq!(result(&d, "zeros"), r"\text{for }a \le 0\colon \ Z\left(0 \mid 0\right), \quad \text{for }a > 0\colon \ Z_{1}\left(0 \mid 0\right), \ Z_{2}\left(-\sqrt{a} \mid 0\right), \ Z_{3}\left(\sqrt{a} \mid 0\right)");
+    assert_eq!(
+        result(&d, "extrema"),
+        r"\text{for }a \le 0\colon \ \text{No extrema}, \quad \text{for }a > 0\colon \ Max\left(-\sqrt{\frac{a}{3}} \mid \frac{2a\sqrt{\frac{a}{3}}}{3}\right), \ Min\left(\sqrt{\frac{a}{3}} \mid -\frac{2a\sqrt{\frac{a}{3}}}{3}\right)"
+    );
+    assert_eq!(result(&d, "inflection"), r"I\left(0 \mid 0\right)");
+    assert_eq!(result(&d, "symmetry"), r"\text{Symmetric about the origin}");
+    assert!(result(&d, "antiderivative").starts_with(r"F_{a}(x) = \frac{1}{4}x^{4}"));
+
+    let k = sketch(r"f_k(x) = kx^2 - 4x, \ k > 0");
+    assert_eq!(result(&k, "extrema"), r"Min\left(\frac{2}{k} \mid -\frac{4}{k}\right)");
+    assert_eq!(result(&k, "behaviour"), r"\lim_{x \to \infty} f_{k}(x) = \infty, \ \lim_{x \to -\infty} f_{k}(x) = \infty");
+
+    let e = sketch(r"x e^{ax}");
+    assert_eq!(
+        result(&e, "extrema"),
+        r"\text{for }a < 0\colon \ Max\left(-\frac{1}{a} \mid -\frac{1}{a \cdot e}\right), \quad \text{for }a = 0\colon \ \text{No extrema}, \quad \text{for }a > 0\colon \ Min\left(-\frac{1}{a} \mid -\frac{1}{a \cdot e}\right)"
+    );
+    let quartic = sketch(r"f_a(x) = x^4 - ax^2");
+    assert!(result(&quartic, "extrema").starts_with(r"\text{for }a \le 0\colon \ Min\left(0 \mid 0\right)"), "{}", result(&quartic, "extrema"));
+}
+
+#[test]
+fn the_points_of_a_family_run_along_their_locus() {
+    let d = sketch(r"f_a(x) = x^3 - ax");
+    assert_eq!(result(&d, "locus"), r"\text{Locus of the maxima:} \ y = -2x^{3} \ (x < 0), \quad \text{Locus of the minima:} \ y = -2x^{3} \ (x > 0)");
+    assert!(steps(&d, "locus").iter().any(|s| s.contains(r"\Rightarrow a = 3x^{2}")), "{:?}", steps(&d, "locus"));
+    assert_eq!(result(&sketch(r"f_t(x) = x^2 - 2tx"), "locus"), r"\text{Locus of the minima:} \ y = -x^{2}");
+    assert!(result(&sketch(r"x e^{ax}"), "locus").ends_with(r"\text{Locus of the inflection points:} \ y = \frac{x}{e^{2}}"));
+    assert_eq!(result(&sketch(r"x^2 + a"), "locus"), r"\text{Locus of the minima:} \ x = 0");
 }

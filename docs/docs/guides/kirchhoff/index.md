@@ -13,7 +13,7 @@ as in [Physics](../physics/index.md): `10V`, `2k\Omega`, `500mA`.
 ## Drawing the circuit
 
 Switch to **Kirchhoff** in the top bar. The page has the parts on the left, the canvas in the
-middle, the selected part's values on the right, and the working under the canvas.
+middle with the working under it; a click on a part opens its values beside it.
 
 | Part | Field | Example |
 |---|---|---|
@@ -24,9 +24,14 @@ middle, the selected part's values on the right, and the working under the canva
 
 Drag a part onto the canvas or click it in the list. Dragging from a terminal draws a wire;
 <kbd>Space</kbd> rotates the selection, <kbd>Shift</kbd>+<kbd>R</kbd> turns a resistor by 45° and
-<kbd>Del</kbd> deletes it. Two terminals are connected
-when they sit on the same grid point, or one ends in the middle of a wire. The canvas moves with
-the right or middle mouse button or by scrolling, and zooms with <kbd>Ctrl</kbd> and scrolling.
+<kbd>Del</kbd> deletes it; undo, copy and paste work as in [Electronics](../electronics/index.md#drawing-the-circuit).
+Two terminals are connected
+when they sit on the same grid point, or one ends in the middle of a wire. Scrolling zooms;
+the canvas moves with the right or middle mouse button or with <kbd>Shift</kbd> and scrolling, and
+the buttons in its top left corner zoom, show the whole circuit and (⤢) let the editor fill the
+window; <kbd>Esc</kbd> goes back. A note on the circuit, such as a missing terminal, shows in the
+bar under the canvas. **SVG** and **PNG** under *Picture* save the circuit as a picture, without
+the arrows and marks of the working.
 
 The source's `+` terminal is the end with the `+` mark. Every value must be given, and every
 terminal must be connected to something.
@@ -34,7 +39,7 @@ terminal must be connected to something.
 The circuit is kept when you switch to another mode and back. It is separate from the Electronics
 circuit, but both use the same files: **Load** and **Save** under *File* read and write the same
 `.json` format, so a circuit drawn in one mode opens in the other, see
-[Circuit files](../circuit-files.md).
+[Circuit files](../electronics/circuit-files.md).
 
 ## What the canvas shows
 
@@ -96,5 +101,6 @@ See [Settings](../../reference/settings.md).
 
 - [The working](working.md): junction and loop rules, the matrix and the currents
 - [Resistance between two points](resistance.md)
+- [Drawing with a pen](../electronics/hand-drawing.md): parts, wires and values drawn and written by hand
 - [Linear systems](../linear-systems/solution.md#the-steps): the Gauss steps in detail
 - [Working and output](../../basics/working-and-output.md)

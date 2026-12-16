@@ -6,7 +6,7 @@ title: Settings
 # Settings
 
 Open the settings window with <kbd>Ctrl</kbd>+<kbd>.</kbd> or the slider button at the bottom of the right edge;
-its categories are General, Numbers, Algebra, Steps and Input. The mode is switched in the top
+its categories are General, Numbers, Algebra, Steps, Input and Logic. The mode is switched in the top
 bar, not there. Every change applies to the next
 calculation and is saved in `settings.json` in the app's config directory. **Restore defaults**
 resets all of them. The *Key* column is the name in `settings.json` and in the
@@ -17,6 +17,7 @@ resets all of them. The *Key* column is the name in `settings.json` and in the
 | Setting | Key | Values | Default |
 |---|---|---|---|
 | **Language** | `language` | `en`, `de` | `en` |
+| **Theme** | `theme` | `system`, or a theme's id: `dark`, `light`, or one of [your own](themes.md) | `system` |
 | **Precision** | `precision` | 1 to 10,000 significant digits | 50 |
 | **Angle unit** | `angleUnit` | `degree`, `radian` | `radian` |
 
@@ -26,6 +27,8 @@ $\sin 30 = 0{,}5$ and $\arctan 1 = 45$. A value that states its unit keeps it in
 `30^\circ` is always degrees, `\pi\,\mathrm{rad}` always radians. Derivatives follow the setting;
 the curve sketch (Analysis mode) always works in radians. In [Geometry](../guides/geometry/index.md)
 mode the angles between vectors, lines and planes are given in the angle unit.
+**Theme** sets the colours, see [Themes](../basics/themes.md); `system` follows the operating
+system's light or dark setting. **Restore defaults** keeps it, like the language.
 **Language** changes the interface, the menu and the texts the engine writes itself (the
 analysis and geometry working). The parser and algebra messages are English only.
 
@@ -145,20 +148,40 @@ only in [Linear systems](../guides/linear-systems/index.md) mode.
 | **Letter runs as a product** | `letterProducts` | on | `2ab` is read as $2 \cdot a \cdot b$ |
 | **t, u and in as units** | `extraUnitLetters` | off | tonne, atomic mass unit and inch instead of variables |
 
+## Logic
+
+| Setting | Key | Values | Default |
+|---|---|---|---|
+| **Logic notation** | `logicNotation` | `logic`, `technical` | `logic` |
+| **Gate symbols** | `logicSymbols` | `iec`, `ansi` | `iec` |
+| **Show 0s in the truth table and KV diagram** | `logicZeros` | on / off | on |
+
+These are read only in [Logic](../guides/logic/index.md) mode. **Logic notation** decides how
+results, the KV labels and **Copy** write a function: *logic* is $A \land \lnot B \lor C$ (with
+the overline over a longer negation), *technical* is $A \cdot \overline{B} + C$. The input reads
+both, whatever the setting. **Gate symbols** draws the circuit's gates as the IEC 60617
+rectangles with `&`, `≥1`, `=1` and `1`, or as the ANSI distinctive shapes. Off, **Show 0s**
+leaves the cells with 0 empty, in the table, the KV diagram and the copied `tabular`. The NAND
+and NOR forms need no setting: every output has them with gates of any width and with 2-input
+gates only.
+
 ## Outside the window
 
 These are set elsewhere in the app, but kept in `settings.json` with the others.
 
 | Setting | Key | Values | Default | Set with |
 |---|---|---|---|---|
-| **Mode** | `mode` | `physics`, `algebra`, `imaginary`, `analysis`, `linear`, `electronics`, `kirchhoff`, `geometry`, `baseN`, `matrix`, `statistics`, `distributions`, `verify` | `physics` | the top bar |
+| **Mode** | `mode` | `physics`, `algebra`, `imaginary`, `analysis`, `linear`, `electronics`, `kirchhoff`, `geometry`, `baseN`, `logic`, `matrix`, `statistics`, `distributions`, `verify` | `physics` | the top bar |
 | **Number base** | `numberBase` | `dec`, `hex`, `bin`, `oct` | `dec` | the DEC/HEX/BIN/OCT switch in Base-N mode |
+| **Word size** | `wordSize` | `8`, `16`, `32`, `64` | `32` | the 8/16/32/64 switch in Base-N mode |
+| **Signed** | `signed` | on / off | on | the signed/unsigned switch in Base-N mode |
 | **Imaginary unit i** | `linearComplex` | on / off | off | the switch above the input in Linear systems mode |
 
 **Mode** decides how letters are read, see [Concepts](../getting-started/concepts.md#modes-decide-how-letters-are-read).
 **Number base** is the base the Basis-N mode (`baseN`) reads and writes numbers in, see
 [Syntax](syntax.md#basis-n). The app sets it with the DEC/HEX/BIN/OCT switch above the input in
-that mode. The modes `matrix`, `statistics` and `distributions` are engine only for now.
+that mode. **Word size** and **Signed** are the word Basis-N computes in: a result outside it
+wraps, with a warning; off, **Signed** reads a word as an unsigned number. The modes `matrix`, `statistics` and `distributions` are engine only for now.
 
 **Imaginary unit i** on makes $i$ the imaginary unit, so coefficients may be complex, and the
 mode reads **Linear systems + 𝑖** in the top bar. Off, $i$ is an unknown.

@@ -6,7 +6,23 @@ license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 publish = false
+default-run = "quantus-desktop"
 description = "Quantus desktop shell: Tauri commands over quantus-core"
+
+[lib]
+name = "quantus_desktop_lib"
+# staticlib/cdylib: the Android app loads the shell as a shared library; rlib: the desktop binary.
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+# The web dev mode (`npm run web`): `quantus-web` answers the renderer's calls over HTTP. Not
+# part of the app.
+[features]
+web = ["tauri/test", "dep:tiny_http"]
+
+[[bin]]
+name = "quantus-web"
+path = "src/bin/quantus-web.rs"
+required-features = ["web"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -14,14 +30,29 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 quantus-core = { path = "../../crates/quantus-core" }
 quantus-texts = { path = "../../crates/quantus-texts" }
+quantus-themes = { path = "../../crates/quantus-themes" }
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri-plugin-clipboard-manager = "2"
-tauri-plugin-single-instance = "2"
 tauri-plugin-opener = "2"
-rfd = { version = "0.16", default-features = false, features = ["gtk3"] }
 tauri-plugin-dialog = "2"
+tiny_http = { version = "0.12", optional = true }
+
+# Desktop only: Android has neither a second instance nor GTK.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-single-instance = "2"
+rfd = { version = "0.16", default-features = false, features = ["gtk3"] }
+
+# Android only: opens the content:// URIs the file dialog returns there.
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+tauri-plugin-fs = "2"
+
+# Linux only: the pen's tool (pen or eraser) read from GTK's events, which WebKitGTK does not pass
+# on (src/pen.rs). Both are what wry already uses.
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
+webkit2gtk = { version = "2", features = ["v2_40"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Globalization"] }

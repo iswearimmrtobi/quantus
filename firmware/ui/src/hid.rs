@@ -12,11 +12,15 @@ const SHIFT: u8 = 0x02 | 0x20;
 const ALT_GR: u8 = 0x40;
 
 /// How long a key is held before it repeats, and how often it then repeats, in ms.
-pub const REPEAT_DELAY: u64 = 500;
-pub const REPEAT_RATE: u64 = 50;
+pub const REPEAT_DELAY: u64 = 600;
+pub const REPEAT_RATE: u64 = 100;
 
 /// The key for a pressed key's usage ID (HID usage table, page 7) with the report's modifiers.
 pub fn key(usage: u8, modifiers: u8) -> Option<Key> {
+    // Shift and F1–F12 are the soft keys.
+    if modifiers & SHIFT != 0 && (0x3A..=0x45).contains(&usage) {
+        return Some(Key::Soft(usage - 0x3A));
+    }
     let named = match usage {
         0x4F => Some(Key::Right),
         0x50 => Some(Key::Left),
@@ -36,7 +40,12 @@ pub fn key(usage: u8, modifiers: u8) -> Option<Key> {
         0x3F => Some(Key::Const),
         0x40 => Some(Key::Conv),
         0x41 => Some(Key::Calc),
+        0x42 => Some(Key::Unit),
+        0x43 => Some(Key::Eng),
         0x44 => Some(Key::Vars),
+        0x45 => Some(Key::Symb),
+        // PrintScreen
+        0x46 => Some(Key::Screenshot),
         0x54 => Some(Key::Fraction),
         0x55 => Some(Key::Times),
         0x56 => Some(Key::Minus),

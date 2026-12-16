@@ -39,7 +39,7 @@ pub const FORWARDED: [&str; 19] = [
 
 const ZOOM_STEP: f64 = 0.1;
 const ZOOM_MIN: f64 = 0.5;
-const ZOOM_MAX: f64 = 3.0;
+const ZOOM_MAX: f64 = 3.5;
 
 /// The current page zoom; the webview has no getter.
 pub struct Zoom(Mutex<f64>);

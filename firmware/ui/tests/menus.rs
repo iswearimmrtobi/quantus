@@ -72,7 +72,7 @@ fn reset_memory_empties_the_history() {
     press(&mut app, &[Key::Ac, Key::Digit(7), Key::Exe]);
     assert_eq!(app.history.len(), 1);
     // Gerät → Zurücksetzen (both on the second page) → Speicher.
-    press(&mut app, &[Key::Shift, Key::Mode, Key::Up, Key::Digit(1), Key::Up, Key::Digit(1), Key::Digit(2), Key::Exe]);
+    press(&mut app, &[Key::Shift, Key::Mode, Key::Up, Key::Digit(1), Key::Up, Key::Digit(2), Key::Digit(2), Key::Exe]);
     assert!(app.history.is_empty() && app.editor.is_empty());
 
     app.settings.digits = 3;
@@ -160,7 +160,7 @@ fn every_entry_fits_its_line() {
                 // scroll strip, an arrow for a page, and a gap of 12 between them.
                 let arrow = if matches!(entry.kind, Kind::Page(_)) { 16 } else { 0 };
                 // The scroll strip only on a page with more lines than fit.
-                let strip = if page.entries.len() > menu::ROWS { 24 } else { 0 };
+                let strip = if page.entries.len() > menu::rows() { 24 } else { 0 };
                 let room = WIDTH as i32 - 2 * 10 - strip - 34 - 14 - arrow - 12;
                 let width = Scale::Normal.width(label) + value;
                 if width > room {
@@ -242,7 +242,7 @@ fn the_wallpaper_page_sets_where_it_shows() {
 struct Card;
 
 impl quantus_ui::backend::Backend for Card {
-    fn evaluate(&mut self, mode: quantus_ui::app::Mode, settings: &Settings, latex: &str) -> Result<String, String> {
+    fn evaluate(&mut self, mode: quantus_ui::app::Mode, settings: &Settings, latex: &str) -> quantus_ui::backend::Answer {
         Stub.evaluate(mode, settings, latex)
     }
 
@@ -323,7 +323,7 @@ fn without_pictures_the_list_says_so() {
 fn the_storage_screen_shows_the_card() {
     let mut app = App::new(Card);
     // SETUP → Gerät (on the second page) → Speicherplatz.
-    [Key::Shift, Key::Mode, Key::Up, Key::Digit(1), Key::Digit(4)].iter().for_each(|&key| app.key(key));
+    [Key::Shift, Key::Mode, Key::Up, Key::Digit(1), Key::Digit(5)].iter().for_each(|&key| app.key(key));
     let Screen::Menu(menu) = &app.screen else { panic!("no menu") };
     let Some(Edit::Storage { storage: Some(storage), .. }) = &menu.edit else { panic!("no storage: {:?}", menu.edit) };
     assert_eq!(storage.used(), 11_914_983_424);
@@ -339,7 +339,7 @@ fn the_storage_screen_shows_the_card() {
 #[test]
 fn without_a_card_the_storage_screen_says_so() {
     let mut app = setup();
-    press(&mut app, &[Key::Up, Key::Digit(1), Key::Digit(4)]);
+    press(&mut app, &[Key::Up, Key::Digit(1), Key::Digit(5)]);
     assert!(matches!(menu(&app).edit, Some(Edit::Storage { storage: None, .. })));
     let _ = Frame::new(&app);
 }
@@ -366,7 +366,16 @@ fn a_catalogue_goes_from_its_categories_to_their_items_and_back() {
     let label = same("Konstanten");
     assert_eq!(menu.key(Key::Exe, &mut settings), Outcome::Catalogue(label, Catalogue::Constants));
     let groups = Stub.catalogue(Catalogue::Constants, Lang::De);
-    menu.edit = Some(Edit::Catalogue { label, catalogue: Catalogue::Constants, groups, group: None, selected: 0, close: false });
+    menu.edit = Some(Edit::Catalogue {
+        label,
+        catalogue: Catalogue::Constants,
+        groups,
+        group: None,
+        selected: 0,
+        close: false,
+        query: String::new(),
+        hits: Vec::new(),
+    });
     // Into the first category, down to its second item, chosen.
     assert_eq!(menu.key(Key::Exe, &mut settings), Outcome::Stay);
     assert!(matches!(menu.edit, Some(Edit::Catalogue { group: Some(0), selected: 0, .. })));
@@ -380,6 +389,7 @@ fn a_catalogue_goes_from_its_categories_to_their_items_and_back() {
     assert_eq!(menu.edit, None);
     // Opened by its key, leaving the categories closes the menu.
     let groups = Stub.catalogue(Catalogue::Constants, Lang::De);
-    menu.edit = Some(Edit::Catalogue { label, catalogue: Catalogue::Constants, groups, group: None, selected: 0, close: true });
+    let (query, hits) = (String::new(), Vec::new());
+    menu.edit = Some(Edit::Catalogue { label, catalogue: Catalogue::Constants, groups, group: None, selected: 0, close: true, query, hits });
     assert_eq!(menu.key(Key::Left, &mut settings), Outcome::Close);
 }

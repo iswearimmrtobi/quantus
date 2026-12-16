@@ -23,6 +23,7 @@ cd desktop
 npm install              # once; also copies the MathLive fonts to public/fonts
 npm run dev              # Vite dev server + Tauri window with hot reload
 npm run dev:renderer     # only the renderer in a browser, without the Tauri shell
+npm run web              # the whole app in a browser, see below
 npm run typecheck        # check the TypeScript
 npm run bundle           # build the packages
 npm run bundle:appimage  # only the AppImage (Linux)
@@ -32,6 +33,17 @@ npm run bundle:msi       # only the .msi (Windows)
 :::tip
 `npm install` has to run in `desktop/`, not in the repository root.
 :::
+
+### Web dev mode
+
+`npm run web` runs the app in any browser at `http://localhost:5173`, and `npm run web -- --host`
+also makes it reachable on the LAN, from a phone or tablet for example. A small engine server,
+`quantus-web` (`desktop/src-tauri/src/web.rs`, built with the `web` feature), answers on port
+5180. Vite forwards `/api` to it. It passes each call through the app's own Tauri commands on
+Tauri's mock runtime, so every command behaves as in the app. The settings and sessions are kept
+in `desktop/.web-data/`, apart from the app's. Circuit and logic files are downloaded and opened
+through the browser. This mode is only for development: anyone who can reach the server can use
+the engine.
 
 The number crates are compiled with `opt-level = 3` even in debug builds (see the root
 `Cargo.toml`); without that, integrals and the golden tests are several times slower.
@@ -51,7 +63,34 @@ generated from `desktop/build/icon.svg` with `npx tauri icon`.
 Every package ships `LICENSE` and `THIRD-PARTY-LICENSES.md`, the license texts of all crates and
 npm packages in the app. After adding or updating a dependency, regenerate the second one with
 `npm run licenses` in `desktop/` (it needs `cargo install cargo-about --features cli`) and commit
-it.
+it. The same command writes `firmware/THIRD-PARTY-LICENSES.md` for the handheld's firmware: its
+crates for the board (`firmware/about.toml`), then its fonts and ESP-IDF
+(`firmware/licenses/fonts.md`, kept by hand).
+
+## Android
+
+The same app builds for Android through Tauri's mobile support. The shell is a library
+(`src-tauri/src/lib.rs`, with `tauri::mobile_entry_point`); `main.rs` only starts it on the
+desktop. The menu, the single-instance plugin and the GTK error dialog exist only on the desktop;
+on Android the UI's action bar stands in for the menu, and circuit files go through
+`tauri-plugin-fs`, because the file dialog returns `content://` URIs there.
+
+Prerequisites, once:
+
+- JDK 17, the Android SDK (a platform, build tools, platform tools) and the NDK; set `JAVA_HOME`,
+  `ANDROID_HOME` and `NDK_HOME`. See the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/#android).
+- `rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android`
+- An emulator, or a phone with USB debugging on.
+
+```sh
+cd desktop
+npm run android:dev      # on the emulator or phone, with hot reload
+npm run android:build    # APKs under src-tauri/gen/android/app/build/outputs/apk/
+```
+
+The Android project in `src-tauri/gen/android/` comes from `npx tauri android init`. The phone
+layout is plain CSS (`@media (max-width: 700px)` in `styles.css`), so `npm run dev` in a narrow
+window shows it too.
 
 ## Release builds in CI
 

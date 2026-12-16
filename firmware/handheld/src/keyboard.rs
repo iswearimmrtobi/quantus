@@ -24,6 +24,9 @@ const POLL_MS: u32 = 10;
 const SET_IDLE: u8 = 0x0A;
 const SET_PROTOCOL: u8 = 0x0B;
 
+/// Build with `QUANTUS_USB_DEBUG=1` to log every report and every key it gives, with the time.
+const DEBUG: bool = option_env!("QUANTUS_USB_DEBUG").is_some();
+
 /// Starts the USB host and the keyboard driver; keys go to `keys`. Without a keyboard, or if the
 /// USB host does not start, it only logs.
 pub fn start(keys: Sender<Key>) {
@@ -46,8 +49,7 @@ pub fn start(keys: Sender<Key>) {
             let mut flags = 0;
             // SAFETY: the library is installed and only this thread handles its events; the
             // timeout is portMAX_DELAY, waiting for ever.
-            let result = unsafe { sys::usb_host_lib_handle_events(u32::MAX, &mut flags) };
-            log::info!("DEBUG usb host lib events: {result} flags {flags:#x}");
+            unsafe { sys::usb_host_lib_handle_events(u32::MAX, &mut flags) };
             if flags & sys::USB_HOST_LIB_EVENT_FLAGS_NO_CLIENTS != 0 {
                 // SAFETY: no client is left, so every device may be freed.
                 unsafe { sys::usb_host_device_free_all() };
@@ -147,6 +149,9 @@ fn run(keys: Sender<Key>) -> Result<(), EspError> {
         driver.close_when_idle();
         let now = driver.now();
         if let Some(key) = driver.keyboard.tick(now) {
+            if DEBUG {
+                log::info!("usb {now} ms: repeat {key:?}");
+            }
             let _ = driver.keys.send(key);
         }
     }
@@ -307,7 +312,6 @@ unsafe extern "C" fn client_event(message: *const sys::usb_host_client_event_msg
     // SAFETY: `arg` is the driver from `run`, not borrowed while events are handled; the
     // message is valid for the call.
     let (driver, message) = unsafe { (&mut *arg.cast::<Driver>(), &*message) };
-    log::info!("DEBUG usb client event {}", message.event);
     match message.event {
         sys::usb_host_client_event_t_USB_HOST_CLIENT_EVENT_NEW_DEV => {
             // SAFETY: the union holds `new_dev` for this event.
@@ -371,8 +375,14 @@ unsafe extern "C" fn report_done(transfer: *mut sys::usb_transfer_t) {
     }
     match status {
         sys::usb_transfer_status_t_USB_TRANSFER_STATUS_COMPLETED => {
+            if DEBUG {
+                log::info!("usb {now} ms: report {bytes:02x?}");
+            }
             if let Some(report) = Report::parse(bytes) {
                 for key in driver.keyboard.report(report, now) {
+                    if DEBUG {
+                        log::info!("usb {now} ms: key {key:?}");
+                    }
                     let _ = driver.keys.send(key);
                 }
             }

@@ -49,6 +49,10 @@ jobs:
         working-directory: desktop
         run: npm run typecheck
 
+      - name: Vitest
+        working-directory: desktop
+        run: npm test
+
       - name: Bundle
         working-directory: desktop
         run: npm run bundle:appimage

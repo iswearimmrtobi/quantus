@@ -12,6 +12,7 @@ use super::evaluator::{Evaluator, Variables};
 use super::substitution::substitute;
 use super::system::{Solution, SystemSolution};
 use super::system_steps::{negative, unknown_latex};
+use crate::latex::parser::ParseOptions;
 use crate::latex::{exact, parser, serializer, Formula, Node, Operator};
 use crate::num::{Decimal, Value, DEFAULT_PRECISION};
 use crate::quantity::PhysicalQuantity;
@@ -45,6 +46,8 @@ pub struct Calculation {
     pub warning: Option<String>,
     /// The result written other ways, for S⇔D: °′″ and so on.
     pub forms: Vec<ResultForm>,
+    /// The bits of a Basis-N result.
+    pub bits: Option<crate::basen::BitView>,
 }
 
 impl Calculation {
@@ -157,6 +160,8 @@ pub struct LatexCalculator {
     precision: usize,
     /// How inputs are read and algebraic results written; its precision is not used here.
     pub(super) settings: Settings,
+    /// `i` is the imaginary unit whatever the mode, and units are kept as the mode keeps them.
+    imaginary: bool,
 }
 
 impl Default for LatexCalculator {
@@ -167,11 +172,36 @@ impl Default for LatexCalculator {
 
 impl LatexCalculator {
     pub fn new(precision: usize) -> Self {
-        LatexCalculator { precision, settings: Settings::default() }
+        LatexCalculator { precision, settings: Settings::default(), imaginary: false }
     }
 
     pub fn with_settings(self, settings: Settings) -> Self {
         LatexCalculator { settings, ..self }
+    }
+
+    /// Reads `i` as the imaginary unit and evaluates with complex numbers, while the mode's
+    /// parsing (units, constants of the input) stays as it is: an impedance `3 + 4i\,\Omega` in
+    /// the electronics mode.
+    pub fn with_imaginary_unit(self) -> Self {
+        LatexCalculator { imaginary: true, ..self }
+    }
+
+    fn parse_options(&self) -> ParseOptions {
+        let mut options = self.settings.parse_options();
+        options.imaginary_i |= self.imaginary;
+        options
+    }
+
+    fn complex(&self) -> bool {
+        self.imaginary || self.settings.complex()
+    }
+
+    fn evaluation_mode(&self) -> Mode {
+        if self.imaginary { Mode::Imaginary } else { self.settings.evaluation_mode() }
+    }
+
+    pub(crate) fn settings(&self) -> &Settings {
+        &self.settings
     }
 
     pub(crate) fn precision(&self) -> usize {
@@ -191,7 +221,12 @@ impl LatexCalculator {
         if self.settings.mode == Mode::Matrix {
             return Ok(self.evaluate_matrix(latex, variables, &Matrices::new())?.0);
         }
-        let mut formula = parser::parse_with(latex, &self.settings.parse_options())?;
+        // The errors point into `latex`; the modes above read their own language and keep none.
+        self.evaluate_formula(latex, variables).map_err(|error| error.resolve(latex))
+    }
+
+    fn evaluate_formula(&self, latex: &str, variables: &Variables) -> Result<Calculation> {
+        let mut formula = parser::parse_with(latex, &self.parse_options())?;
         if self.settings.mode == Mode::Verify {
             // Checking defines nothing: `a_1 = 3` compares a_1 with 3.
             if let Some(label) = formula.label.take() {
@@ -202,11 +237,14 @@ impl LatexCalculator {
         }
         let evaluator = Evaluator::new(variables)
             .with_precision(self.precision)
-            .with_mode(self.settings.evaluation_mode())
+            .with_mode(self.evaluation_mode())
             .with_angle_unit(self.settings.angle_unit)
             .with_number_format(self.settings.number_format);
         if let Node::System { .. } = formula.expression {
             return self.evaluate_system(&evaluator, formula, variables);
+        }
+        if let Some(calculation) = self.evaluate_indefinite(&formula, variables) {
+            return calculation;
         }
         match &formula.expression {
             // An equation can have several solutions, which no single quantity can hold.
@@ -233,7 +271,7 @@ impl LatexCalculator {
                     latex: format!("{prefix}{result}"),
                     steps: shown_steps(&self.steps(&formula, &prefix, &result, variables, None), self.settings.step_detail),
                     unit: registry::format(&quantity.unit),
-                    quantity_name: quantity.quantity_name().map(str::to_string),
+                    quantity_name: quantity.quantity_name().map(registry::localized),
                     result,
                     value,
                     imaginary,
@@ -242,6 +280,7 @@ impl LatexCalculator {
                     domain_restrictions: None,
                     warning: None,
                     forms: Vec::new(),
+                    bits: None,
                 })
             }
             expression => {
@@ -262,7 +301,7 @@ impl LatexCalculator {
                             latex: format!("{prefix}{result}"),
                             steps: shown_steps(&self.steps(&formula, &prefix, &result, variables, Some(&raw_qty)), self.settings.step_detail),
                             unit: registry::format(&quantity.unit),
-                            quantity_name: quantity.quantity_name().map(str::to_string),
+                            quantity_name: quantity.quantity_name().map(registry::localized),
                             result,
                             value,
                             imaginary,
@@ -271,14 +310,13 @@ impl LatexCalculator {
                             domain_restrictions: None,
                     warning: None,
                     forms,
+                    bits: None,
                         })
                     }
-                    Err(crate::QuantusError::UnresolvedVariable(name)) => {
-                        if !name.contains('_') {
-                            self.evaluate_algebraic(formula)
-                        } else {
-                            Err(crate::QuantusError::UnresolvedVariable(name))
-                        }
+                    Err(err)
+                        if matches!(err.unlocated(), crate::QuantusError::UnresolvedVariable(name) if !name.contains('_')) =>
+                    {
+                        self.evaluate_algebraic(formula)
                     }
                     Err(err) => Err(err),
                 }
@@ -289,8 +327,8 @@ impl LatexCalculator {
     /// The letters of an input that have no value yet, by session key (`x`, `m_1`), in the
     /// order they appear: what a CALC prompt asks for.
     pub fn free_variables(&self, latex: &str, variables: &Variables) -> Result<Vec<String>> {
-        let formula = parser::parse_with(latex, &self.settings.parse_options())?;
-        let evaluator = Evaluator::new(variables).with_mode(self.settings.evaluation_mode());
+        let formula = parser::parse_with(latex, &self.parse_options())?;
+        let evaluator = Evaluator::new(variables).with_mode(self.evaluation_mode());
         let mut found = Vec::new();
         super::solver::collect_unknowns(&formula.expression, true, &mut Vec::new(), &evaluator, &mut found);
         // `F = m_1 a_1`: the label is a letter too.
@@ -308,7 +346,7 @@ impl LatexCalculator {
     /// The steps end with `L - R`, the two sides' difference at the first solution.
     pub fn solve_for(&self, latex: &str, variables: &Variables, variable: &str, start: Option<&str>) -> Result<Calculation> {
         let _language = self.language();
-        let mut formula = parser::parse_with(latex, &self.settings.parse_options())?;
+        let mut formula = parser::parse_with(latex, &self.parse_options())?;
         let position = formula.expression.position();
         if let Some(label) = formula.label.take() {
             // `F = m_1 a_1` read as an equation, so F can be solved for or given.
@@ -320,11 +358,11 @@ impl LatexCalculator {
         }
         let evaluator = Evaluator::new(variables)
             .with_precision(self.precision)
-            .with_mode(self.settings.evaluation_mode())
+            .with_mode(self.evaluation_mode())
             .with_angle_unit(self.settings.angle_unit)
             .with_number_format(self.settings.number_format);
         let start = match start.map(str::trim).filter(|s| !s.is_empty()) {
-            Some(start) => Some(evaluator.evaluate(&parser::parse_with(start, &self.settings.parse_options())?.expression)?.value),
+            Some(start) => Some(evaluator.evaluate(&parser::parse_with(start, &self.parse_options())?.expression)?.value),
             None => None,
         };
         let solutions = evaluator.solve_for(&formula.expression, Some(variable), start.as_ref())?;
@@ -346,7 +384,7 @@ impl LatexCalculator {
             latex: result.clone(),
             steps: shown_steps(&steps, self.settings.step_detail),
             unit: registry::format(&quantity.unit),
-            quantity_name: quantity.quantity_name().map(str::to_string),
+            quantity_name: quantity.quantity_name().map(registry::localized),
             result,
             value,
             imaginary,
@@ -355,6 +393,7 @@ impl LatexCalculator {
             domain_restrictions: None,
             warning: None,
             forms: Vec::new(),
+            bits: None,
         })
     }
 
@@ -379,6 +418,7 @@ impl LatexCalculator {
             domain_restrictions: None,
             warning: None,
             forms: Vec::new(),
+            bits: None,
         }
     }
 
@@ -400,10 +440,10 @@ impl LatexCalculator {
         let _language = self.language();
         // `A^{\top}` is the transpose like `A^{T}`.
         let source = latex.replace("\\top", "T");
-        let formula = parser::parse_with(&source, &self.settings.parse_options())?;
+        let formula = parser::parse_with(&source, &self.parse_options())?;
         let evaluator = Evaluator::new(variables)
             .with_precision(self.precision)
-            .with_mode(self.settings.evaluation_mode())
+            .with_mode(self.evaluation_mode())
             .with_angle_unit(self.settings.angle_unit)
             .with_number_format(self.settings.number_format);
         let matrix_evaluator = MatrixEvaluator::new(&evaluator, matrices);
@@ -446,6 +486,7 @@ impl LatexCalculator {
             domain_restrictions: None,
             warning: None,
             forms: Vec::new(),
+            bits: None,
         };
         Ok((calculation, defined))
     }
@@ -461,22 +502,28 @@ impl LatexCalculator {
 
     /// Basis-N has its own little language (`1F`, `and`), so it bypasses the parser.
     fn evaluate_base_n(&self, latex: &str) -> Result<Calculation> {
-        let result = crate::basen::evaluate(latex, self.settings.number_base)?;
-        let value = Value::int(i64::from(result.value));
+        let spec = crate::basen::Spec::new(self.settings.word_size, self.settings.signed);
+        let result = crate::basen::evaluate(latex, self.settings.number_base, spec)?;
+        // An unsigned 64-bit value does not fit an i64.
+        let decimal = Decimal::new(result.value().into(), 0);
+        let value = Value::from_decimal(&decimal);
         let input = latex.trim().to_string();
+        let warning = result.wrapped.then(|| msg!("core.basen.wrapped", spec.width));
+        let bits = Some(result.bit_view(self.settings.precision));
         Ok(Calculation {
-            formula: Formula { label: None, expression: Node::Number { value: Decimal::from_i64(result.value.into()), position: 0 }, source: latex.to_string() },
+            formula: Formula { label: None, expression: Node::Number { value: decimal.clone(), position: Node::SYNTHETIC }, source: latex.to_string() },
             steps: vec![Step::new(StepKind::Symbolic, input.clone()), Step::new(StepKind::Result, result.latex.clone())],
             input,
             latex: result.latex.clone(),
             result: result.latex,
-            value: Decimal::from_i64(result.value.into()),
+            value: decimal,
             imaginary: None,
             unit: String::new(),
             quantity_name: None,
             quantity: PhysicalQuantity::dimensionless(value),
             domain_restrictions: None,
-            warning: None,
+            warning,
+            bits,
             forms: result.forms,
         })
     }
@@ -549,7 +596,44 @@ impl LatexCalculator {
             domain_restrictions,
             warning,
             forms: Vec::new(),
+            bits: None,
         })
+    }
+
+    /// `\int f\,dx`, or a derivative without a point whose variable has no value, as the whole
+    /// input: the function worked out symbolically. `None` for every other input.
+    fn evaluate_indefinite(&self, formula: &Formula, variables: &Variables) -> Option<Result<Calculation>> {
+        let worked = match indefinite(&formula.expression)? {
+            Indefinite::Integral { variable, body } => crate::analysis::calculus::integrate(body, variable, &self.settings),
+            Indefinite::Derivative { variable, .. } if variables.contains_key(variable) => return None,
+            Indefinite::Derivative { variable, order, body } => {
+                crate::analysis::calculus::differentiate(body, variable, order, &self.settings)
+            }
+        };
+        Some(worked.map(|worked| {
+            let prefix = formula.label.as_ref().map(|l| format!("{} = ", serializer::label(l))).unwrap_or_default();
+            let latex = format!("{prefix}{}", worked.result);
+            let mut steps = vec![Step::new(StepKind::Symbolic, format!("{prefix}{}", serializer::expression(&formula.expression)))];
+            steps.extend(worked.steps);
+            steps.push(Step::new(StepKind::Result, latex.clone()));
+            let zero = Value::Rat(dashu::rational::RBig::ZERO);
+            Calculation {
+                input: serializer::formula(formula),
+                latex,
+                steps: shown_steps(&steps, self.settings.step_detail),
+                value: Decimal::from_i64(0),
+                imaginary: None,
+                unit: String::new(),
+                quantity_name: None,
+                quantity: PhysicalQuantity::new(zero, crate::units::Unit::ONE),
+                result: worked.result,
+                formula: formula.clone(),
+                domain_restrictions: None,
+                warning: None,
+                forms: Vec::new(),
+                bits: None,
+            }
+        }))
     }
 
     /// `x = 2 \lor x = 3`, with the first solution as the calculation's quantity.
@@ -612,6 +696,7 @@ impl LatexCalculator {
             domain_restrictions: None,
             warning: None,
             forms: Vec::new(),
+            bits: None,
         })
     }
 
@@ -778,6 +863,7 @@ impl LatexCalculator {
             domain_restrictions: None,
             warning: None,
                     forms: Vec::new(),
+                    bits: None,
         })
     }
 
@@ -816,7 +902,7 @@ impl LatexCalculator {
                     lines.sort_by_key(|(column, _)| *column);
                 }
                 parts.extend(lines.into_iter().map(|(_, line)| line));
-                let numbers = if self.settings.complex() { "\\mathbb{C}" } else { "\\mathbb{R}" };
+                let numbers = if self.complex() { "\\mathbb{C}" } else { "\\mathbb{R}" };
                 let free: Vec<&str> = free.iter().map(|f| shown[*f].as_str()).collect();
                 parts.push(format!("{} \\in {numbers}", free.join(", ")));
             }
@@ -874,8 +960,8 @@ impl LatexCalculator {
                 };
                 Ok((value, None, result))
             }
-            Err(crate::QuantusError::NotReal(message)) if self.settings.complex() => {
-                let not_real = || crate::QuantusError::NotReal(message.clone());
+            Err(error) if self.complex() && matches!(error.unlocated(), crate::QuantusError::NotReal(_)) => {
+                let not_real = || error.clone();
                 let (re, im) = quantity.value.re_im().ok_or_else(not_real)?;
                 let result = match self.settings.complex_form {
                     ComplexForm::Rectangular => self.rectangular(&re, &im, &quantity.unit)?,
@@ -974,7 +1060,7 @@ impl LatexCalculator {
                 }
             }
         }
-        let in_degrees = self.settings.angle_unit == AngleUnit::Degree && self.settings.evaluation_mode() != Mode::Analysis;
+        let in_degrees = self.settings.angle_unit == AngleUnit::Degree && self.evaluation_mode() != Mode::Analysis;
         if imaginary.is_none() && quantity.is_dimensionless() && in_degrees && angles::gives_degrees(expression) {
             push(FormKind::Sexagesimal, forms::sexagesimal(value));
         }
@@ -1004,7 +1090,7 @@ impl LatexCalculator {
         if self.settings.step_detail > StepDetail::Brief && !matches!(expression, Node::Equation { .. }) {
             let evaluator = Evaluator::new(variables)
                 .with_precision(self.precision)
-                .with_mode(self.settings.evaluation_mode())
+                .with_mode(self.evaluation_mode())
                 .with_angle_unit(self.settings.angle_unit)
             .with_number_format(self.settings.number_format);
             steps.extend(common_unit_line(&expression, &evaluator, prefix));
@@ -1064,9 +1150,9 @@ pub(crate) fn fraction_node(value: &dashu::rational::RBig) -> Node {
         return number_node(value);
     }
     let size = value.clone().abs();
-    let part = |n: IBig| Node::Number { value: Decimal::new(n, 0), position: 0 };
+    let part = |n: IBig| Node::Number { value: Decimal::new(n, 0), position: Node::SYNTHETIC };
     let node = Node::fraction(part(size.numerator().clone()), part(IBig::from(size.denominator().clone())), 0);
-    if value.is_negative() { Node::Negation { operand: Box::new(node), position: 0 } } else { node }
+    if value.is_negative() { Node::Negation { operand: Box::new(node), position: Node::SYNTHETIC } } else { node }
 }
 
 /// A complex number with rational parts, exactly: `\frac{1}{2} - 3i`, `-\frac{2}{3}i`. `None`
@@ -1101,12 +1187,12 @@ fn number_node(value: &dashu::rational::RBig) -> Node {
         scale += 1;
     }
     let node = if scaled.denominator() == &dashu::integer::UBig::ONE {
-        Node::Number { value: Decimal::new(scaled.numerator().clone(), scale), position: 0 }
+        Node::Number { value: Decimal::new(scaled.numerator().clone(), scale), position: Node::SYNTHETIC }
     } else {
-        let part = |n: IBig| Node::Number { value: Decimal::new(n, 0), position: 0 };
-        Node::Fraction { numerator: Box::new(part(size.numerator().clone())), denominator: Box::new(part(IBig::from(size.denominator().clone()))), position: 0 }
+        let part = |n: IBig| Node::Number { value: Decimal::new(n, 0), position: Node::SYNTHETIC };
+        Node::Fraction { numerator: Box::new(part(size.numerator().clone())), denominator: Box::new(part(IBig::from(size.denominator().clone()))), position: Node::SYNTHETIC }
     };
-    if negative { Node::Negation { operand: Box::new(node), position: 0 } } else { node }
+    if negative { Node::Negation { operand: Box::new(node), position: Node::SYNTHETIC } } else { node }
 }
 
 fn contains_unit(node: &Node) -> bool {
@@ -1146,7 +1232,8 @@ fn arithmetic_lines(expression: &Node, evaluator: &Evaluator, prefix: &str) -> V
     let products = |n: &Node| {
         matches!(n, Node::Fraction { .. } | Node::Binary { operator: Operator::Times | Operator::ImplicitTimes | Operator::Divide, .. })
     };
-    let stages: [(&dyn Fn(&Node) -> bool, String); 3] = [
+    type Stage<'a> = (&'a dyn Fn(&Node) -> bool, String);
+    let stages: [Stage; 3] = [
         (&brackets, msg!("core.eval.calculator.brackets_first")),
         (&powers, msg!("core.eval.calculator.powers_roots")),
         (&products, msg!("core.eval.calculator.multiplication_division")),
@@ -1195,12 +1282,46 @@ fn common_unit_line(expression: &Node, evaluator: &Evaluator, prefix: &str) -> O
         .iter()
         .map(|(positive, _, quantity)| {
             let crate::num::Value::Rat(value) = quantity.to(&first.unit).ok()?.value else { return None };
-            Some((*positive, Node::binary(Operator::ImplicitTimes, number_node(&value), unit_node.clone(), 0)))
+            Some((*positive, Node::binary(Operator::ImplicitTimes, number_node(&value), unit_node.clone(), Node::SYNTHETIC)))
         })
         .collect::<Option<_>>()?;
     let line = crate::algebra::display::signed_terms_sum(converted)?;
     let text = msg!("core.eval.calculator.convert_common_unit");
     Some(Step::algebraic(format!("{prefix}{}", serializer::expression(&line)), None, text, None, None).with_level(StepDetail::Standard))
+}
+
+/// An input that is a function rather than a value.
+enum Indefinite<'a> {
+    /// `\int body \, d variable`.
+    Integral { variable: &'a str, body: &'a Node },
+    /// `\frac{d^order}{d variable^order} body` without a point.
+    Derivative { variable: &'a str, order: usize, body: &'a Node },
+}
+
+/// The antiderivative or the derivative without a point that `node` is as a whole, if any.
+/// Nested derivatives count as one of higher order when they share their variable.
+fn indefinite(node: &Node) -> Option<Indefinite<'_>> {
+    match node {
+        Node::Group { inner, .. } => indefinite(inner),
+        Node::Antiderivative { variable, body, .. } => Some(Indefinite::Integral { variable, body }),
+        Node::Derivative { variable, body, at: None, .. } => {
+            let mut order = 1;
+            let mut body: &Node = body;
+            loop {
+                match body {
+                    Node::Group { inner, .. } if matches!(**inner, Node::Derivative { .. }) => body = inner,
+                    Node::Derivative { variable: inner, body: deeper, at: None, .. } if inner == variable => {
+                        order += 1;
+                        body = deeper;
+                    }
+                    Node::Derivative { .. } => return None,
+                    _ => break,
+                }
+            }
+            Some(Indefinite::Derivative { variable, order, body })
+        }
+        _ => None,
+    }
 }
 
 fn has_free_algebraic_variables(node: &Node, evaluator: &Evaluator) -> bool {
@@ -1233,6 +1354,12 @@ fn check_free_algebraic_variables(node: &Node, bound: &mut Vec<String>, evaluato
             if check_free_algebraic_variables(lower, bound, evaluator) || check_free_algebraic_variables(upper, bound, evaluator) {
                 return true;
             }
+            bound.push(variable.clone());
+            let found = check_free_algebraic_variables(body, bound, evaluator);
+            bound.pop();
+            found
+        }
+        Node::Antiderivative { variable, body, .. } => {
             bound.push(variable.clone());
             let found = check_free_algebraic_variables(body, bound, evaluator);
             bound.pop();

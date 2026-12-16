@@ -173,7 +173,7 @@ mod optn {
     /// `latex` as the hui's editor holds and writes it, worked out in `mode`.
     pub fn typed(mode: Mode, latex: &str) -> Result<String, String> {
         let edited = latex::parse(latex).to_latex();
-        Engine::default().evaluate(mode, &Settings { decimal: true, ..Settings::default() }, &edited)
+        Engine::default().evaluate(mode, &Settings { decimal: true, ..Settings::default() }, &edited).map_err(|failure| failure.message)
     }
 
     #[test]
@@ -378,4 +378,129 @@ fn matrices_are_defined_used_and_listed() {
     assert_eq!(listed.iter().map(|v| (v.key.as_str(), v.value.as_str())).collect::<Vec<_>>(), [("A", a)]);
     engine.variables(VariableCommand::Delete("A".into()), &settings).expect("deleted");
     assert!(matrix(&mut engine, r"\det A").is_err());
+}
+
+#[test]
+fn eng_steps_the_exponent_by_three() {
+    let mut engine = Engine::default();
+    let settings = Settings::default();
+    let eng = |engine: &mut Engine, steps| engine.engineering(Mode::Algebra, &settings, "12345", steps).expect("supported").expect("a result");
+    assert_eq!(eng(&mut engine, 0), r"12{,}345 \cdot 10^{3}");
+    assert_eq!(eng(&mut engine, 1), r"0{,}012345 \cdot 10^{6}");
+    assert_eq!(eng(&mut engine, -1), r"12345 \cdot 10^{0}");
+}
+
+/// Errors that mark the part of the input they are about, from the input as
+/// the editor holds it to the nodes drawn red.
+mod marks {
+    use quantus_engine::Engine;
+    use quantus_ui::app::{Mode, Settings};
+    use quantus_ui::backend::Backend;
+    use quantus_ui::editor::Mark;
+    use quantus_ui::latex;
+
+    /// The nodes the error for `latex`, typed in Physik, marks.
+    fn marked(latex: &str) -> Option<Mark> {
+        let row = latex::parse(latex);
+        let failure = Engine::default().evaluate(Mode::Physics, &Settings::default(), &row.to_latex()).expect_err(latex);
+        row.mark(failure.span?)
+    }
+
+    #[test]
+    fn a_sum_of_metres_and_seconds_marks_both_terms() {
+        // 1, thin space, m, +, 2, thin space, s
+        assert_eq!(marked(r"1\,\mathrm{m}+2\,\mathrm{s}+3"), Some(Mark { path: vec![], nodes: 0..7 }));
+    }
+
+    #[test]
+    fn a_division_by_zero_marks_the_denominator() {
+        assert_eq!(marked(r"2+\frac{1}{3-3}"), Some(Mark { path: vec![(2, 1)], nodes: 0..3 }));
+    }
+
+    #[test]
+    fn a_missing_operand_at_the_end_marks_nothing() {
+        let row = latex::parse("2+");
+        let failure = Engine::default().evaluate(Mode::Physics, &Settings::default(), &row.to_latex()).expect_err("2+");
+        assert_eq!(failure.span.and_then(|span| row.mark(span)), None);
+        assert!(!failure.reason.contains("position"), "{}", failure.reason);
+    }
+
+    #[test]
+    fn an_undefined_variable_marks_the_letter_and_its_subscript() {
+        assert_eq!(marked(r"3\cdot v_{1}"), Some(Mark { path: vec![], nodes: 2..4 }));
+    }
+}
+
+#[test]
+fn basis_n_takes_the_word_and_shifts() {
+    use quantus_ui::settings::{NumberBase, Signedness, WordSize};
+    let mut engine = Engine::default();
+    let byte = Settings { number_base: NumberBase::Hex, word_size: WordSize::W8, signedness: Signedness::Unsigned, ..Settings::default() };
+    assert_eq!(engine.evaluate(Mode::BaseN, &byte, "rol(81;1)"), Ok("3".to_string()));
+    assert_eq!(engine.evaluate(Mode::BaseN, &byte, "F0>>4"), Ok("\\mathrm{F}".to_string()));
+    assert_eq!(engine.evaluate(Mode::BaseN, &byte, "FF+1"), Ok("0".to_string()));
+    let signed = Settings { signedness: Signedness::Signed, number_base: NumberBase::Dec, ..byte };
+    assert_eq!(engine.evaluate(Mode::BaseN, &signed, "127+1"), Ok("-128".to_string()));
+}
+
+#[test]
+fn s_d_in_basis_n_goes_through_the_other_bases_to_the_bits() {
+    use quantus_ui::app::{App, View};
+    use quantus_ui::key::Key;
+    use quantus_ui::settings::{NumberBase, Signedness, WordSize};
+    let mut app = App::new(Engine::default());
+    app.mode = Mode::BaseN;
+    app.settings.word_size = WordSize::W8;
+    app.settings.number_base = NumberBase::Dec;
+    app.key(Key::Minus);
+    app.key(Key::Digit(2));
+    app.key(Key::Exe);
+    let shown = |app: &App<Engine>| {
+        let entry = app.shown_entry().unwrap();
+        (entry.view, entry.result.as_ref().unwrap().to_latex())
+    };
+    assert_eq!(shown(&app), (View::Result, "-2".to_string()));
+    let mut seen = Vec::new();
+    for _ in 0..5 {
+        app.key(Key::SwapForm);
+        seen.push(shown(&app));
+    }
+    assert_eq!(
+        seen,
+        [
+            (View::Base(NumberBase::Hex), r"\mathrm{h}\mathrm{FE}".to_string()),
+            (View::Base(NumberBase::Bin), r"\mathrm{b}11111110".to_string()),
+            (View::Base(NumberBase::Oct), r"\mathrm{o}376".to_string()),
+            (View::Bits { width: 8, signed: Signedness::Signed == app.settings.signedness }, r"\mathrm{b}11111110".to_string()),
+            (View::Result, "-2".to_string()),
+        ]
+    );
+}
+
+#[test]
+fn s_d_reaches_the_ieee_page_at_32_bits() {
+    use quantus_ui::app::{App, View};
+    use quantus_ui::key::Key;
+    let mut app = App::new(Engine::default());
+    app.mode = Mode::BaseN;
+    app.key(Key::Digit(1));
+    app.key(Key::Exe);
+    let views: Vec<View> = (0..6)
+        .map(|_| {
+            app.key(Key::SwapForm);
+            app.shown_entry().unwrap().view
+        })
+        .collect();
+    assert!(matches!(views[3], View::Bits { width: 32, .. }), "{views:?}");
+    assert_eq!(views[4], View::Ieee { width: 32 });
+    assert_eq!(views[5], View::Result);
+    assert_eq!(app.shown_entry().unwrap().result.as_ref().unwrap().to_latex(), "1");
+}
+
+#[test]
+fn f32_goes_through_the_bridge() {
+    use quantus_ui::settings::NumberBase;
+    let mut engine = Engine::default();
+    let hex = Settings { number_base: NumberBase::Hex, ..Settings::default() };
+    assert_eq!(engine.evaluate(Mode::BaseN, &hex, r"\operatorname{f32}(0,1)"), Ok(r"\mathrm{3DCCCCCD}".to_string()));
 }

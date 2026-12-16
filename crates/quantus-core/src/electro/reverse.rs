@@ -13,7 +13,7 @@ use super::text::msg;
 use crate::units::{find, Unit};
 
 use super::circuit::{Circuit, ElementKind};
-use super::solve::{missing_parameters, solve_at, Output, Solution};
+use super::solve::{magnitude, missing_parameters, solve_at, Output, Solution};
 
 /// The parameter that is looked for, with the kind of element it belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,6 +34,12 @@ pub enum Parameter {
     TotalResistance,
     /// Wiper position of a potentiometer, between 0 and 1.
     Position,
+    /// `c` of a capacitor.
+    Capacitance,
+    /// `l` of an inductor.
+    Inductance,
+    /// Frequency of an AC source.
+    Frequency,
 }
 
 /// The quantity that is to reach the target value.
@@ -57,7 +63,8 @@ pub struct Target {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Reverse {
-    /// The parameter found, in the base unit of its kind (Ω, m, m², V, A, W, or a plain number).
+    /// The parameter found, in the base unit of its kind (Ω, m, m², V, A, W, F, H, Hz, or a plain
+    /// number).
     pub value: PhysicalQuantity,
     /// The circuit solved with it.
     pub solution: Solution,
@@ -166,6 +173,9 @@ fn parameter_unit(parameter: Parameter) -> Option<Unit> {
         Parameter::Voltage => Some(unit("V")),
         Parameter::Current => Some(unit("A")),
         Parameter::Power => Some(unit("W")),
+        Parameter::Capacitance => Some(unit("F")),
+        Parameter::Inductance => Some(unit("H")),
+        Parameter::Frequency => Some(unit("Hz")),
         Parameter::Position => None,
     }
 }
@@ -188,6 +198,11 @@ fn with_parameter(circuit: &Circuit, id: &str, parameter: Parameter, x: &Value) 
         (ElementKind::CurrentSource { i, .. }, Parameter::Current) => Some(i),
         (ElementKind::PowerLoad { p }, Parameter::Power) => Some(p),
         (ElementKind::Potentiometer { r_total, .. }, Parameter::TotalResistance) => Some(r_total),
+        (ElementKind::Capacitor { c }, Parameter::Capacitance) => Some(c),
+        (ElementKind::Inductor { l }, Parameter::Inductance) => Some(l),
+        (ElementKind::VoltageSource { ac: Some(ac), .. } | ElementKind::CurrentSource { ac: Some(ac), .. }, Parameter::Frequency) => {
+            Some(&mut ac.frequency)
+        }
         (ElementKind::Potentiometer { position, .. }, Parameter::Position) => {
             if position.is_some() {
                 return Err(QuantusError::other(msg!("core.electro.reverse.parameter_already_given")));
@@ -222,7 +237,8 @@ fn target_value(measure: &Measure, value: &PhysicalQuantity) -> Result<Value> {
     Ok(value.to(&unit(symbol))?.value)
 }
 
-/// The measure in the solution as a number in V, A, W or without a unit.
+/// The measure in the solution as a number in V, A, W or without a unit. In an AC circuit it is
+/// the magnitude of the phasor: the target of a voltage or current is its RMS value.
 fn read(circuit: &Circuit, measure: &Measure, solution: &Solution) -> Result<Value> {
     let element = |id: &str| {
         solution
@@ -236,8 +252,12 @@ fn read(circuit: &Circuit, measure: &Measure, solution: &Solution) -> Result<Val
             Output::Known(q) => Ok((q.value.clone(), false)),
             Output::Relative { value, .. } => Ok((value.value.clone(), true)),
             Output::Unknown(reason) => Err(QuantusError::other(msg!("core.electro.reverse.unknown", reason.text()))),
+            Output::Absent => unreachable!("voltage, current and power are never absent"),
         }
     };
+    // A phasor counts by its size; so does a real one at AC, whose sign is only its phase.
+    let ac = solution.frequencies.iter().any(|f| !f.value.is_zero());
+    let size = |value: Value| -> Result<Value> { if ac { magnitude(&value) } else { Ok(value) } };
     match measure {
         Measure::NodeVoltage(id) => {
             let node = solution
@@ -245,25 +265,45 @@ fn read(circuit: &Circuit, measure: &Measure, solution: &Solution) -> Result<Val
                 .iter()
                 .find(|n| n.id == *id)
                 .ok_or_else(|| QuantusError::other(msg!("core.electro.reverse.node_does_not_exist")))?;
-            Ok(number(&node.voltage)?.0)
+            size(number(&node.voltage)?.0)
         }
-        Measure::Voltage(id) => Ok(number(&element(id)?.voltage)?.0),
-        Measure::Current(id) => Ok(number(&element(id)?.current)?.0),
+        Measure::Voltage(id) => size(number(&element(id)?.voltage)?.0),
+        Measure::Current(id) => size(number(&element(id)?.current)?.0),
         Measure::Power(id) => Ok(number(&element(id)?.power)?.0),
         Measure::RelativeDrop { elements, source } => {
-            let mut sum = Value::zero();
+            // The phasors add up before their size is taken; with several harmonics that is done
+            // at each, and the drop is the RMS total √Σ|ΣU_k|² of the sums.
             let mut ratio = false;
-            for id in elements {
-                let (value, relative) = number(&element(id)?.voltage)?;
-                sum = sum.add(&value);
-                ratio |= relative;
-            }
+            let mut drop_at = |k: Option<usize>| -> Result<Value> {
+                let mut sum = Value::zero();
+                for id in elements {
+                    let result = element(id)?;
+                    let voltage = match k {
+                        Some(k) => &result.harmonics[k].voltage,
+                        None => &result.voltage,
+                    };
+                    let (value, relative) = number(voltage)?;
+                    sum = sum.add(&value);
+                    ratio |= relative;
+                }
+                size(sum)
+            };
+            let sum = if solution.frequencies.len() > 1 {
+                let mut squares = Value::zero();
+                for k in 0..solution.frequencies.len() {
+                    let d = drop_at(Some(k))?;
+                    squares = squares.add(&d.mul(&d));
+                }
+                squares.pow(&Value::ratio(1, 2))?
+            } else {
+                drop_at(None)?
+            };
             if ratio {
                 return Ok(sum);
             }
             let supply = circuit.elements.iter().find(|e| e.id == *source);
             match supply.map(|e| &e.kind) {
-                Some(ElementKind::VoltageSource { u: Some(u), .. }) => sum.div(&u.to(&unit("V"))?.value),
+                Some(ElementKind::VoltageSource { u: Some(u), .. }) => sum.div(&size(u.to(&unit("V"))?.value)?),
                 Some(ElementKind::VoltageSource { .. }) => Err(QuantusError::other(msg!("core.electro.reverse.unknown_supply_voltage_missing"))),
                 _ => Err(QuantusError::other(msg!("core.electro.reverse.not_voltage_source"))),
             }
@@ -289,7 +329,7 @@ mod tests {
     }
 
     fn source(volts: Option<i64>) -> Element {
-        element("U1", 1, 0, ElementKind::VoltageSource { u: volts.and_then(|u| q(u, "V")), internal_resistance: None })
+        element("U1", 1, 0, ElementKind::VoltageSource { u: volts.and_then(|u| q(u, "V")), internal_resistance: None, ac: None })
     }
 
     /// 230 V, a copper cable of 200 m (out and back) of unknown cross-section, a 10 Ω load.
@@ -376,6 +416,93 @@ mod tests {
         assert_eq!(r.value.unit, unit("W"));
     }
 
+    fn ac_source(id: &str, a: u32, volts: i64, hertz: Option<i64>) -> Element {
+        let ac = Some(crate::electro::Ac { frequency: hertz.and_then(|f| q(f, "Hz")), phase: None });
+        element(id, a, 0, ElementKind::VoltageSource { u: q(volts, "V"), internal_resistance: None, ac })
+    }
+
+    /// The magnitude of a known result, to `digits` significant digits.
+    fn size(output: &Output, digits: usize) -> String {
+        let Output::Known(v) = output else { panic!("{output:?}") };
+        magnitude(&v.value).unwrap().decimal(digits).unwrap().to_plain_string()
+    }
+
+    fn result<'a>(r: &'a Reverse, id: &str) -> &'a crate::electro::ElementResult {
+        r.solution.elements.iter().find(|e| e.id == id).unwrap()
+    }
+
+    #[test]
+    fn the_capacitor_of_an_rc_divider_for_half_the_voltage() {
+        // 10 V at 50 Hz over 1 kΩ and C: |U_C| = 10 V/√(1 + (ωRC)²) = 5 V for ωRC = √3.
+        let c = Circuit {
+            nodes: vec![0, 1, 2],
+            elements: vec![
+                ac_source("V1", 1, 10, Some(50)),
+                resistor("R1", 1, 2, Some(1000)),
+                element("C1", 2, 0, ElementKind::Capacitor { c: None }),
+            ],
+        };
+        let target = Target { measure: Measure::Voltage("C1".into()), value: q(5, "V").unwrap() };
+        let r = solve_for(&c, "C1", Parameter::Capacitance, &target, 12).unwrap();
+        assert_eq!(r.value.unit, unit("F"));
+        // √3/(2π · 50 Hz · 1 kΩ)
+        assert_eq!(r.value.value.decimal(10).unwrap().to_plain_string(), "0.000005513288954");
+
+        // Fed back, the capacitor has 5 V.
+        assert_eq!(size(&result(&r, "C1").voltage, 10), "5");
+    }
+
+    #[test]
+    fn the_frequency_for_one_ampere_in_an_rl_circuit() {
+        // 10 V over 6 Ω and 10 mH: |I| = 1 A for |Z| = 10 Ω, so ωL = 8 Ω.
+        let henry = PhysicalQuantity::new(Value::ratio(1, 100), unit("H"));
+        let c = Circuit {
+            nodes: vec![0, 1, 2],
+            elements: vec![
+                ac_source("V1", 1, 10, None),
+                resistor("R1", 1, 2, Some(6)),
+                element("L1", 2, 0, ElementKind::Inductor { l: Some(henry) }),
+            ],
+        };
+        let target = Target { measure: Measure::Current("L1".into()), value: q(1, "A").unwrap() };
+        let r = solve_for(&c, "V1", Parameter::Frequency, &target, 12).unwrap();
+        assert_eq!(r.value.unit, unit("Hz"));
+        // 8 Ω/(2π · 10 mH)
+        assert_eq!(r.value.value.decimal(10).unwrap().to_plain_string(), "127.3239545");
+        assert_eq!(size(&result(&r, "L1").current, 10), "1");
+
+        // Only an AC source has a frequency.
+        let dc = Circuit { nodes: vec![0, 1], elements: vec![source(Some(10)), resistor("R1", 1, 0, Some(6))] };
+        let error = solve_for(&dc, "U1", Parameter::Frequency, &target, 12).unwrap_err().to_string();
+        assert_eq!(error, "The parameter does not fit U1");
+    }
+
+    #[test]
+    fn several_harmonics_meet_the_target_with_their_total() {
+        // 3 V DC and 4 V at 50 Hz in series are 5 V RMS: half of it across R2 for R1 = R2.
+        let c = Circuit {
+            nodes: vec![0, 1, 2, 3],
+            elements: vec![
+                element("V1", 1, 0, ElementKind::VoltageSource { u: q(3, "V"), internal_resistance: None, ac: None }),
+                element("V2", 2, 1, ElementKind::VoltageSource { u: q(4, "V"), internal_resistance: None, ac: Some(crate::electro::Ac { frequency: q(50, "Hz"), phase: None }) }),
+                resistor("R1", 2, 3, None),
+                resistor("R2", 3, 0, Some(1000)),
+            ],
+        };
+        let target = Target { measure: Measure::Voltage("R2".into()), value: PhysicalQuantity::new(Value::ratio(5, 2), unit("V")) };
+        let r = solve_for(&c, "R1", Parameter::Resistance, &target, 12).unwrap();
+        assert_eq!(r.value.value.decimal(10).unwrap().to_plain_string(), "1000");
+
+        // A relative drop, too, against the 4 V of V2.
+        let target = Target {
+            measure: Measure::RelativeDrop { elements: vec!["R1".into()], source: "V2".into() },
+            value: PhysicalQuantity::dimensionless(Value::ratio(1, 4)),
+        };
+        // |U_R1| = 5 V · R1/(R1 + R2) = 1 V, a quarter of V2's 4 V.
+        let r = solve_for(&c, "R1", Parameter::Resistance, &target, 12).unwrap();
+        assert_eq!(r.value.value.decimal(10).unwrap().to_plain_string(), "250");
+    }
+
     #[test]
     fn what_cannot_be_done_is_said() {
         let message = |c: &Circuit, p, t: &Target| solve_for(c, "W1", p, t, 10).unwrap_err().to_string();
@@ -399,6 +526,12 @@ mod tests {
         w.area = q(2, "m");
         assert_eq!(message(&given, Parameter::Area, &drop(3)), "The parameter of W1 is already given");
         assert_eq!(message(&cable(Some(230)), Parameter::Power, &drop(3)), "The parameter does not fit W1");
+
+        // The missing frequency of an AC source is an unknown too.
+        let mut ac = cable(Some(230));
+        let ElementKind::VoltageSource { ac: source, .. } = &mut ac.elements[0].kind else { unreachable!() };
+        *source = Some(crate::electro::Ac { frequency: None, phase: None });
+        assert_eq!(message(&ac, Parameter::Area, &drop(3)), "more than one unknown");
 
         // The target must have the unit of its measure.
         let volts = Target { measure: Measure::Current("R1".into()), value: q(1, "V").unwrap() };

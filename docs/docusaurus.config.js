@@ -50,6 +50,7 @@ const config = {
           { from: "/docs/guides/variables-and-history", to: "/docs/basics/variables-and-history" },
           { from: "/docs/guides/calculus", to: "/docs/basics/calculus" },
           { from: "/docs/guides/base-n-and-verify", to: "/docs/guides/base-n" },
+          { from: "/docs/guides/circuit-files", to: "/docs/guides/electronics/circuit-files" },
         ],
       },
     ],

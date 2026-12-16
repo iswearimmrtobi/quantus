@@ -11,13 +11,14 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use quantus_core::api::{self, Assignment, CalcRequest, CalculationRequest, CalculationResponse, NewSessionRequest, SolveRequest};
+use quantus_core::api::{self, Assignment, CalcRequest, CalculationRequest, CalculationResponse, EngineeringRequest, NewSessionRequest, SolveRequest};
 use quantus_core::forms::{FormKind, ResultForm};
 use quantus_core::session::SessionStore;
 use quantus_core::settings::{self as core, Mode as CoreMode};
 use quantus_ui::app::{Mode, Settings};
 use quantus_ui::backend::{
-    Backend, Catalogue, Group, Item, Opened, Reply, Request, SessionCommand, SessionInfo, Stored, Variable, VariableCommand,
+    Answer, Backend, Catalogue, Failure, Group, IndexItem, IndexKind, Item, Opened, Reply, Request, SessionCommand, SessionInfo, Stored, Units, Variable,
+    VariableCommand,
 };
 use quantus_ui::clock;
 use quantus_ui::settings as ui;
@@ -172,7 +173,7 @@ impl Engine {
     }
 
     /// Evaluates `latex` in the open session; `record` puts it into the history (S⇔D does not).
-    fn calculate(&mut self, mode: Mode, settings: &Settings, latex: &str, record: bool) -> Result<String, String> {
+    fn calculate(&mut self, mode: Mode, settings: &Settings, latex: &str, record: bool) -> Answer {
         self.prepare(mode, settings)?;
         let (latex, session_id, precision) = (latex.to_string(), Some(self.current.clone()), Some(settings.digits.into()));
         let response = if record {
@@ -181,7 +182,11 @@ impl Engine {
         } else {
             api::calc(&mut self.store, &CalcRequest { latex, values: Vec::new(), session_id, precision })
         };
-        let response = response.map_err(|error| error.to_string())?;
+        let response = response.map_err(|error| Failure {
+            span: error.span.map(|span| (span.start, span.end)),
+            message: error.error,
+            reason: error.reason,
+        })?;
         // A definition and Ans changed, and the history if recorded.
         self.save(&self.current);
         Ok(shown(&response, settings))
@@ -189,12 +194,24 @@ impl Engine {
 }
 
 impl Backend for Engine {
-    fn evaluate(&mut self, mode: Mode, settings: &Settings, latex: &str) -> Result<String, String> {
+    fn evaluate(&mut self, mode: Mode, settings: &Settings, latex: &str) -> Answer {
         self.calculate(mode, settings, latex, true)
     }
 
-    fn recalculate(&mut self, mode: Mode, settings: &Settings, latex: &str) -> Option<Result<String, String>> {
+    fn recalculate(&mut self, mode: Mode, settings: &Settings, latex: &str) -> Option<Answer> {
         Some(self.calculate(mode, settings, latex, false))
+    }
+
+    fn engineering(&mut self, mode: Mode, settings: &Settings, latex: &str, steps: i32) -> Option<Result<String, String>> {
+        let work = |engine: &mut Engine| {
+            engine.prepare(mode, settings)?;
+            let request = CalcRequest { latex: latex.to_string(), values: Vec::new(), session_id: Some(engine.current.clone()), precision: Some(settings.digits.into()) };
+            let response = api::calc(&mut engine.store, &request).map_err(|error| error.to_string())?;
+            let core = core_settings(core_mode(mode).ok_or_else(|| text::NOT_AVAILABLE.get(settings.language).to_string())?, settings);
+            let request = EngineeringRequest { value: response.value, imaginary: response.imaginary, unit_latex: response.unit_latex, steps };
+            api::engineering(&core, &request).map(|response| response.latex).map_err(|error| error.to_string())
+        };
+        Some(work(self))
     }
 
     /// Keeps the sheet in the open session, then works it out; or what the calculation screen
@@ -229,7 +246,34 @@ impl Backend for Engine {
                     items: category.units.into_iter().map(|unit| Item { name: unit.name, latex: unit.latex }).collect(),
                 })
                 .collect(),
+            // The app lists these itself, from the OPTN tree.
+            Catalogue::Functions => Vec::new(),
         }
+    }
+
+    fn search_index(&mut self, lang: Lang) -> Vec<IndexItem> {
+        api::library_index(lang)
+            .into_iter()
+            .map(|entry| IndexItem {
+                kind: match entry.hit.kind {
+                    api::HitKind::Constant => IndexKind::Constant,
+                    api::HitKind::Unit => IndexKind::Unit,
+                    api::HitKind::Function => IndexKind::Function,
+                    api::HitKind::Prefix => IndexKind::Prefix,
+                },
+                latex: entry.hit.latex,
+                name: entry.hit.name,
+                names: entry.names,
+                symbols: entry.symbols,
+            })
+            .collect()
+    }
+
+    fn unit_suggestions(&mut self, before: &str, recent: &[String], result: Option<&str>) -> Units {
+        let request = api::UnitSuggestionRequest { before: before.to_string(), recent: recent.to_vec(), result: result.map(str::to_string) };
+        let found = api::unit_suggestions(&request);
+        let items = |list: Vec<api::UnitSuggestion>| list.into_iter().map(|unit| Item { name: unit.label, latex: unit.latex }).collect();
+        Units { best: items(found.best), more: items(found.more) }
     }
 
     fn variables(&mut self, command: VariableCommand, settings: &Settings) -> Result<Vec<Stored>, String> {
@@ -466,5 +510,18 @@ fn core_settings(mode: CoreMode, settings: &Settings) -> core::Settings {
             ui::NumberBase::Bin => core::NumberBase::Bin,
             ui::NumberBase::Oct => core::NumberBase::Oct,
         },
+        word_size: match settings.word_size {
+            ui::WordSize::W8 => core::WordSize::W8,
+            ui::WordSize::W16 => core::WordSize::W16,
+            ui::WordSize::W32 => core::WordSize::W32,
+            ui::WordSize::W64 => core::WordSize::W64,
+        },
+        signed: settings.signedness == ui::Signedness::Signed,
+        // The handheld keeps its theme apart from the settings (the UI's own palette).
+        theme: core::Settings::default().theme,
+        // The handheld has no logic mode yet.
+        logic_symbols: core::LogicSymbols::Iec,
+        logic_notation: core::LogicNotation::Logic,
+        logic_zeros: true,
     }
 }

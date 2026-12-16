@@ -216,13 +216,16 @@ fn an_unsupported_part_is_named() {
     parts.push(part("P1", "1k\\Omega", (12, 0), (16, 0)));
     let message = error(parts);
     assert!(message.contains("P1") && message.contains("Kirchhoff"), "{message}");
+}
 
-    let mut parts = two_sources();
-    parts[5]["material"] = json!("copper");
-    parts[5]["length"] = json!("1m");
-    parts[5]["area"] = json!("1mm^2");
-    let message = error(parts);
-    assert!(message.contains("W1") && message.contains("ideal wires"), "{message}");
+#[test]
+fn an_ac_part_is_refused() {
+    for kind in ["capacitor", "inductor", "impedance", "acVoltageSource", "acCurrentSource"] {
+        let mut parts = two_sources();
+        parts.push(json!({ "id": "X1", "kind": kind, "pa": { "x": 12, "y": 0 }, "pb": { "x": 16, "y": 0 } }));
+        let message = error(parts);
+        assert!(message.starts_with("X1 ") && message.contains("AC sources"), "{kind}: {message}");
+    }
 }
 
 #[test]
@@ -349,6 +352,8 @@ fn negated(value: &ValueResponse) -> ValueResponse {
 fn along_arrows(response: &KirchhoffResponse, element: &ElementResponse, flagged: &[String]) -> ElementResponse {
     let branch = response.branches.iter().find(|b| b.members.iter().any(|m| m.id == element.id && !m.internal)).unwrap();
     let mut turned = element.clone();
+    // The Kirchhoff mode gives no standard values.
+    turned.standard = None;
     match &element.id[..1] {
         "V" => turned.current = negated(&element.current),
         "I" => turned.voltage = negated(&element.voltage),
@@ -734,8 +739,81 @@ fn shorts_open_networks_and_sources() {
     assert!(between(apart, (0, 0), (12, 0), &Settings::default()).unwrap_err().contains("infinite"));
     let off = vec![part("R1", "3\\Omega", (0, 0), (4, 0))];
     assert!(between(off, (0, 0), (9, 9), &Settings::default()).unwrap_err().starts_with("B is not connected"));
-    let source = vec![part("R1", "3\\Omega", (0, 0), (4, 0)), part("V1", "5V", (4, 0), (8, 0))];
-    assert!(between(source, (0, 0), (8, 0), &Settings::default()).unwrap_err().starts_with("V1 is a source"));
+}
+
+/// 10 V with R1 = R2 = 2 Ω as a divider: V1 standing on the left, plus at the top, R1 along the
+/// top, R2 standing on the right; A on top of R2, B below it.
+fn divider() -> Vec<Value> {
+    vec![
+        part("V1", "10V", (0, 0), (0, 4)),
+        part("R1", "2\\Omega", (0, 0), (4, 0)),
+        part("R2", "2\\Omega", (4, 0), (4, 4)),
+        part("W1", "", (4, 4), (0, 4)),
+    ]
+}
+
+#[test]
+fn a_circuit_with_sources_between_a_and_b_is_its_equivalent_source() {
+    let response = between(divider(), (4, 0), (4, 4), &Settings::default()).unwrap();
+    let source = response.source.unwrap();
+    assert_eq!(source.voltage.value.as_deref(), Some("5"));
+    assert_eq!(source.resistance.value.as_deref(), Some("1"));
+    assert_eq!(source.current.value.as_deref(), Some("5"));
+    // The resistance is the network's with the source set to zero: R1 and R2 in parallel.
+    assert_eq!(response.equivalent.unwrap().resistance.value.as_deref(), Some("1"));
+    assert!(response.result.last().unwrap().starts_with("U_{0} = "));
+    // From B to A the voltage and current turn round.
+    let turned = between(divider(), (4, 4), (4, 0), &Settings::default()).unwrap().source.unwrap();
+    assert_eq!(turned.voltage.value.as_deref(), Some("-5"));
+    assert_eq!(turned.current.value.as_deref(), Some("-5"));
+}
+
+#[test]
+fn internal_resistances_stay_when_the_sources_are_set_to_zero() {
+    let mut parts = divider();
+    parts[0]["internalResistance"] = json!("1\\Omega");
+    let source = between(parts, (4, 0), (4, 4), &Settings::default()).unwrap().source.unwrap();
+    // U_0 = 10 V · 2/5, R_i = (1 + 2) ∥ 2 = 6/5 Ω.
+    assert_eq!(source.voltage.value.as_deref(), Some("4"));
+    assert_eq!(source.resistance.value.as_deref(), Some("1.2"));
+    // A current source with nothing in parallel is open: only R2 is left between A and B.
+    let current = vec![part("I1", "1A", (0, 4), (0, 0)), part("R1", "2\\Omega", (0, 0), (4, 0)), part("R2", "2\\Omega", (4, 0), (4, 4)), part("W1", "", (4, 4), (0, 4))];
+    let source = between(current, (4, 0), (4, 4), &Settings::default()).unwrap().source.unwrap();
+    assert_eq!(source.resistance.value.as_deref(), Some("2"));
+    assert_eq!(source.voltage.value.as_deref(), Some("2"));
+}
+
+#[test]
+fn an_ideal_source_across_a_and_b_has_no_equivalent_source() {
+    let parts = vec![part("V1", "10V", (0, 0), (0, 4)), part("R1", "2\\Omega", (0, 0), (4, 0)), part("W1", "", (4, 0), (4, 4)), part("W2", "", (4, 4), (0, 4))];
+    assert!(between(parts, (0, 0), (0, 4), &Settings::default()).is_err());
+}
+
+#[test]
+fn a_wire_with_a_resistance_is_a_line_resistor() {
+    let mut parts = divider();
+    parts[3]["rOverride"] = json!("1\\Omega");
+    let response = solve(parts.clone());
+    assert_eq!(shown(&response, "W1", "current"), shown(&response, "R1", "current"));
+    let line = response.elements.iter().find(|e| e.id == "W1").unwrap();
+    assert_eq!(line.resistance.as_ref().unwrap().value.as_deref(), Some("1"));
+    // 10 V over 5 Ω.
+    assert_eq!(line.current.value.as_deref(), Some("2"));
+    // Its symbol is its own, not that of R1.
+    assert!(response.loops[0].symbolic.contains("R_{\\mathrm{W1}}"), "{}", response.loops[0].symbolic);
+    // Of copper: its resistance from the material, length and cross-section, warmer more.
+    let copper = |temp: &str| {
+        let mut parts = divider();
+        parts[3]["material"] = json!("copper");
+        parts[3]["length"] = json!("100m");
+        parts[3]["area"] = json!("1mm^2");
+        parts[3]["temp"] = json!(temp);
+        let response = solve(parts);
+        let r = response.elements.iter().find(|e| e.id == "W1").unwrap().resistance.clone().unwrap();
+        r.value.unwrap().parse::<f64>().unwrap()
+    };
+    assert!((copper("20°C") - 1.7).abs() < 0.2, "{}", copper("20°C"));
+    assert!(copper("60°C") > copper("20°C"));
 }
 
 #[test]
@@ -766,4 +844,119 @@ fn a_fraction_that_does_not_end_gets_an_approximate_decimal() {
         response.equivalent.unwrap().latex,
         "R_{AB} = \\frac{2}{3}\\,\\mathrm{\\Omega } \\approx 666{,}667\\,\\mathrm{m\\Omega }"
     );
+}
+
+// The learner's own conventions.
+
+/// `two_sources` with the learner's arrows and loops: currents to the right through R1 and R2 and
+/// down through R3, every voltage arrow from `a` to `b`.
+fn with_learner(learner: Value) -> KirchhoffResponse {
+    let request: KirchhoffRequest = serde_json::from_value(json!({ "elements": two_sources(), "learner": learner })).unwrap();
+    kirchhoff(&Settings { precision: 6, ..Settings::default() }, &request).unwrap()
+}
+
+fn arrows(ids: &[(&str, bool)]) -> Value {
+    json!(ids.iter().map(|(id, forward)| json!({ "id": id, "forward": forward })).collect::<Vec<_>>())
+}
+
+#[test]
+fn the_rules_are_written_in_the_learners_arrows_and_loops() {
+    let solved = with_learner(json!({
+        "currents": arrows(&[("R1", true), ("R2", true), ("R3", true)]),
+        "voltages": arrows(&[("R1", true), ("R2", true), ("R3", true), ("V1", true), ("V2", true)]),
+        "loops": [
+            { "members": ["V1", "W1", "R1", "W3", "R3", "W4", "W7", "W2"], "clockwise": true },
+            { "members": ["R2", "V2", "R3"], "clockwise": true },
+            { "members": ["V1", "R1", "R2", "V2"], "clockwise": false },
+        ],
+    }));
+    let learner = solved.learner.unwrap();
+    let value = |v: &Option<quantus_core::electro::interface::ValueResponse>| v.as_ref().unwrap().result.clone().unwrap();
+    let branches: Vec<_> = learner.branches.iter().map(|b| (b.current.clone(), value(&b.value), b.conflict)).collect();
+    assert_eq!(
+        branches,
+        [
+            ("I_{1}".into(), "3{,}75\\,\\mathrm{mA}".into(), false),
+            ("I_{2}".into(), "625\\,\\mathrm{\\mu A}".into(), false),
+            ("I_{3}".into(), "3{,}125\\,\\mathrm{mA}".into(), false),
+        ]
+    );
+    let junctions: Vec<_> = learner.junctions.iter().map(|j| (j.latex.clone(), j.dropped)).collect();
+    assert_eq!(junctions, [("I_{1} - I_{2} - I_{3} = 0".into(), false), ("-I_{1} + I_{2} + I_{3} = 0".into(), true)]);
+    assert_eq!(learner.junctions[0].points, [Point::new(4, 0), Point::new(4, 2)]);
+    let loops: Vec<_> = learner.loops.iter().map(|l| (l.latex.clone(), l.currents.clone(), l.independent)).collect();
+    assert_eq!(
+        loops,
+        [
+            ("U_{R1} + U_{R3} - U_{V1} = 0".into(), "R_{1} I_{1} + R_{3} I_{3} = U_{1}".into(), true),
+            ("U_{R2} + U_{V2} - U_{R3} = 0".into(), "R_{2} I_{2} - R_{3} I_{3} = -U_{2}".into(), true),
+            ("U_{V1} - U_{V2} - U_{R2} - U_{R1} = 0".into(), "-R_{2} I_{2} - R_{1} I_{1} = -U_{1} + U_{2}".into(), false),
+        ]
+    );
+    assert_eq!((learner.needed, learner.independent, learner.enough), (2, false, true));
+    let voltages: Vec<_> = learner.voltages.iter().map(|v| (v.name.clone(), value(&v.value))).collect();
+    assert_eq!(voltages[0], ("U_{R1}".into(), "3{,}75\\,\\mathrm{V}".into()));
+    assert_eq!(voltages[3], ("U_{V1}".into(), "10\\,\\mathrm{V}".into()));
+}
+
+#[test]
+fn an_arrow_against_the_current_gives_a_negative_value_and_turns_the_terms() {
+    let solved = with_learner(json!({
+        "currents": arrows(&[("R2", false), ("R1", true)]),
+        "voltages": arrows(&[("R3", false)]),
+        "loops": [{ "members": ["R2", "V2", "R3"], "clockwise": false }],
+    }));
+    let learner = solved.learner.unwrap();
+    assert_eq!(learner.currents[0].name, "I_{2}");
+    assert_eq!(learner.currents[0].value.as_ref().unwrap().result.as_deref(), Some("-625\\,\\mathrm{\\mu A}"));
+    assert_eq!(learner.junctions[0].latex, "I_{1} + I_{2} - I_{3} = 0");
+    // R2's and V2's arrows are the usual ones: with the learner's current, and from `+` to `−`.
+    let drawn: Vec<_> = learner.loops[0].terms.iter().map(|t| (t.id.as_str(), t.arrow)).collect();
+    assert_eq!(drawn, [("R3", true), ("V2", false), ("R2", false)]);
+    assert_eq!(learner.loops[0].latex, "-U_{R3} - U_{V2} + U_{R2} = 0");
+    assert_eq!(learner.voltages[0].value.as_ref().unwrap().result.as_deref(), Some("-6{,}25\\,\\mathrm{V}"));
+    assert_eq!((learner.independent, learner.enough), (true, false));
+}
+
+#[test]
+fn arrows_on_wires_count_where_one_current_flows() {
+    let solved = with_learner(json!({ "currents": arrows(&[("W3", true), ("W2", true), ("W7", true), ("V1", true), ("R1", true)]) }));
+    let learner = solved.learner.unwrap();
+    let place: Vec<_> = learner.currents.iter().map(|c| (c.branch, c.error.is_some())).collect();
+    assert_eq!(place, [(Some(2), false), (Some(0), false), (None, true), (Some(0), false), (Some(0), false)]);
+    // The first arrow on I_1, down the wire under V1, gives its direction, against the flow;
+    // V1's arrow from `+` to `−` inside goes with it, R1's to the right against it.
+    assert_eq!(learner.currents[1].name, "I_{1}");
+    assert_eq!((learner.currents[3].name.as_str(), learner.currents[4].name.as_str()), ("I_{1}", "-I_{1}"));
+    assert!(learner.branches[0].conflict);
+    assert_eq!(learner.branches[0].arrows, [1, 3, 4]);
+}
+
+#[test]
+fn spans_and_wrong_loops() {
+    let solved = with_learner(json!({
+        "spans": [{ "from": { "x": 4, "y": 0 }, "to": { "x": 8, "y": 8 }, "name": "U_{AB}" }, { "from": { "x": 3, "y": 3 }, "to": { "x": 0, "y": 0 }, "name": "U_{x}" }],
+        "loops": [{ "members": ["R1", "R2"], "clockwise": true }, { "members": ["R9"], "clockwise": true }],
+        "voltages": arrows(&[("W1", true)]),
+    }));
+    let learner = solved.learner.unwrap();
+    assert_eq!(learner.spans[0].value.as_ref().unwrap().result.as_deref(), Some("6{,}25\\,\\mathrm{V}"));
+    assert!(learner.spans[1].error.is_some());
+    assert!(learner.loops.iter().all(|l| l.error.is_some() && !l.independent));
+    assert!(learner.voltages[0].error.as_deref().unwrap().contains("W1"));
+}
+
+/// What the circuit editors' value fields write in place of words (`10Ohm` → `10Ω`, `10uF` →
+/// `10µF`) reads as the unit it stands for.
+#[test]
+fn values_typed_with_unicode_unit_symbols_read() {
+    for r in ["5Ω", "5 Ω", "5\\Omega", "5Ohm", "0{,}005kΩ", "5000000µΩ", "5000000μΩ"] {
+        let response = solve(vec![
+            part("V1", "10V", (0, 4), (0, 0)),
+            part("R1", r, (0, 0), (4, 0)),
+            part("W1", "", (4, 0), (4, 4)),
+            part("W2", "", (4, 4), (0, 4)),
+        ]);
+        assert_eq!(shown(&response, "R1", "current"), "2\\,\\mathrm{A}", "{r}");
+    }
 }

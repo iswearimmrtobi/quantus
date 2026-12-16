@@ -10,7 +10,9 @@ use std::time::Instant;
 use esp_idf_svc::sys;
 use quantus_engine::Engine;
 use quantus_ui::app::{Mode, Settings};
-use quantus_ui::backend::{Backend, Catalogue, Group, Opened, Reply, Request, SessionCommand, SessionInfo, Stored, VariableCommand};
+use quantus_ui::backend::{
+    Backend, Catalogue, Group, IndexItem, Opened, Reply, Request, SessionCommand, SessionInfo, Stored, Units, VariableCommand,
+};
 use quantus_texts::tr;
 use quantus_ui::text::Lang;
 
@@ -18,7 +20,7 @@ use quantus_ui::text::Lang;
 /// WROOM needed at most 14 KB for the inputs of the spike's `:bench`.
 const ENGINE_STACK: usize = 64 * 1024;
 
-type Answer = Result<String, String>;
+type Answer = quantus_ui::backend::Answer;
 
 /// What the engine thread hands back: a calculation's LaTeX, or a sheet's answer.
 enum Done {
@@ -35,8 +37,12 @@ enum Job {
     Session(SessionCommand, Settings, Sender<Result<Opened, String>>),
     /// CONST and CONV, answered like the sessions.
     Catalogue(Catalogue, Lang, Sender<Vec<Group>>),
+    /// What CATALOG's search looks through, answered like the sessions.
+    SearchIndex(Lang, Sender<Vec<IndexItem>>),
     /// STO and VARS, answered like the sessions.
     Variables(VariableCommand, Settings, Sender<Result<Vec<Stored>, String>>),
+    /// The units for the soft keys: the input before the cursor, the recent units, a result.
+    Units(String, Vec<String>, Option<String>, Sender<Units>),
 }
 
 pub struct Worker {
@@ -94,6 +100,12 @@ impl Worker {
                         }
                         Job::Catalogue(catalogue, lang, reply) => {
                             let _ = reply.send(engine.catalogue(catalogue, lang));
+                        }
+                        Job::SearchIndex(lang, reply) => {
+                            let _ = reply.send(engine.search_index(lang));
+                        }
+                        Job::Units(before, recent, result, reply) => {
+                            let _ = reply.send(engine.unit_suggestions(&before, &recent, result.as_deref()));
                         }
                         Job::Variables(command, settings, reply) => {
                             println!("variables: {command:?}");
@@ -154,6 +166,25 @@ impl Worker {
         answer.recv().unwrap_or_default()
     }
 
+    /// What CATALOG's search looks through, waiting like [`sessions`](Worker::sessions).
+    pub fn search_index(&mut self, lang: Lang) -> Vec<IndexItem> {
+        let (reply, answer) = mpsc::channel();
+        if self.jobs.send(Job::SearchIndex(lang, reply)).is_err() {
+            return Vec::new();
+        }
+        answer.recv().unwrap_or_default()
+    }
+
+    /// The units for the soft keys, waiting like [`sessions`](Worker::sessions).
+    pub fn unit_suggestions(&mut self, before: &str, recent: &[String], result: Option<&str>) -> Units {
+        let (reply, answer) = mpsc::channel();
+        let job = Job::Units(before.to_string(), recent.to_vec(), result.map(str::to_string), reply);
+        if self.jobs.send(job).is_err() {
+            return Units::default();
+        }
+        answer.recv().unwrap_or_default()
+    }
+
     /// Does `command` to the variables, waiting like [`sessions`](Worker::sessions).
     pub fn variables(&mut self, command: VariableCommand, settings: &Settings) -> Result<Vec<Stored>, String> {
         let (reply, answer) = mpsc::channel();
@@ -189,7 +220,7 @@ impl Worker {
             match self.answers.recv() {
                 Ok((generation, Done::Latex(answer))) if generation == self.generation => return answer,
                 Ok(_) => {}
-                Err(_) => return Err(tr!(self.lang, "hui.engine_stopped")),
+                Err(_) => return Err(tr!(self.lang, "hui.engine_stopped").into()),
             }
         }
     }

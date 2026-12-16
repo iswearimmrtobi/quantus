@@ -17,6 +17,9 @@ pub const MOUNT: &str = "/sd";
 /// The session files (`quantus_engine::Engine`), one JSON file each, as on the desktop.
 pub const SESSIONS: &str = "/sd/sessions";
 
+/// The apps from the card (`quantus_apps::Apps`), and their data in `data` below it.
+pub const APPS: &str = "/sd/apps";
+
 /// The mounted card; it stays mounted. Dropping it switches its supply off.
 pub struct SdCard {
     _card: *mut sys::sdmmc_card_t,
@@ -132,4 +135,19 @@ pub fn wallpapers() -> Vec<String> {
 /// The file of the wallpaper `name`.
 pub fn wallpaper(name: &str) -> Option<Vec<u8>> {
     std::fs::read(format!("{MOUNT}/wallpapers/{name}.bmp")).ok()
+}
+
+/// The colour themes in `/themes/`: each file's name without `.toml`, and its text.
+pub fn themes() -> Vec<(String, String)> {
+    let Ok(files) = std::fs::read_dir(format!("{MOUNT}/themes")) else { return Vec::new() };
+    files
+        .filter_map(|file| {
+            let path = file.ok()?.path();
+            if !path.extension()?.eq_ignore_ascii_case("toml") {
+                return None;
+            }
+            let id = path.file_stem()?.to_str()?.to_string();
+            Some((id, std::fs::read_to_string(&path).ok()?))
+        })
+        .collect()
 }

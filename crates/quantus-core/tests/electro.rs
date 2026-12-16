@@ -5,7 +5,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use quantus_core::api::{solve_circuit, CircuitRequest};
+use quantus_core::api::{solve_circuit, sweep_circuit, CircuitRequest, SweepRequest};
 use quantus_core::settings::{Language, Mode, Settings};
 use serde_json::{json, Value};
 
@@ -69,6 +69,44 @@ fn circuit_cases_match() {
     }
 }
 
+/// The frequency responses of `golden/sweep.json`: each case is a `SweepRequest`, and either the
+/// fields of the `SweepResponse` that must match, with the number of `points` on its curve, or
+/// the error.
+#[test]
+fn sweep_cases_match() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden/sweep.json");
+    let golden: Value = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
+    for case in golden["cases"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        let request: SweepRequest = serde_json::from_value(case["request"].clone()).unwrap();
+        let outcome = sweep_circuit(&settings(), &request);
+
+        if case.get("error").is_some() || case.get("errorContains").is_some() {
+            let message = outcome.expect_err(name).error;
+            if let Some(exact) = case["error"].as_str() {
+                assert_eq!(message, exact, "{name}");
+            }
+            if let Some(part) = case["errorContains"].as_str() {
+                assert!(message.contains(part), "{name}: {message:?} should contain {part:?}");
+            }
+            continue;
+        }
+        let response = outcome.unwrap_or_else(|e| panic!("{name}: {e}"));
+        let points = response.frequency.len();
+        assert!(response.magnitude.len() == points && response.phase.len() == points, "{name}");
+        if let Some(want) = case["points"].as_u64() {
+            assert_eq!(points as u64, want, "{name}");
+        }
+        // The marks in the response must be exactly those expected, no more.
+        let marks = case["expect"]["marks"].as_array().map_or(0, Vec::len);
+        assert_eq!(response.marks.len(), marks, "{name}");
+        let response = serde_json::to_value(response).unwrap();
+        if let Err(problem) = contains(&response, &case["expect"], "") {
+            panic!("{name}: {problem}\n{:#}", json!({"marks": response["marks"], "quality": response["quality"], "bandwidth": response["bandwidth"]}));
+        }
+    }
+}
+
 #[test]
 fn the_reverse_result_meets_the_target_when_fed_back() {
     let mut case = golden()["cases"][3]["request"].clone();
@@ -95,4 +133,24 @@ fn the_texts_follow_the_language_setting() {
     let message = |language| solve_circuit(&Settings { language, ..settings() }, &request).unwrap_err().to_string();
     assert_eq!(message(Language::En), "The circuit has no ground node 0.");
     assert_eq!(message(Language::De), "Die Schaltung hat keinen Masseknoten 0.");
+}
+
+#[test]
+fn a_plain_number_is_in_the_standard_unit_but_not_on_a_wire() {
+    let request = |r: &str, u: &str, length: &str| {
+        let elements = json!([
+            { "id": "V1", "kind": "voltageSource", "a": 1, "b": 0, "u": u },
+            { "id": "R1", "kind": "resistor", "a": 1, "b": 2, "r": r },
+            { "id": "W1", "kind": "wire", "a": 2, "b": 0, "material": "copper", "length": length, "area": "2mm^2" },
+        ]);
+        serde_json::from_value::<CircuitRequest>(json!({ "nodes": [0, 1, 2], "elements": elements })).unwrap()
+    };
+    let current = |request: CircuitRequest| {
+        let response = solve_circuit(&settings(), &request).unwrap();
+        response.elements.iter().find(|e| e.id == "R1").unwrap().current.result.clone()
+    };
+    assert_eq!(current(request("100", "10", "1m")), current(request("100\\Omega", "10V", "1m")));
+    assert!(current(request("100", "10", "1m")).is_some());
+    // A wire's length without a unit is still an error.
+    assert!(solve_circuit(&settings(), &request("100", "10", "5")).is_err());
 }

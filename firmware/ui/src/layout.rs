@@ -7,6 +7,7 @@ use embedded_graphics::primitives::{Polyline, PrimitiveStyle, Rectangle};
 
 use crate::editor::{Accent, Node, Row, THIN_SPACE};
 use crate::font::Scale;
+use crate::profile::Profile;
 
 /// Characters that get a gap on both sides.
 const OPERATORS: &str = "+-=×÷±→⇒⇔≈≤≥≠∧∨∈∉∪∖▶";
@@ -152,7 +153,7 @@ fn grow(items: &mut [Item], first: usize, last: usize, scale: Scale) {
 }
 
 /// The signs [`drawn`] draws.
-pub const DRAWN: &str = "∧∨∈∉∪∖→⇒⇔↗↘∅⌣⌢ℝℤℏ▶";
+pub const DRAWN: &str = "∧∨∈∉∪∖→←⇒⇔↗↘∅⌣⌢ℝℤℏ▶∠";
 
 /// A sign the fonts lack, drawn as lines around the math axis, about as tall as a digit.
 fn drawn(c: char, scale: Scale, unary: bool) -> Item {
@@ -195,6 +196,12 @@ fn drawn(c: char, scale: Scale, unary: bool) -> Item {
         }
         '∖' => (None, half, vec![vec![p(gap, top), p(gap + half, bottom)]]),
         '→' => (None, metrics.digit, arrow(metrics.digit)),
+        '←' => {
+            let (start, end) = (gap, gap + metrics.digit);
+            (None, metrics.digit, vec![vec![p(start, middle), p(end, middle)], vec![p(start + 4, middle - 4), p(start, middle), p(start + 4, middle + 4)]])
+        }
+        // An angle: a stroke up from the corner at the bottom left, and the base line.
+        '∠' => (None, height, vec![vec![p(gap + height, top), p(gap, bottom), p(gap + height, bottom)]]),
         '⇒' => {
             let (start, end) = (gap, gap + metrics.digit);
             let lines = vec![
@@ -285,7 +292,7 @@ fn text_item(text: String, dx: i32, width: i32, scale: Scale) -> Item {
 /// that an operator here is a sign and gets no gaps.
 fn node_layout(node: &Node, scale: Scale, nested: bool, base_ascent: i32, unary: bool) -> Item {
     let metrics = scale.metrics();
-    let small = Scale::Small.metrics();
+    let small = scale.script().metrics();
     match node {
         Node::Char(c) if DRAWN.contains(*c) => drawn(*c, scale, unary),
         // The fonts have no thin space: a gap of its width.
@@ -299,13 +306,13 @@ fn node_layout(node: &Node, scale: Scale, nested: bool, base_ascent: i32, unary:
         Node::Func(name) => text_item(name.clone(), 0, scale.width(name) + 2, scale),
         Node::Upright(text) => text_item(text.clone(), 0, scale.width(text), scale),
         Node::Pow(exponent) => {
-            let exponent = layout_nested(exponent, Scale::Small, nested);
+            let exponent = layout_nested(exponent, scale.script(), nested);
             let rise = base_ascent.max(metrics.digit) - small.digit / 2;
             script(exponent, -rise)
         }
-        Node::Sub(index) => script(layout_nested(index, Scale::Small, nested), small.digit / 2),
+        Node::Sub(index) => script(layout_nested(index, scale.script(), nested), small.digit / 2),
         Node::Frac(numerator, denominator) => {
-            let part = if nested { Scale::Small } else { scale };
+            let part = if nested { scale.script() } else { scale };
             let numerator = layout_nested(numerator, part, true);
             let denominator = layout_nested(denominator, part, true);
             let pad = 2;
@@ -326,7 +333,7 @@ fn node_layout(node: &Node, scale: Scale, nested: bool, base_ascent: i32, unary:
             }
         }
         Node::Binom(n, r) => {
-            let part = if nested { Scale::Small } else { scale };
+            let part = if nested { scale.script() } else { scale };
             let (n, r) = (layout_nested(n, part, true), layout_nested(r, part, true));
             let bracket = metrics.digit / 2 + 2;
             let inner = n.width.max(r.width) + 4;
@@ -342,10 +349,10 @@ fn node_layout(node: &Node, scale: Scale, nested: bool, base_ascent: i32, unary:
                 slots: vec![(n_at, n), (r_at, r)],
             }
         }
-        Node::Matrix(rows) => matrix(rows, if nested { Scale::Small } else { scale }, metrics),
+        Node::Matrix(rows) => matrix(rows, if nested { scale.script() } else { scale }, metrics),
         Node::Sqrt(radicand) => root(None, layout_nested(radicand, scale, nested), scale),
         Node::Root(index, radicand) => {
-            let index = layout_nested(index, Scale::Small, nested);
+            let index = layout_nested(index, scale.script(), nested);
             root(Some(index), layout_nested(radicand, scale, nested), scale)
         }
         Node::Accent(accent, row) => accent_item(*accent, layout_nested(row, scale, nested)),
@@ -477,69 +484,74 @@ pub fn draw<D: DrawTarget<Color = Rgb565>>(
     placeholder: Rgb565,
     target: &mut D,
 ) {
+    draw_scaled(row, origin, color, placeholder, &Profile::HANDHELD, target);
+}
+
+/// Draws the row as [`draw`] does, laid out on the logical canvas, on the panel of `profile`.
+pub fn draw_scaled<D: DrawTarget<Color = Rgb565>>(
+    row: &RowLayout,
+    origin: Point,
+    color: Rgb565,
+    placeholder: Rgb565,
+    profile: &Profile,
+    target: &mut D,
+) {
+    // Lines as thick as at the layout's size, in the panel's pixels.
+    let thin = profile.length(1);
+    let stroke = profile.font(row.scale).stroke();
     if row.is_empty() {
         let bounds = row.bounds(origin);
         let bounds = Rectangle::new(bounds.top_left + Point::new(1, 0), bounds.size - Size::new(2, 0));
-        let _ = bounds.into_styled(PrimitiveStyle::with_stroke(placeholder, 1)).draw(target);
+        let _ = profile.rect(bounds).into_styled(PrimitiveStyle::with_stroke(placeholder, thin)).draw(target);
         return;
     }
+    let polyline = |points: &[Point], at: Point, width: u32, target: &mut D| {
+        let points: Vec<Point> = points.iter().map(|point| profile.point(*point + at)).collect();
+        let _ = Polyline::new(&points).into_styled(PrimitiveStyle::with_stroke(color, width)).draw(target);
+    };
     for item in &row.items {
         let at = origin + Point::new(item.x, 0);
         match &item.kind {
-            Kind::Text { text, dx } => row.scale.draw(text, at + Point::new(*dx, 0), color, target),
+            Kind::Text { text, dx } => row.scale.draw_scaled(text, at + Point::new(*dx, 0), color, profile, target),
             Kind::Bar(bar) => {
-                let _ = bar.translate(at).into_styled(PrimitiveStyle::with_fill(color)).draw(target);
+                let _ = profile.rect(bar.translate(at)).into_styled(PrimitiveStyle::with_fill(color)).draw(target);
             }
-            Kind::Sign(points) => {
-                let line = Polyline::new(points).translate(at);
-                let _ = line.into_styled(PrimitiveStyle::with_stroke(color, 1)).draw(target);
-            }
+            Kind::Sign(points) => polyline(points, at, thin, target),
             Kind::Strokes { text, lines } => {
                 if let Some(text) = text {
-                    row.scale.draw(text, at, color, target);
+                    row.scale.draw_scaled(text, at, color, profile, target);
                 }
-                // As thick as the font's strokes.
-                let width = if row.scale == Scale::Normal { 2 } else { 1 };
                 for line in lines {
-                    let line = Polyline::new(line).translate(at);
-                    let _ = line.into_styled(PrimitiveStyle::with_stroke(color, width)).draw(target);
+                    polyline(line, at, stroke, target);
                 }
             }
             Kind::Script => {}
-            Kind::Paren { open } => paren(*open, item, at, row.scale, color, target),
+            Kind::Paren { open } => polyline(&paren(*open, item, at), Point::zero(), stroke, target),
             &Kind::Brackets { width } => {
                 let side = Item { width, kind: Kind::Script, slots: Vec::new(), ..*item };
-                paren(true, &side, at, row.scale, color, target);
-                paren(false, &side, at + Point::new(item.width - width, 0), row.scale, color, target);
+                polyline(&paren(true, &side, at), Point::zero(), stroke, target);
+                polyline(&paren(false, &side, at + Point::new(item.width - width, 0)), Point::zero(), stroke, target);
             }
         }
         for (offset, slot) in &item.slots {
-            draw(slot, at + *offset, color, placeholder, target);
+            draw_scaled(slot, at + *offset, color, placeholder, profile, target);
         }
     }
 }
 
-/// A bracket over the item's whole height: a flat parabola, thickest in the middle like the font's.
-fn paren<D: DrawTarget<Color = Rgb565>>(
-    open: bool,
-    item: &Item,
-    at: Point,
-    scale: Scale,
-    color: Rgb565,
-    target: &mut D,
-) {
+/// The points of a bracket over the item's whole height: a flat parabola, drawn as thick as
+/// the font's strokes.
+fn paren(open: bool, item: &Item, at: Point) -> Vec<Point> {
     const STEPS: i32 = 16;
     let top = at.y - item.ascent + 1;
     let height = item.ascent + item.descent - 2;
     let (inner, outer) = (at.x + 1, at.x + item.width - 2);
     let (inner, outer) = if open { (inner, outer) } else { (outer, inner) };
-    let points: Vec<Point> = (0..=STEPS)
+    (0..=STEPS)
         .map(|step| {
             let t = 2 * step - STEPS;
             let x = inner + (outer - inner) * t * t / (STEPS * STEPS);
             Point::new(x, top + height * step / STEPS)
         })
-        .collect();
-    let width = if scale == Scale::Normal { 2 } else { 1 };
-    let _ = Polyline::new(&points).into_styled(PrimitiveStyle::with_stroke(color, width)).draw(target);
+        .collect()
 }

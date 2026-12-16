@@ -54,12 +54,24 @@ fn named_keys_and_the_keypad() {
     assert_eq!(key(0x2B, 0), Some(Key::Mode));
     assert_eq!(key(0x3A, 0), Some(Key::Shift));
     assert_eq!(key(0x3D, 0), Some(Key::Optn));
+    assert_eq!(key(0x42, 0), Some(Key::Unit)); // F9
+    assert_eq!(key(0x43, 0), Some(Key::Eng)); // F10
+    assert_eq!(key(0x42, SHIFT), Some(Key::Soft(8)));
     assert_eq!(key(0x50, 0), Some(Key::Left));
     assert_eq!(key(0x52, 0), Some(Key::Up));
     assert_eq!(key(0x59, 0), Some(Key::Digit(1)));
     assert_eq!(key(0x62, 0), Some(Key::Digit(0)));
     assert_eq!(key(0x54, 0), Some(Key::Fraction));
     assert_eq!(key(0x63, 0), Some(Key::Comma));
+    assert_eq!(key(0x45, 0), Some(Key::Symb));
+    assert_eq!(key(0x46, 0), Some(Key::Screenshot), "PrintScreen");
+}
+
+#[test]
+fn shift_and_the_function_keys_are_the_soft_keys() {
+    assert_eq!(key(0x3A, 0x02), Some(Key::Soft(0)));
+    assert_eq!(key(0x40, 0x20), Some(Key::Soft(6)));
+    assert_eq!(key(0x45, 0x02), Some(Key::Soft(11)));
 }
 
 #[test]

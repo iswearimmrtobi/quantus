@@ -10,17 +10,24 @@ A handheld calculator that computes locally with `quantus-core`. Near-instant bo
 long battery life second. Later, and optional: hand calculations that take longer than about
 500 ms to a remote engine over Wi-Fi, the same LaTeX in, LaTeX out boundary as the desktop.
 
+A second handheld with two screens and no keypad, the Duo, has its own document:
+[duo.md](duo.md).
+
 ## 2. Requirements
 
-- **R1** One PCB only, to keep the profile low.
+- **R1** One main board, to keep the profile low; only the keypad sits on boards of its own (two,
+  §3), joined to it by a cable.
 - **R2** An SD card, in a slot on our PCB. The slot must be reachable from outside the case.
 - **R3** The ESP32-P4 module is soldered directly to the PCB.
 - **R4** The display is fixed directly to the PCB: its flex cable is soldered or plugged in.
 - **R5** One USB-C port on our PCB is exposed, for flashing and power.
 - **R6** A custom boot screen.
 - **R7** Near-instant boot: the first screen within a few hundred milliseconds.
-- **R8** Touch input in addition to the keys.
+- **R8** Touch input in addition to the keys. Nothing may need touch: every function is
+  reachable from the keys.
 - **R9** Runs from a LiPo cell for about a week of normal use, with good power saving (§7).
+- **R10** Two sizes, one firmware: 77 mm wide (as the Casio) with a 2.8" display, and about 97 mm
+  wide with a 3.5" display (§4). The UI adapts to the screen.
 
 ## 3. Components
 
@@ -34,54 +41,152 @@ long battery life second. Later, and optional: hand calculations that take longe
     GPIO36,
   - `VBAT` tied to 3.3 V, `ESP_EN` pulled high, 10 µF at the supply input.
 - **Display, product**: a bare 3.5" 480×320 SPI panel on a flex cable with `LED+` and `LED−` on
-  the cable, and a datasheet for its backlight. Many of these use an ST7796S, not an ILI9486,
-  which is a small driver change. The exact panel is still to be chosen.
+  the cable, and a datasheet for its backlight. The prototype's controller, an ST7796S, is the common one for these.
+  The exact panel is still to be chosen.
   - Why SPI and not DPI (RGB parallel): the panel keeps the picture in its own RAM, so a static
     screen costs the P4 nothing and a keypress only sends the bands that changed (about 9 ms
     each). A DPI panel needs a framebuffer scanned out about 60 times a second from PSRAM. That
     costs current all the time and needs about 20 GPIOs instead of 5. For a bigger or sharper
     screen, MIPI-DSI would be the better step, not DPI.
   - Pick a panel whose flex brings out `TE` (sometimes called `FMARK`), and wire it to a GPIO,
-    so full redraws can wait for it and don't tear. The prototype's RPi board doesn't bring it
+    so full redraws can wait for it and don't tear. The prototype's board doesn't bring it
     out, so the prototype can tear.
-  - Without the prototype's shift registers, the SPI clock can probably go above 26.67 MHz
-    (40–80 MHz) and needs measuring.
-- **Display, prototype**: an RPi display with an ILI9486 over SPI, no HDMI, or any display with
-  a separate backlight pin. These boards often put shift registers in front of the controller,
-  so commands and data go out as 16-bit words. The display RAM cannot be read back.
-- **Touch**: on the prototype an XPT2046, resistive, on the same SPI bus as the display with its
-  own chip select, at most ~2 MHz. Polled only while `TP_IRQ` is low. Needs a one-time
-  calibration. The product uses what the chosen panel brings: the same chip on our PCB for a
-  resistive panel, or a capacitive controller on I²C.
+  - The prototype's ST7796S already runs at 40 MHz; whether more is possible needs measuring.
+- **Display, prototype**: the Waveshare 3.5" Capacitive Touch LCD: an ST7796S over 4-wire SPI
+  (plain 8-bit commands), 320×480 turned to landscape, with its own backlight pin, or any
+  display with a separate backlight pin. The display RAM cannot be read back.
+- **Touch**: on the prototype an FT6336U, capacitive, on I²C (0x38), polled, with a one-time
+  calibration. The product uses what the chosen panel brings: a capacitive controller on I²C, or
+  a resistive panel with an XPT2046 on the display's SPI bus.
 - **Dev board**: until our PCB exists, a Waveshare ESP32-P4-Module-DEV-KIT; its pinout and the
   display's pins on it are in [dev-kit.md](dev-kit.md).
-- **Display pins, prototype** (Waveshare (A) layout, to verify on the board):
+- **Display pins, prototype**: see [dev-kit.md](dev-kit.md#the-35-capacitive-touch-display-on-the-header)
+  (SCLK, MOSI, LCD_CS, LCD_DC, LCD_RST, LCD_BL on SPI3 and GPIOs, TP_SDA and TP_SCL on an
+  I²C bus of their own, TP_RST).
 
-  | Signal | Pi header | Purpose |
-  |---|---|---|
-  | SCLK, MOSI, MISO | GPIO 11, 10, 9 | Shared SPI bus |
-  | LCD_CS | GPIO 8 (CE0) | Display select |
-  | TP_CS | GPIO 7 (CE1) | Touch select |
-  | LCD_RS | GPIO 24 | Command or data |
-  | RST | GPIO 25 | Display reset |
-  | TP_IRQ | GPIO 17 | Low while touched |
+- **Keypad**: low-profile SMD tactile switches under printed keycaps, on two PCBs: the top board
+  (soft keys, control row, arrows, function block) and the bottom board (number block). Each board
+  has one MCP23017 (16-bit I²C port expander) that reads an 8 × 8 matrix (the physical grid), and a
+  third MCP23017 on the main board does general I/O. The ON key is the same switch on the top
+  board, but wired to the power latch, not the matrix (§7).
+  - **Switch**: one part for every key, C&K PTS810 (4.2 × 3.2 × 2.5 mm, J-lead SMD),
+    `PTS810 SJM 250 SMTR LFS` (250 gf) or `PTS810 SJS 160 SMTR LFS` (160 gf). Its 3.2 mm side runs
+    along the 5 mm height of the function and soft keys. Second source of about the same size:
+    Alps SKRP (SKRPACE010, SKRPABE010); check the footprint against both datasheets.
+  - **Keycaps**: each cap has a centred stem onto the plunger, and the case guides the caps (ribs
+    in the bezel or one silicone carrier sheet), so the wide number keys and the round keys do
+    not tilt when pressed at the edge.
+  - **Later option**: metal snap domes on PCB pads under an adhesive dome sheet: thinner and
+    quieter, but a custom sheet per layout.
+  - **Bus**: the three chips sit on an I²C bus of their own, so a scan does not hold up touch,
+    RTC and fuel gauge. The main board connects to the top board (8-pin JST SH, also carrying the
+    ON key), and the top board passes the bus on to the bottom board (the same 8-pin JST SH, pin 8 open). Addresses: top
+    board 0x20 (small unit) or 0x21 (big unit), bottom board 0x22, chip 3 0x27. One P4 GPIO drives
+    the `RESET` of all three. The keypad chips share one INT line to a P4 GPIO: both set
+    `IOCON.MIRROR` and `IOCON.ODR` (open drain), with one pull-up on the main board.
+  - **Keypad chips**: rows on GPA0–GPA7, inputs with pull-ups and interrupt-on-change; columns on
+    GPB0–GPB7, outputs. The bottom board uses 4 rows and 5 columns, the rest stays free.
+  - **Matrix**: the physical grid, see [keypad-pcb.md](keypad-pcb.md). A row is one row of keys on
+    its board, and a column is the key's place in its row of its block, so every net runs where
+    its keys are. The top board has nine rows of keys for eight matrix rows, so the control row
+    gets its own column, C7, on rows R0–R4. A key is addressed by (board, row, column).
 
-- **Keypad**: low-profile SMD tactile switches under printed keycaps, read by a TCA8418
-  (I²C, up to 80 keys, debounced, with an interrupt line). The ON key is the same switch on the
-  same PCB, but wired to the power latch, not the matrix (§7).
+    Small unit, top board:
+
+    | | C0 | C1 | C2 | C3 | C4 | C5 | C6 | C7 |
+    |---|---|---|---|---|---|---|---|---|
+    | R0 soft 1 | F1 | F2 | F3 | F4 | F5 | – | – | SHIFT |
+    | R1 soft 2 | F6 | F7 | F8 | F9 | F10 | – | – | ALPHA |
+    | R2 arrows | SYMB | a/b | √ | – | ▲ | – | – | UNIT |
+    | R3 arrows | VARS | x² | xʸ | ◄ | OK | ► | – | OPTN |
+    | R4 arrows | CALC | log | ln | – | ▼ | – | – | MODE |
+    | R5 function | (−) | x⁻¹ | sin | cos | tan | π | – | – |
+    | R6 function | ( | ) | = | ; | CONST | ENG | – | – |
+    | R7 function | x | y | e | i | CONV | S⇔D | – | – |
+
+    Bottom board, both units:
+
+    | | C0 | C1 | C2 | C3 | C4 |
+    |---|---|---|---|---|---|
+    | R0 number | 7 | 8 | 9 | DEL | AC |
+    | R1 number | 4 | 5 | 6 | × | ÷ |
+    | R2 number | 1 | 2 | 3 | + | − |
+    | R3 number | 0 | , | ×10ˣ | Ans | EXE |
+
+    The big unit's top board has the same rows and also uses C6: ◄ OK ► sit in C4–C6, and the
+    extras follow the layout. Its table is in [keypad-pcb.md](keypad-pcb.md), and the sketch
+    [design/keypad-sizes.html](../../design/keypad-sizes.html) shows each key's cell in its
+    tooltip.
+  - **Soft keys**: the soft key at row r of the soft keys and column c is `Key::Soft(r × columns +
+    c)`, with 5 columns on the small unit and 6 on the big one; its matrix cell is top board R(r)
+    C(c).
+  - **Which unit**: the firmware reads the address of the top board's chip (0x20 small, 0x21 big)
+    and then knows the soft-key columns, the display and the key table, so one firmware runs on
+    both units.
+  - **Scanning**: at rest all columns of both chips are held low, a press raises INT, and only then
+    does the firmware scan (one column write and one two-byte row read per step, 8 steps on the top
+    board and 5 on the bottom one, about 3 ms at 400 kHz, to be measured) until every key is
+    released. The chips have no debounce and no event FIFO, so the firmware does both.
+  - **No diodes**: SHIFT, ALPHA and UNIT latch, so at most two keys are held together.
+  - **Why not a scanner chip**: the TCA8418 was planned first but is out of stock or has long
+    lead times. Alternatives found, not checked against their datasheets: ADP5588 (8 × 10
+    keys), ADP5589 (11 × 8), STMPE1801 (10 × 8 and 4 dedicated keys), LM8330 (TI again). The
+    MCP23S17 is the SPI version with the same registers, for a faster scan.
 - **Clock**: a small RTC, e.g. RV-3028, on I²C. The 3.3 V rail is off when the calculator is, so
   the P4 cannot keep the time. Main supply from 3.3 V, backup supply from the cell (§7).
 
 ## 4. Keypad layout
 
-Modelled on the Casio fx-DE line, not a copy:
+Modelled on the Casio fx-DE line, not a copy. The two sizes run the same firmware and share one
+set of logical keys (`firmware/ui/src/key.rs`). The big one adds shortcuts for what the small one
+reaches through the soft keys or a menu, so no function exists on one of them only.
+[keypad-sizes.html](../../design/keypad-sizes.html) draws both to scale from one table of sizes.
 
-- a top row of 4 keys,
-- a navigation cluster: 4 directions and OK,
-- a 4×6 block of function keys,
-- a 4×5 block of number and operator keys at the bottom.
+| | Small | Big |
+|---|---|---|
+| Width | 77 mm, as the Casio | about 97 mm |
+| Display | 2.8" (panel not chosen; the sketch assumes 320×240) | 3.5", 480×320 |
+| Length (sketch) | about 171 mm | about 182 mm |
+| Soft keys | 2 × 5 | 2 × 6 |
+| Keys | 68 | 76, of which 6 are extras |
 
-About 53 keys in total. Typing units fast is planned in [unit-keys.md](unit-keys.md).
+All keys but ON sit in the two 8 × 8 matrices of the top and bottom board (§3): 67 and 75 keys.
+
+Top to bottom:
+
+- **Soft keys**: two rows of plain keys directly below the screen, 5 mm high, spaced to the
+  width of the screen. Their labels are drawn in two strips at the bottom of the screen: the top
+  key row in the upper strip, the second row in the lower one, so F1 is top left on both, tinted
+  differently on screen and on the keycaps. A mode with no use for them (linear systems, graph)
+  hides the strips; the keys are then inert, never a hidden function. The labels follow the
+  screen: units and symbols, algebra commands, result forms ([unit-keys.md](unit-keys.md)).
+- **Control row**: round keys in one row: SHIFT, ALPHA, UNIT, OPTN, MODE, ON.
+- **Arrow pad**: four arrows (smaller than the other keys) and OK, with SYMB, CALC and VARS at
+  its corners (as on the keypad PCB, still open to change).
+- **Function block**: 6 columns × 4 rows, keys 5 mm high.
+- **Number block**: 5 columns × 4 rows, larger keys. EXE sits at the bottom right where the
+  Casio has `=`. The `=` of equations is a key of the function block (`Key::Equals`).
+- **Big unit only**: UNDO, ▶unit, x³, 10ˣ, Σ and ∫. REDO is SHIFT+AC on both units, as UNDO is
+  SHIFT+DEL.
+
+| Key (mm) | Small | Big |
+|---|---|---|
+| Function | 9.3 × 5 | 10.6 × 5 |
+| Soft | 10.3 × 5 | 10.4 × 5.5 |
+| Control (round) | Ø 8 | Ø 8.5 |
+| Arrows | 7 × 5.5 | 7.5 × 5.5 |
+| Number | 11.4 × 8.5 | 15.6 × 9 |
+
+These sizes are a first guess, to be tried on real keycaps.
+
+Legends: SHIFT yellow, ALPHA red, UNIT lavender, at most three per key. One theme per modifier:
+SHIFT the second function (inverse, rare command) on the function block and a few control keys,
+UNIT the units on the function block and the prefixes on the digits, ALPHA the variables A–F and M
+on the digits (`7 8 9 → A B C`, `4 5 6 → D E F`, `1 → M`), so no key carries four legends. ALPHA
+does not carry the alphabet: names are rarely typed, and touch is never the way in. A few keys
+also have an ALPHA legend of the Casio's: `(` types %, `,` types RanInt#. Which legend sits
+under which modifier is the table in [handheld-menus.md](../../design/handheld-menus.md) §7.4.1. SYMB opens Greek letters and math symbols on the soft keys. Typing units fast and the
+soft keys' context are in [unit-keys.md](unit-keys.md).
 
 ## 5. Firmware requirements that affect the hardware
 
@@ -106,7 +211,16 @@ About 53 keys in total. Typing units fast is planned in [unit-keys.md](unit-keys
 - **Parts to confirm**: which LTC2955 variant has the active-high EN output, the LTC2955's
   window for `KILL` after power-on, and the MAX17048 and RV-3028 figures, against their
   datasheets.
-- **Enclosure and keycaps**: how they are made.
+- **Enclosure and keycaps**: how they are made. The switch force, 160 gf or 250 gf, to be
+  tried under a real keycap.
+- **Case length**: the sketch comes out at about 171 mm (small) and 182 mm (big), against the
+  Casio fx-991's 162 mm, because of the taller display and the two soft-key rows. Shorter rows or
+  a smaller pitch would cut it.
+- **Small display**: the 2.8" panel is not chosen. Its size and resolution decide the UI profile
+  (the UI draws 480-wide bands today).
+- **Keypad chips**: confirm against the MCP23017 datasheet the I²C speed, the internal pull-up
+  value, the standby current and the scan time; the ADP5588 is the fallback. The places of SYMB,
+  CALC and VARS are those of the PCB, not yet tried on a real keypad.
 
 ## 7. Power
 

@@ -1,53 +1,5 @@
 # Analysis mode (Kurvendiskussion)
 
-## Implementation plan
-
-The steps of §16, one commit each, and the checks of §17.
-
-- [x] 1. Move `msg!`/`Scope` to `crate::text` (`b2098fd`)
-- [x] 2. Refactor the solver into `scan_roots` (`3a09035`)
-- [x] 3. `analysis::expr`: from/to node, eval, serializer separator extension (`4b8f3a3`)
-- [x] 4. `simplify` + `exact` tables (`22c52eb`)
-- [x] 5. `derive` with rule steps (`41f87fc`)
-- [x] 6. `interval` + `polydiv` + `solve` + `QuadraticFormula` setting (`cc5748a`)
-- [x] 7. `domain` (`7d2c778`)
-- [x] 8. `limits` + asymptotes (`2191375`)
-- [x] 9. `integrate`: table, polynomial, partial fractions, substitution, parts, guard (`c15f51c`)
-- [x] 10. `discussion` + `tests/analysis.rs` (`bd29215`)
-- [x] 11. `tasks`: tangent, area, table (`8c62df4`)
-- [x] 12. `plot` (`5de3a06`)
-- [x] 13. `Mode::Analysis`, API types and functions, Tauri commands (`cfd60b6`)
-- [x] 14. Frontend: api.ts, SettingsPanel, App, AnalysisView, FunctionPlot, i18n, styles (`7b3309e`)
-- [x] 15. Docs: README, `docs/unsupported-inputs.md`, `docs/testing.md` (`fce7c9d`)
-- [x] `cargo test --workspace` passes
-- [x] `cd desktop && npm run typecheck` passes
-- [ ] Manual check in `npm run dev` (§17)
-
-### Completion
-
-A check of the code against this specification found gaps after step 15. They were closed one
-commit each:
-
-- [x] Time budget inside the numeric loops, the simplifier and the integration methods; limits for the tasks and the sampling (`49a5eab`)
-- [x] Domain and interval rules: exact point equality and symmetry, merged intersections, arcsin as two inequalities, irrational exponents, numeric zeros noted (`04e10c6`, `7755350`)
-- [x] Solver working: families outside D, rational exact logarithms, duplicate families, constant factors, the put-in guess, pq rule ids, simplified radicals, division rows in `before`/`after` (`46c7145`)
-- [x] Limits: exact pole signs, `\ln` of growing arguments, the numeric classifier, approximate oblique asymptotes, the approximating curve (`40ee1f9`)
-- [x] Antiderivatives: nested parts, irrational quadratic roots, working for `e^{ax}\sin(bx)`, completed squares in the table, `\ln|u|` by the sign on D, polynomials multiplied out (`33e40d5`)
-- [x] Serializer join of x-powers, odd and even sums, the chain-rule step for a constant over several factors (`8673b1b`)
-- [x] Point text, refined y, boundary point names, multiplicity notes and section wording (`cd27790`)
-- [x] Periodic families merged after classifying, moving y for ax + periodic, `period` in the API (`ec65a1e`)
-- [x] Tasks: zeros on [a, b], bounds and errors, signed integral, closed-form table cells, `xValue`/`yValue`, five tangent steps (`1484300`)
-- [x] Plot: domain ends in every view, the pole offset (`e6fd912`)
-- [x] Frontend: request order, kept view and selection, tooltip, zoom limits, one-sided and periodic asymptotes (`90ca1bf`)
-- [x] Frontend: placeholder, input row, i18n keys, colour tokens, container query (`1c737d7`)
-- [x] Tests for every row of §17 and every expected antiderivative (`5b9615d`)
-
-Decided while completing it, and written into the sections below:
-
-- `1/\sqrt{a} = \sqrt{a}/a` stays part of the canonical form (§5): it is what lets `\frac{\sqrt{2}}{2}` and `\frac{1}{\sqrt{2}}` collect as like terms.
-- Holes are found with the gcd of numerator and denominator, which is what `DomainTracker` records (§7).
-- Families are listed in [−10, 10] when f is not periodic (§11): the plot window is computed from the listed points, so it cannot decide which points are listed.
-
 ## 1. Context and scope
 
 Quantus can differentiate symbolically (`eval/derivative.rs`), but it only uses that to evaluate a derivative at a point. Integrals are definite and numerical only (`numeric.rs`, tanh-sinh). The algebra pipeline rejects anything that is not rational (`algebra::pipeline::find_unsupported_construct`). This plan adds a fifth app mode, **Analysis** (German UI: "Analysis"). The user enters f(x) and gets a full curve sketch with the working written out the way a student would write it, plus three tasks: tangent/normal, area and value table.
@@ -58,13 +10,31 @@ Quantus can differentiate symbolically (`eval/derivative.rs`), but it only uses 
 - Every combination of these by `+ − · /`, powers and composition.
 
 **Not in v1 (each one gets a clear error, and all are listed in `docs/unsupported-inputs.md`):**
-- Function families (a second free letter)
-- Piecewise functions
 - Implicit or parametric curves
 - Complex results
 - Domains made of periodic intervals (e.g. `\ln(\sin x)`)
 - Improper integrals in the area task
-- Areas between two curves
+
+**Added later:** a given domain and piecewise functions (`analysis/function.rs`): a function is
+a list of pieces, each an `Expr` on an `IntervalSet`. A plain function is one piece on ℝ, a given
+domain (typed after the function, or in the request's `domain` field) one piece on that set, and
+`\begin{cases}` one piece per row, `\text{otherwise}` taking the rest. The domain is each piece's
+own domain on its set (`domain::function_domain`); the sketch of a piecewise f
+(`discussion/piecewise.rs`) runs one `Sketch` per piece and merges the sections, adds a section
+`joins` (value, one-sided limits and slopes at each join) and `globalExtrema` (also for a given
+domain), and joins the pieces' antiderivatives up with constants where f is continuous. The
+tasks take the piece that holds x; the area is split at the joins.
+
+**Several functions** (`analysis/references.rs`): each request carries the other functions as
+`definitions`; a reference `f(x - 1)`, `f'(x)` is put in before anything else reads the input.
+Intersections solve f − g = 0 piece pair by piece pair; the area between two curves is the area
+task on `Function::minus`.
+
+**Families** (`analysis/family.rs`): `Expr::Param` is a constant atom, a variable of the algebra
+pipeline; `ParameterScope` (thread-local) tells the reader which letters are parameters and
+gives values for a member. The family's sketch solves polynomial conditions of degree ≤ 2 in x
+with coefficients in the parameter and splits cases by the sign of what decides, found by
+solving it as a function of the parameter; the loci invert x₀(a) step by step.
 
 **Error policy:** `analyze` fails as a whole only on input errors: a parse error (with position), an unsupported construct, a second variable, or an empty domain. Every other problem degrades one section, which gets `status: "partial" | "failed"` and a message. The other sections still appear.
 
@@ -230,7 +200,7 @@ pub enum Fn { Sin, Cos, Tan, Ln, Exp, Arcsin, Arccos, Arctan, Sinh, Cosh, Abs }
 **Before the next derivative:** `result = display(simplify(raw))`. If it is rational, the pipeline cancels common factors (`(x−2)` from `(x−2)⁴` in f″), so degrees don't blow up. f′, f″ and f‴ are computed in turn, each from the simplified result of the previous one.
 
 **Steps for each derivative** (for the outermost rule; a constant factor is looked through):
-1. The parts, for the product and quotient rule: explanation "Produktregel mit" / "Product rule with", latex `u = x^{2}, \quad v = e^{x}, \quad u' = 2x, \quad v' = e^{x}`. For the chain rule: "Innere Funktion" / "Inner function", latex `u = x^{2}, \quad u' = 2x`.
+1. The parts, for the product and quotient rule: explanation "Produktregel mit" / "Product rule with", latex `u = x^{2}, \quad v = e^{x}, \quad u' = 2x, \quad v' = e^{x}`. For the chain rule: "Äußere und innere Funktion" / "Outer and inner function", latex `g(z) = \sin(z), \quad g'(z) = \cos(z), \quad h(x) = x^{2}, \quad h'(x) = 2x`. When h is itself a function of an inner function, h′ is left out there and found by the chain rule one level deeper (`g_{2}`, `h_{2}`, …, Standard), ending in `h'(x) = g_{2}'(h_{2}(x)) \cdot h_{2}'(x) = …`. Parts u and v of the product and the quotient rule that need the chain rule get the same lines, headed "u′ mit der Kettenregel" / "u′ by the chain rule". `u^v` is first written as `e^{v \ln u}` and then goes through the chain rule with outer `e^z`. Detailed adds the template `f'(x) = g'(h(x)) \cdot h'(x)` before the outer derivative times the inner one.
 2. The rule applied, ending in the raw result: `f'(x) = u' \cdot v + u \cdot v' = 2x \cdot e^{x} + x^{2} \cdot e^{x}`, explanation naming the rule (sum and factor rule, power rule, product rule, quotient rule, chain rule, derivative of a basic function, or "the derivative of a constant is 0"). For a sum, each term's derivative is shown simplified.
 3. The simplified result, rule `SIMPLIFY` ("Zusammenfassen" / "Simplify"), only if it differs: `f'(x) = (x^{2} + 2x)e^{x}`.
 
@@ -560,10 +530,9 @@ pub fn value_table(settings: &Settings, r: &TableRequest) -> Result<TableRespons
 - **`components/AnalysisView.tsx`:**
   - **Top:** the function input using `MathField`/`LatexInput` with the same LaTeX toggle and Enter behaviour, and a placeholder `f(x) = x^3 - 3x`.
   - **Below the input:** a tab row "Kurvendiskussion · Tangente/Normale · Fläche · Wertetabelle" / "Curve sketch · Tangent/normal · Area · Value table".
-  - **Body:** two columns, collapsing to one under 900 px.
-    - **Left:** the results sheet. Curve-sketch tab: one collapsible card per section, with the title, a status badge for partial or failed (its message as tooltip and below the result), the result line (KaTeX) and steps (explanation text plus KaTeX latex). Task tabs: small LaTeX text fields (x₀ / from–to / from–to–step; these are short numbers, so no formula editor) with a "Berechnen" / "Compute" button, then the steps or a table.
-    - **Below the graph:** the list of marked points with their kind (Hochpunkt, …) and coordinates; clicking one selects it in the graph and the other way round.
-    - **Right:** `FunctionPlot`.
+  - **Body:** two columns filling the window's height (graph 3fr, sheet 2fr, at least 340 px), the sheet scrolling on its own; under 900 px one column, the graph first at 55vh, the page scrolling.
+    - **Left:** `FunctionPlot`. Its footer holds the legend of the marked points (swatch and name; pointing at one shows its coordinates in the graph, a click selects it, and the other way round), **Reset view** and ⤢ for full screen (`useFullscreen` of the schematic editor: the graph fills the window through a portal, Esc leaves; the view stays).
+    - **Right:** the results sheet, under the function line. Curve-sketch tab: one card per section, its steps closed at first, with the title, a status badge for partial or failed (its message as tooltip and below the result), the result line (KaTeX) and steps (explanation text plus KaTeX latex). Task tabs: small LaTeX text fields (x₀ / from–to / from–to–step; these are short numbers, so no formula editor) with a "Berechnen" / "Compute" button, then the steps or a table.
   - **State:** `response`, `selectedPoint`, `taskResult`.
   - **Re-runs:** a change of language, precision, output style or quadratic formula re-runs `analyze` and the active task.
   - **Errors:** shown like in the calculator, with the position marker on parse errors.
@@ -584,24 +553,6 @@ pub fn value_table(settings: &Settings, r: &TableRequest) -> Result<TableRespons
   - Colours use the light and dark tokens in `styles.css`.
 - **`styles.css`:** `.analysis-workspace`, `.analysis-sheet`, `.section-card`, `.plot`, and marker classes per kind.
 - **`i18n/en.ts`, `i18n/de.ts`:** `mode.analysis` (+ hint), `analysis.tab.*`, `analysis.input.*`, `analysis.compute`, `analysis.reset`, `analysis.status.partial/failed`, `point.zero/yIntercept/max/min/inflection/saddle/hole/boundaryMax/boundaryMin` (Nullstelle, y-Achsenabschnitt, Hochpunkt, Tiefpunkt, Wendepunkt, Sattelpunkt, Lücke, Randmaximum, Randminimum), `settings.quadratic*`. The section titles come from the engine (bilingual via `msg!`).
-
-## 16. Implementation steps (one commit each, on master, no attribution)
-
-1. Move `msg!`/`Scope` to `crate::text`
-2. Refactor the solver into `scan_roots` (existing tests unchanged)
-3. `analysis::expr` (from/to node, eval) + serializer separator extension + tests
-4. `simplify` + `exact` tables + tests
-5. `derive` with rule steps + tests
-6. `interval` + `polydiv` + `solve` (polynomial, quadratic pq/abc, substitution, guess+division, isolation, periodic, numeric) + `QuadraticFormula` setting + tests (`Domain` lives in `interval.rs`, so the solver can filter by it before the domain can be computed)
-7. `domain` + tests (it solves `u ≠ 0` and `u > 0` with `solve`)
-8. `limits` + asymptotes + tests
-9. `integrate` (table, polynomial, partial fractions, substitution, parts, guard) + tests
-10. `discussion` (all sections, periodic handling, budget) + `tests/analysis.rs`
-11. `tasks` (tangent, area, table) + tests
-12. `plot` + tests
-13. `Mode::Analysis`, API types and functions, Tauri commands + API and IPC tests
-14. Frontend: api.ts, SettingsPanel, App, AnalysisView, FunctionPlot, i18n, styles
-15. Docs: README (features, usage), `docs/unsupported-inputs.md` (analysis limits from §1), `docs/testing.md` (new test counts)
 
 ## 17. Verification
 
@@ -648,5 +599,5 @@ Plus:
 **Manual check:** `npm run dev`, switch to Analysis, then:
 1. Enter `x^3-3x`, `x e^x`, `\frac{x^2-1}{x-2}` and `\sin x`, in German and English, and check the working, the marked points and the asymptotes.
 2. Zoom and pan: the curve breaks at x = 2 and resamples.
-3. Click a point in the sheet and in the graph.
+3. Click a point in the legend and in the graph; ⤢ and Esc for full screen.
 4. Try each task tab and toggle pq/abc.

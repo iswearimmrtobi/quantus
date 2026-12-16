@@ -4,17 +4,20 @@ use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics::prelude::*;
 use embedded_graphics::primitives::{PrimitiveStyleBuilder, Rectangle, RoundedRectangle, StrokeAlignment};
 
-use super::{colors, Frame, Shape, BAND, BANDS, HEIGHT, WIDTH};
+use super::{colors, Frame, Shape, BAND};
+use crate::profile::{self, Profile};
 use crate::wallpaper::blend;
 
 /// Draws frames band by band and sends the bands that changed since the last frame. A band
 /// whose shapes and backdrop are the same as last time is not even drawn.
 pub struct Renderer {
+    /// The panel's size the bands are for, from the profile in force.
+    size: Size,
     band: Vec<Rgb565>,
     /// A hash of each band as last sent.
-    sent: [Option<u64>; BANDS],
+    sent: Vec<Option<u64>>,
     /// A hash of what each band was last drawn from: the backdrop and its shapes.
-    drawn: [Option<u64>; BANDS],
+    drawn: Vec<Option<u64>>,
 }
 
 impl Default for Renderer {
@@ -25,13 +28,26 @@ impl Default for Renderer {
 
 impl Renderer {
     pub fn new() -> Self {
-        Renderer { band: vec![colors::BACKGROUND; (WIDTH * BAND) as usize], sent: [None; BANDS], drawn: [None; BANDS] }
+        Renderer { size: Size::zero(), band: Vec::new(), sent: Vec::new(), drawn: Vec::new() }
     }
 
     /// Draws the whole screen again on the next frame.
     pub fn invalidate(&mut self) {
-        self.sent = [None; BANDS];
-        self.drawn = [None; BANDS];
+        self.sent.fill(None);
+        self.drawn.fill(None);
+    }
+
+    /// Sizes the bands for a panel of `size`, all to be drawn if it changed.
+    fn fit(&mut self, size: Size) {
+        if size != self.size {
+            let bands = size.height.div_ceil(BAND) as usize;
+            *self = Renderer {
+                size,
+                band: vec![colors::background(); (size.width * BAND) as usize],
+                sent: vec![None; bands],
+                drawn: vec![None; bands],
+            };
+        }
     }
 
     /// Returns how many bands were sent.
@@ -40,14 +56,27 @@ impl Renderer {
         frame: &Frame,
         display: &mut D,
     ) -> Result<usize, D::Error> {
+        self.render_on(frame, display, profile::get())
+    }
+
+    /// [`Renderer::render`] for the panel of `profile` rather than the thread's: the Duo's input
+    /// screen beside its main screen.
+    pub fn render_on<D: DrawTarget<Color = Rgb565>>(
+        &mut self,
+        frame: &Frame,
+        display: &mut D,
+        profile: Profile,
+    ) -> Result<usize, D::Error> {
+        self.fit(profile.physical());
+        let Size { width, height } = self.size;
         let mut sent = 0;
         let backdrop = fingerprint(&frame.1);
-        let shapes: Vec<(Rectangle, u64)> = frame.0.iter().map(|shape| (shape.bounds(), fingerprint(shape))).collect();
+        let shapes: Vec<(Rectangle, u64)> = frame.0.iter().map(|shape| (shape.panel_bounds(&profile), fingerprint(shape))).collect();
         for (index, last) in self.sent.iter_mut().enumerate() {
             let top = index as u32 * BAND;
             let area = Rectangle::new(
                 Point::new(0, top as i32),
-                Size::new(WIDTH, BAND.min(HEIGHT - top)),
+                Size::new(width, BAND.min(height - top)),
             );
             let inputs = shapes
                 .iter()
@@ -59,27 +88,28 @@ impl Renderer {
             self.drawn[index] = Some(inputs);
             let pixels = &mut self.band[..(area.size.width * area.size.height) as usize];
             match &frame.1 {
-                Some(backdrop) => backdrop.copy_to((top * WIDTH) as usize, pixels),
-                None => pixels.fill(colors::BACKGROUND),
+                Some(backdrop) => backdrop.copy_to((top * width) as usize, pixels),
+                None => pixels.fill(colors::background()),
             }
             let mut band = Band { pixels, area };
-            for shape in &frame.0 {
-                if shape.bounds().intersection(&area).is_zero_sized() {
+            for (shape, (bounds, _)) in frame.0.iter().zip(&shapes) {
+                if bounds.intersection(&area).is_zero_sized() {
                     continue;
                 }
                 match shape {
                     Shape::Glass(round, fill, alpha, outline) => {
+                        let round = &super::rounded_on(round, &profile);
                         band.glass(round, *fill, *alpha);
                         if let Some(outline) = outline {
                             let style = PrimitiveStyleBuilder::new()
                                 .stroke_color(*outline)
-                                .stroke_width(2)
+                                .stroke_width(profile.length(2))
                                 .stroke_alignment(StrokeAlignment::Inside)
                                 .build();
                             let _ = round.into_styled(style).draw(&mut band);
                         }
                     }
-                    shape => shape.draw(&mut band),
+                    shape => shape.draw(&mut band, &profile),
                 }
             }
             let hash = hash(band.pixels);

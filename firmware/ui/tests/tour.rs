@@ -14,7 +14,7 @@ use quantus_ui::tour::tour;
 struct Card;
 
 impl Backend for Card {
-    fn evaluate(&mut self, mode: Mode, settings: &Settings, latex: &str) -> Result<String, String> {
+    fn evaluate(&mut self, mode: Mode, settings: &Settings, latex: &str) -> quantus_ui::backend::Answer {
         Stub.evaluate(mode, settings, latex)
     }
 
@@ -72,6 +72,7 @@ fn title(app: &App<Card>) -> String {
         Screen::Modes { selected } => format!("MODE {}", selected + 1),
         Screen::Calc => format!("{} {}", app.mode.name(Lang::De), app.editor.to_latex()),
         Screen::Calibrate(..) => "calibration".to_string(),
+        Screen::App => "app".to_string(),
     }
 }
 

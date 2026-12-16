@@ -204,3 +204,16 @@ fn a_matrix_reads_back_into_its_cells() {
     editor.left();
     assert_eq!((editor.path(), editor.pos()), (&[(0, 3)][..], 1), "at the end of the last cell");
 }
+
+#[test]
+fn d_dx_goes_where_it_is_typed_and_out_of_an_exponent() {
+    let derived = |text: &str| {
+        let mut editor = Editor::new();
+        type_text(&mut editor, text);
+        editor.derivative();
+        editor.to_latex()
+    };
+    assert_eq!(derived("x^2"), r"x^{2}\frac{d}{dx}");
+    assert_eq!(derived("x^3>-2x"), r"x^{3}-2x\frac{d}{dx}");
+    assert_eq!(derived(""), r"\frac{d}{dx}");
+}

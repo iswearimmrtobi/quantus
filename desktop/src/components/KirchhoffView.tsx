@@ -2,20 +2,21 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 import { api, ApiError, type Kirchhoff, type Settings } from '../api';
 import {
   GRID,
+  hasUnfinishedSource,
   IDEAL_FIELDS,
   junctionPoint,
-  numberNodes,
-  reducedDrawings,
   terminalParts,
   toKirchhoffRequest,
   type EditorElement,
   type EditorKind,
   type Shown,
-} from '../circuit';
+} from '../circuit/model';
+import { reducedDrawings } from '../circuit/reduce';
 import { useT } from '../i18n';
-import { CircuitEditor } from './CircuitEditor';
-import { currentArrows, KirchhoffOverlay, overlayLabels, overlayReserved, voltageArrows, type Hover } from './KirchhoffOverlay';
+import { CircuitEditor } from '../circuit/CircuitEditor';
+import { currentArrows, KirchhoffOverlay, loopShapes, overlayLabels, overlayReserved, voltageArrows, type Hover } from './KirchhoffOverlay';
 import { KirchhoffWorking } from './KirchhoffWorking';
+import type { Frame } from '../schematic/frames';
 
 const PALETTE: EditorKind[] = ['voltageSource', 'currentSource', 'resistor', 'wire', 'terminal'];
 
@@ -31,13 +32,18 @@ interface Props {
   shown: Shown;
   onShownChange(next: Shown): void;
   toolbar?: ReactNode;
+  /** Changed to show the whole drawing, as after a file was loaded. */
+  fitKey?: number;
+  /** Component frames around groups of parts. */
+  frames?: Frame[];
+  onFramesChange?(next: Frame[]): void;
 }
 
 /**
  * The Kirchhoff mode: a resistor network drawn in the circuit editor, worked out by the junction
  * and loop rules.
  */
-export function KirchhoffView({ elements, onChange, settings, shown, onShownChange, toolbar }: Props) {
+export function KirchhoffView({ elements, onChange, settings, shown, onShownChange, toolbar, fitKey, frames, onFramesChange }: Props) {
   const { t } = useT();
   const [solution, setSolution] = useState<Kirchhoff | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -48,6 +54,8 @@ export function KirchhoffView({ elements, onChange, settings, shown, onShownChan
   const request = useMemo(() => toKirchhoffRequest(elements), [elements]);
   /** A is placed but B is not yet, or the other way round. */
   const halfTerminals = useMemo(() => terminalParts(elements).length === 1, [elements]);
+  /** A source drawn with the pen whose kind is not drawn yet. */
+  const unfinished = useMemo(() => hasUnfinishedSource(elements), [elements]);
 
   // As in the electronics mode: every change recalculates after a short debounce, and an answer
   // to an older circuit is dropped. The step settings change the working, so they count too.
@@ -55,7 +63,7 @@ export function KirchhoffView({ elements, onChange, settings, shown, onShownChan
   useEffect(() => {
     let current = true;
     const timer = window.setTimeout(() => {
-      if (request.elements.length === 0 || halfTerminals) {
+      if (request.elements.length === 0 || halfTerminals || unfinished) {
         setSolution(null);
         setFailure(null);
         return;
@@ -77,27 +85,28 @@ export function KirchhoffView({ elements, onChange, settings, shown, onShownChan
       current = false;
       window.clearTimeout(timer);
     };
-  }, [request, halfTerminals, language, precision, exactRoots, letterProducts, extraUnitLetters, stepDetail, cancelMarks, elimination, starDelta]);
+  }, [request, halfTerminals, unfinished, language, precision, exactRoots, letterProducts, extraUnitLetters, stepDetail, cancelMarks, elimination, starDelta]);
 
-  const nodes = useMemo(() => numberNodes(elements), [elements]);
   // The overlay belongs to the drawing it was solved for; while a change is being solved the
   // parts may have moved, which only shifts the marks until the answer comes.
   const marks = useMemo(() => {
     if (!solution) return null;
     const junctions = solution.junctions.map((junction, index) => ({
       index,
-      point: junctionPoint(elements, nodes, { x: junction.anchor.x * GRID, y: junction.anchor.y * GRID }),
+      point: junctionPoint(elements, { x: junction.anchor.x * GRID, y: junction.anchor.y * GRID }),
     }));
     const arrows = currentArrows(solution, elements);
     const voltages = shown.voltage ? voltageArrows(solution, elements) : [];
+    const loops = loopShapes(solution, elements);
     return {
+      loops,
       junctions,
       arrows,
       voltages,
       labels: overlayLabels(solution, junctions, arrows),
-      reserved: overlayReserved(solution, [...arrows, ...voltages]),
+      reserved: overlayReserved(solution, [...arrows, ...voltages], loops),
     };
-  }, [solution, elements, nodes, shown.voltage]);
+  }, [solution, elements, shown.voltage]);
 
   /** While a step of the reduction is under the pointer, the network as it stands after it. */
   // Worked out on the first hover over a step and kept for the solution, since placing a star or
@@ -129,7 +138,7 @@ export function KirchhoffView({ elements, onChange, settings, shown, onShownChan
   };
 
   // A lone terminal waits for the other one rather than solving the drawing without it.
-  const shownFailure = halfTerminals && request.elements.length > 0 ? t('kirchhoff.terminal.missing') : failure;
+  const shownFailure = unfinished ? t('ink.unfinishedSource') : halfTerminals && request.elements.length > 0 ? t('kirchhoff.terminal.missing') : failure;
 
   const flip = (lead: string) => onChange(elements.map((e) => (e.id === lead ? { ...e, reversed: !e.reversed } : e)));
 
@@ -139,12 +148,14 @@ export function KirchhoffView({ elements, onChange, settings, shown, onShownChan
       onChange={onChange}
       palette={PALETTE}
       fields={IDEAL_FIELDS}
+      targets={false}
       results={solution?.elements}
       overlay={
         solution &&
         marks && (
           <KirchhoffOverlay
             solution={solution}
+            loops={marks.loops}
             junctions={marks.junctions}
             arrows={marks.arrows}
             voltages={marks.voltages}
@@ -186,6 +197,9 @@ export function KirchhoffView({ elements, onChange, settings, shown, onShownChan
       shown={shown}
       onShownChange={onShownChange}
       toolbar={toolbar}
+      fitKey={fitKey}
+      frames={frames}
+      onFramesChange={onFramesChange}
     />
   );
 }

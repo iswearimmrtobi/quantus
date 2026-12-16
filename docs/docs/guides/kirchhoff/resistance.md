@@ -51,8 +51,20 @@ three new resistors in place of the old ones, across, down or at 45°, whichever
 nodes best. A new star's centre is put where its arms reach the corners with the least wire. A network that the conversions don't reduce
 either is finished with the node rule as above.
 
-Sources can't be part of such a drawing: remove them, or remove the terminals to work out the
-currents.
+## A circuit with sources
+
+With sources in the circuit, A and B give its **equivalent source** between them (Thévenin and
+Norton) instead of a resistance:
+
+- the open-circuit voltage $U_0$, the voltage between A and B of the circuit as drawn;
+- the internal resistance $R_i$, the resistance between A and B with every source set to zero: a
+  voltage source becomes a wire, a current source is left open, and an internal resistance a
+  source was given stays. It is reduced with the working above;
+- the short-circuit current $I_k = U_0 / R_i$.
+
+The answer line reads $U_0 = \ldots, \quad R_i = \ldots, \quad I_k = \ldots$. If A and B are
+joined by a wire once the sources are zero, there is no equivalent source. To work out the
+currents of the circuit instead, remove the terminals.
 
 ## See also
 

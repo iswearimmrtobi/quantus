@@ -1,0 +1,60 @@
+# A green CRT terminal: green on black, amber only for errors.
+
+name = { en = "Phosphor", de = "Phosphor" }
+
+[colors]
+background = "#050a06"
+surface = "#08110a"
+surface-raised = "#0d1a10"
+surface-hover = "#122417"
+hairline = "#163a1e"
+hairline-strong = "#23602f"
+text = "#7dff9c"
+text-muted = "#3fcf62"
+text-faint = "#2a7a3d"
+primary = "#33ff66"
+primary-dim = "#0f3a1a"
+accent = "#b6ffc8"
+accent-dim = "#1a4426"
+danger = "#ffb347"
+glow = "#33ff6640"
+overlay = "#000000a6"
+overlay-strong = "#000000cc"
+point-zero = "#33ff66"
+point-y-intercept = "#a6ffc0"
+point-max = "#d8ff66"
+point-min = "#3fe0b0"
+point-inflection = "#ffffff"
+point-saddle = "#ffb347"
+geometry-0 = "#33ff66"
+geometry-1 = "#a6ffc0"
+geometry-2 = "#d8ff66"
+geometry-3 = "#3fe0b0"
+geometry-4 = "#ffffff"
+geometry-5 = "#8cff3f"
+geometry-6 = "#20b050"
+geometry-7 = "#ffb347"
+
+[handheld]
+result = "#7dff9c"
+error = "#ffb347"
+shift = "#d8ff66"
+alpha = "#3fe0b0"
+unit = "#a6ffc0"
+# One pair per mode tile, in the order of the mode menu: the tile, and the chosen tile.
+tiles = [
+    ["#0f3318", "#195729"],
+    ["#14431f", "#1e6730"],
+    ["#0b2812", "#164b23"],
+    ["#174f25", "#217336"],
+    ["#113b1c", "#1c5f2c"],
+    ["#0d2b14", "#174f25"],
+    ["#154721", "#1f6b32"],
+    ["#0f3318", "#195729"],
+    ["#14431f", "#1e6730"],
+    ["#0b2812", "#164b23"],
+    ["#174f25", "#217336"],
+    ["#113b1c", "#1c5f2c"],
+    ["#0d2b14", "#174f25"],
+    ["#154721", "#1f6b32"],
+]

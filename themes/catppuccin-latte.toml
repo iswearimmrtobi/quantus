@@ -1,0 +1,62 @@
+# Catppuccin Latte: soothing pastels on light grey.
+# Colours of Catppuccin (MIT), https://catppuccin.com/
+
+name = { en = "Catppuccin Latte", de = "Catppuccin Latte" }
+base = "light"
+
+[colors]
+background = "#e6e9ef"
+surface = "#eff1f5"
+surface-raised = "#dce0e8"
+surface-hover = "#ccd0da"
+hairline = "#ccd0da"
+hairline-strong = "#bcc0cc"
+text = "#4c4f69"
+text-muted = "#5c5f77"
+text-faint = "#9ca0b0"
+primary = "#8839ef"
+primary-dim = "#e3d4fb"
+accent = "#ea76cb"
+accent-dim = "#f7dcef"
+danger = "#d20f39"
+glow = "#00000000"
+overlay = "#4c4f6933"
+overlay-strong = "#4c4f6966"
+point-zero = "#40a02b"
+point-y-intercept = "#1e66f5"
+point-max = "#d20f39"
+point-min = "#7287fd"
+point-inflection = "#8839ef"
+point-saddle = "#df8e1d"
+geometry-0 = "#8839ef"
+geometry-1 = "#40a02b"
+geometry-2 = "#d20f39"
+geometry-3 = "#df8e1d"
+geometry-4 = "#1e66f5"
+geometry-5 = "#ea76cb"
+geometry-6 = "#fe640b"
+geometry-7 = "#179299"
+
+[handheld]
+result = "#8839ef"
+error = "#d20f39"
+shift = "#df8e1d"
+alpha = "#40a02b"
+unit = "#1e66f5"
+# One pair per mode tile, in the order of the mode menu: the tile, and the chosen tile.
+tiles = [
+    ["#ded0f1", "#c7b0e8"], # purple
+    ["#d0d8f1", "#b0bee8"], # blue
+    ["#d0ecf1", "#b0dfe8"], # teal
+    ["#d0f1e3", "#b0e8d1"], # green
+    ["#e9f1d0", "#dae8b0"], # olive
+    ["#f1e6d0", "#e8d5b0"], # amber
+    ["#f1d8d0", "#e8beb0"], # rust
+    ["#f1d0d5", "#e8b0b9"], # red
+    ["#f1d0ec", "#e8b0df"], # plum
+    ["#d0d0f1", "#b0b0e8"], # indigo
+    ["#d0e3f1", "#b0d1e8"], # steel
+    ["#dadde7", "#c1c6d7"], # slate
+    ["#d5f1d0", "#b9e8b0"], # moss
+    ["#e5d6ea", "#d4bbdd"], # mauve
+]

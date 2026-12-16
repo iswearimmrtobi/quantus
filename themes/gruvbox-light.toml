@@ -1,0 +1,62 @@
+# Gruvbox, light: retro warm cream.
+# Colours of Gruvbox by Pavel Pertsev (MIT), https://github.com/morhetz/gruvbox
+
+name = { en = "Gruvbox light", de = "Gruvbox hell" }
+base = "light"
+
+[colors]
+background = "#fbf1c7"
+surface = "#f9f5d7"
+surface-raised = "#f2e5bc"
+surface-hover = "#ebdbb2"
+hairline = "#ebdbb2"
+hairline-strong = "#d5c4a1"
+text = "#3c3836"
+text-muted = "#665c54"
+text-faint = "#a89984"
+primary = "#076678"
+primary-dim = "#d8e3d6"
+accent = "#af3a03"
+accent-dim = "#f2d9b6"
+danger = "#9d0006"
+glow = "#00000000"
+overlay = "#3c383633"
+overlay-strong = "#3c383666"
+point-zero = "#427b58"
+point-y-intercept = "#076678"
+point-max = "#9d0006"
+point-min = "#8f3f71"
+point-inflection = "#af3a03"
+point-saddle = "#b57614"
+geometry-0 = "#076678"
+geometry-1 = "#427b58"
+geometry-2 = "#9d0006"
+geometry-3 = "#b57614"
+geometry-4 = "#8f3f71"
+geometry-5 = "#af3a03"
+geometry-6 = "#79740e"
+geometry-7 = "#3c3836"
+
+[handheld]
+result = "#076678"
+error = "#9d0006"
+shift = "#b57614"
+alpha = "#427b58"
+unit = "#8f3f71"
+# One pair per mode tile, in the order of the mode menu: the tile, and the chosen tile.
+tiles = [
+    ["#d6c9e8", "#c0addc"], # purple
+    ["#c9d1e8", "#adb9dc"], # blue
+    ["#c9e3e8", "#add4dc"], # teal
+    ["#c9e8db", "#addcc8"], # green
+    ["#e0e8c9", "#d0dcad"], # olive
+    ["#e8dec9", "#dcccad"], # amber
+    ["#e8d1c9", "#dcb9ad"], # rust
+    ["#e8c9cf", "#dcadb5"], # red
+    ["#e8c9e3", "#dcadd4"], # plum
+    ["#c9c9e8", "#adaddc"], # indigo
+    ["#c9dbe8", "#adc8dc"], # steel
+    ["#d3d6df", "#bbc0ce"], # slate
+    ["#cfe8c9", "#b5dcad"], # moss
+    ["#ddd0e2", "#cbb6d2"], # mauve
+]

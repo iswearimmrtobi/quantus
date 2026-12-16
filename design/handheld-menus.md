@@ -555,8 +555,9 @@ are German and English (`firmware/ui/src/text.rs`), German by default; *Sprache*
 
 ### 7.1 MODE (main menu)
 
-In the hui (`Mode` in `firmware/ui/src/app.rs`): all twelve tiles, ←/→ through all tiles, ↑/↓
-by a row and across the pages, a digit picks 1–9 and 10–12 need the cursor (section 9). A long
+In the hui (`Mode` in `firmware/ui/src/app.rs`): all fourteen tiles on three pages, ←/→ through
+all tiles, ↑/↓ by a row and across the pages, a digit picks 1–9 and 10–14 need the cursor
+(section 9). A long
 name breaks at a soft hyphen, and goes small when a word is still too wide. Every mode has the
 engine; the modes with a sheet work it out with EXE on its last cell.
 
@@ -578,9 +579,15 @@ engine; the modes with a sheet work it out with EXE on its last cell.
       Umbenennen, Duplizieren and Löschen act on the open session; Öffnen lists them all. A new one is
       named after the local time as on the desktop ("Sitzung 2026-11-02 14:30"); before the
       clock is set, "Sitzung 2", the lowest number free.
+- Page 3
+  13. Apps [Q, fw] ✓: the list of games and tools, *Spiele* and *Werkzeuge* under headings,
+      built in first, the author on each line; scripts built in or from the card's `/apps`
+      ([apps.md](../firmware/docs/apps.md)). OPTN on a line: *Info*, *Daten löschen*. Locked in
+      Prüfungsmodus.
+  14. Setup [Q, fw] ✓: opens SETUP (7.2), as SHIFT + MODE does; the mode stays as it is.
 - Later: Ungleichungen [C, eng] ([plans/new-areas-and-themes.md](../plans/new-areas-and-themes.md)),
   Geometrie with the vectors [fw]: the engine has the mode, the tile is in
-  [plans/geometry.md](../plans/geometry.md) § Later.
+  [plans.md](../plans/plans.md) §9.
 - Not on the handheld: Tabellenkalk., Verhältnisse (typed in Algebra), Kirchhoff and
   Elektronik (they need a drawn circuit).
 
@@ -606,7 +613,8 @@ maps every setting the core has.
   Unbekannte (LGS) ✓
 - **Gerät** [fw]:
   - Helligkeit ◌ (typed, 1–10)
-  - Schriftgröße normal/klein ◌
+  - Schriftgröße ✓: Klein (the size of the menus), Mittel, Groß, for the input and result of
+    the calculation; exponents and fractions in fractions one size down
   - Hintergrundbild ✓ in the hui and the simulator (section 7.6): Bild (Keins, then the BMP
     files in `/wallpapers/` on the SD card, with a preview beside the list) · Anzeigen
     Hauptmenü/Menüs/Überall
@@ -683,8 +691,12 @@ Per mode:
 - **Matrizen**: Definieren (a name, then the grid) ✓ · Bearbeiten (VARS) ✓ · Zeilen, Spalten ✓ ·
   Determinante, Transponierte, Inverse, Einheitsmatrix, REF, RREF ✓ [C, eng]. The matrices are
   inserted from VARS, the last result with Ans.
-- **Basis-N**: Basis DEC/HEX/BIN/OCT ✓ (a choice, the setting `number_base`) · Präfixe d, h, b, o ✓
-  (`\mathrm{h}`) · and, or, xor, xnor, Not, Neg ✓ (`\operatorname{and}`) [C, eng]
+- **Basis-N**: Basis DEC/HEX/BIN/OCT ✓ (a choice, the setting `number_base`) · Wortbreite
+  8/16/32/64 Bit ✓ (`word_size`) · Vorzeichen mit/ohne ✓ (`signedness`) · Präfixe d, h, b, o ✓
+  (`\mathrm{h}`) · Schieben/Rotieren: <<, >>, shl, shr, sar, rol, ror ✓ · IEEE 754: f32, f64 ✓ ·
+  and, or, xor, xnor, Not, Neg ✓ (`\operatorname{and}`) [C, eng]. S⇔D on a result: the set base
+  → the other bases (with their prefix) → the bits in groups of four → at 32 and 64 bits the
+  float's sign, exponent, mantissa and exact value → round again. Read-only.
 - **Statistik**: Typ (1 Variable and the 7 regressions) ✓ · Häufigkeit ein/aus ✓ · Zeile
   einfügen, Zeile löschen, Alles löschen ✓ · Schätzwerte ✓ (a form for an x for ŷ and a y for x̂,
   over the data; EXE works it out with them) [C]. The sums, the measures, min/max/quartiles and the
@@ -732,13 +744,88 @@ stands in full size, with what it is (Gl. 2, Zeile 3, σ).
 | STO, VARS | SHIFT + a key, and a key | `Vars` (F11, Ctrl+V); SHIFT + it is STO: a name typed (`A`, `r_1`), the shown result kept under it (`Ans`, `PreAns` or the result as shown). VARS alone lists the variables with their values: Einfügen, Wert ändern (CALC's form with its one field), Löschen |
 | CALC, SOLVE | a key and SHIFT + it, or OPTN → Werkzeuge | `Calc` (F8, Ctrl+B): a form over the input with a field per free letter (`sheet::Kind::Formula`); its answer goes into the history. SHIFT + it is SOLVE: the same form, solved for the letter left empty (all given: the one at the cursor, starting from its value) |
 | Sitzungen | SHIFT + a key, or the MODE tile | the MODE tile |
-| PreAns | SHIFT + Ans | missing |
+| PreAns | SHIFT + Ans | exists (`PreAns`): pastes the result before the last one, as Ans pastes the last |
+| CAPTURE | SHIFT + 7, on every screen | exists (`Screenshot`, also PrintScreen on a USB keyboard): the screen as a BMP in `/screenshots/` on the card ([sd-card.md](../firmware/docs/sd-card.md#what-goes-on-the-card)). Where SHIFT has no legends (menus, the mode tiles) it latches for this alone; any other key drops it |
 | ∠ | SHIFT + a key in Komplex | missing |
 | UNDO/REDO, INS | SHIFT + DEL, SHIFT + another key | missing |
 | Select, copy, paste | SHIFT + ←/→, then a copy and a paste key | missing |
-| ∫, d/dx, Σ | own keys or OPTN → Analysis | missing |
+| ∫, d/dx, Σ, Π | SHIFT + `x y e i` (own keys for ∫ and Σ on the big unit); OPTN → Analysis as well | missing |
+| UNIT | the third modifier, in the round control row | missing (`Key::Unit`): see [unit-keys.md](../firmware/docs/unit-keys.md) |
+| SYMB | a key; Greek letters and math symbols on the soft keys | `Symb` (F12, Ctrl+\): pages of symbols, Physik's first page Δ ω ρ μ ε Ω °, the others' π ∞ ± ≤ ≥; one symbol, then the bar is back |
+| Soft keys | two rows under the screen, 2 × 5 or 2 × 6; labels at the bottom of the screen | `Soft(0..12)` (Shift+F1–F12; `firmware/ui/src/soft.rs`): see the list under 7.4.1 |
+| EXE | bottom right of the number block, where the Casio has `=` | exists (`Exe`); `=` for equations is `Equals` on the function block |
 | x⁻¹, x³, ⁿ√, 10ˣ, eˣ | SHIFT layers | partly (`Root` with SHIFT is ⁿ√) |
-| ALPHA letters | ALPHA + key | `Alpha` exists, legend open |
+| ALPHA letters | ALPHA + a digit: `7 8 9 → A B C`, `4 5 6 → D E F`, `1 → M` (the full layer table is in 7.4.1) | `Alpha` exists, legend moves from the function block to the digits |
+| Modifier rules | all latch for one key; SHIFT then ALPHA or UNIT locks; SHIFT is one-shot over a lock; another modifier replaces the pending one | missing (one `Modifier` state in `app.rs`, now `shift` and `alpha`) |
+
+#### 7.4.1 Layer table (small keypad)
+
+Rule: what the Casio puts on a key or under SHIFT/ALPHA gets a legend here; what the Casio reaches
+through OPTN, CATALOG or a menu stays there (hyperbolic functions, angle marks, prefixes, matrix
+and vector commands). The key positions follow the fx-991 family as remembered, not checked: the
+manual prints keys as icons. Everything not named is unchanged. Not taken over: STO beyond the
+existing SHIFT + VARS, M+, M−.
+
+| Key | SHIFT | ALPHA | UNIT |
+|---|---|---|---|
+| a/b | mixed number | | unit |
+| √ | ⁿ√ | | unit |
+| x² | x³ | | passes through |
+| xʸ | log_a b | | passes through |
+| log, ln | 10ˣ, eˣ | | unit |
+| (−) | ∠ | | unit |
+| x⁻¹ | x! | | unit |
+| sin, cos, tan | sin⁻¹, cos⁻¹, tan⁻¹ | | unit |
+| π | °′″ (° ′ ″ in turn) | | unit |
+| `(` | \|x\| | % | passes through |
+| `)` | | | passes through |
+| `=` | | | passes through |
+| `;` | `:` (several statements in one line) | | |
+| CONST | | | unit |
+| ENG | ←ENG | | unit |
+| x, y, e, i | ∫, d/dx, Σ, Π | | unit |
+| CONV | | | unit |
+| S⇔D | FACT (prime factors) | | unit |
+| VARS, CALC | STO, SOLVE | | |
+| `×`, `÷` | nPr, nCr | | |
+| `+`, `−` | Pol(, Rec( | | |
+| `,` | Ran# | RanInt# | |
+| ×10ˣ | recurring decimal | | |
+| Ans | PreAns | | |
+| `7` | CAPTURE (the screen to `/screenshots/` on the card, on every screen) | A | G |
+| `8 9 4 5 6` | | B C D E F | M k m µ n |
+| `1 2 3 0` | | M, –, –, – | p c d T |
+| DEL, AC | UNDO, REDO | | |
+| ◄ ► ▲ ▼ | select left/right, copy, paste | | |
+| OK | INS | | |
+| EXE | ≈ (straight to a decimal) | | |
+| OPTN | CATALOG | | |
+| MODE | SETUP | | |
+
+- **CATALOG** is a flat, alphabetical list of every function and template the editor can insert,
+  built from the OPTN tree, so GCD, LCM, Int, Intg, ÷R, Rnd, RndFix, mod, floor and ceiling need no
+  key of their own. A letter typed starts a search (plans.md §6) over the engine's constants,
+  units, functions and prefixes and the entries of SETUP and OPTN; DEL takes a letter back.
+- **Soft keys carry each mode's OPTN commands**, as the Casio has them under OPTN: Basis-N shows
+  DEC HEX BIN OCT and the logic operators (10 labels, exactly 2 × 5), Komplex Arg, Konjugierte,
+  Re, Im, ▶r∠θ, ▶a+bi, Prüfen = ≠ > < ≥ ≤, Matrizen and Vektoren their commands. OPTN still
+  lists them all. *Implemented* in the hui (`tree::soft_keys`, `soft.rs`):
+  - Physik: the unit bar (unit-keys.md §2), from the core (`api::unit_suggestions`);
+  - Algebra: `;` ∫ d/dx Σ Π lim nCr |x| x! ggT kgV mod;
+  - Komplex: arg, Konj., Re, Im, |z|, ▶r∠θ, ▶a+bi, ∠ (Konj. and the last three wait for the
+    engine);
+  - Kurvendiskussion: Abschnitte, Tangente, Fläche, Tabelle, d/dx, ∫;
+  - Matrizen: Definieren, Bearbeiten, det, Aᵀ, A⁻¹, Einheitsmatrix, REF, RREF;
+  - Basis-N: DEC HEX BIN OCT (the base set is lit), and, or, xor, xnor, Not, Neg;
+  - Prüfen: = ≠ < > ≤ ≥;
+  - after a result: S⇔D, ENG, ←ENG; Physik adds the ▶units of its dimension (one press converts
+    and works it out), Komplex ▶r∠θ and ▶a+bi;
+  - LGS, Wertetabelle, Statistik, Verteilungen, the forms, answer pages and the graph hide the
+    strips; SYMB shows over a sheet, to type into its cell;
+  - more than fit go on pages: the last key turns the page, any other key goes back to the
+    first.
+- **RESET** is an entry of SETUP, **QR code** an entry of OPTN → Werkzeuge: rare, and no key is left.
+- In Basis-N, ALPHA A–F are the hex digits.
 
 ### 7.5 Connections
 
@@ -780,9 +867,16 @@ and surfaces the hui already shares with the desktop (`firmware/ui/src/render/mo
 mode in `firmware/ui/src/app.rs` (green, brown, teal, slate) go; the mode shows by its name in
 the top bar and on its tile.
 
-*Implemented* in the hui: `render::colors::{CYAN, AMBER, CYAN_DIM, AMBER_DIM}`; the bar in
-`CYAN_DIM`, the caret in `CYAN`. Each mode tile has its own muted colour (`colors::TILES`), the
-chosen tile a lighter form of it with a `TEXT` outline; a result shows in a soft purple `#bfa0f2`.
+*Implemented* in the hui: `render::colors::{primary, accent, primary_dim, accent_dim}`; the bar in
+`primary_dim`, the caret in `primary`. Each mode tile has its own muted colour (`colors::tiles`), the
+chosen tile a lighter form of it with a `text` outline; a result shows in a soft purple `#bfa0f2`.
+
+**Themes**: these colours are the built-in theme *Dunkel* (`themes/dark.toml`). SETUP → Gerät →
+Farbschema picks another: the built-in *Hell*, or a `.toml` file from `/themes/` on the SD card,
+the same files as the desktop's (`crates/quantus-themes`, docs/docs/reference/themes.md). The list
+shows the theme under the cursor on the whole screen; OK keeps it, ← goes back. The theme's id is
+kept in flash (NVS) and read at the start. `render::colors` holds the palette in force for the
+thread that draws; a theme change also dims the wallpaper again towards the new background.
 
 **Wallpaper** (`firmware/ui/src/wallpaper.rs`): a picture of the screen's size, 480×320, from
 `/wallpapers/` on the SD card, as a BMP (`tinybmp` reads every BMP colour depth). The backend lists
@@ -853,10 +947,12 @@ and the external keyboard, and the exam mode.
 
 ## 9. Open questions
 
-- **Keys**: which of OPTN, CONST, CONV, ENG, STO, VARS, CALC, SOLVE, ∫ and d/dx get their own
-  key among the 53, and which go through OPTN.
+- **Keys**: which of ENG, STO, SOLVE, d/dx and the rest get their own key, which go through the
+  soft keys or OPTN. The layout is in [hardware.md](../firmware/docs/hardware.md) §4: OPTN,
+  CONST, CONV, CALC and VARS have keys; ∫, Σ and the like only on the big unit.
 - **More than nine entries** in a menu: the Casio picks with digits; past 9 the handheld needs the
-  cursor, or letters.
+  cursor, or letters. For MODE it is settled: the tiles get a third page, and those past 9 are
+  picked with the cursor.
 - **Cardano and Ferrari** give long nested roots: show them only when they simplify, or always
   with the decimal next to them?
 - **Session format**: how mode inputs are stored, and how the format version is migrated.

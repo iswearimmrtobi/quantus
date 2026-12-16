@@ -90,7 +90,7 @@ impl<'a> Evaluator<'a> {
 
     /// The physical constant of that name, unless the mode has none.
     pub(super) fn physical_constant(&self, key: &str) -> Option<PhysicalQuantity> {
-        if matches!(self.mode, Mode::Algebra | Mode::Imaginary | Mode::Analysis | Mode::Linear | Mode::BaseN | Mode::Matrix | Mode::Statistics | Mode::Distributions | Mode::Verify | Mode::Geometry) { None } else { physical_constant(key) }
+        if matches!(self.mode, Mode::Algebra | Mode::Imaginary | Mode::Analysis | Mode::Linear | Mode::BaseN | Mode::Matrix | Mode::Statistics | Mode::Distributions | Mode::Verify | Mode::Geometry | Mode::Logic) { None } else { physical_constant(key) }
     }
 
     /// An evaluator that sees the same variables plus `scope`, which the caller updates between
@@ -117,7 +117,13 @@ impl<'a> Evaluator<'a> {
         }
     }
 
+    /// The node's value. An error points at the innermost node it came from, so the input can
+    /// be marked there.
     pub fn evaluate(&self, node: &Node) -> Result<PhysicalQuantity> {
+        self.evaluate_node(node).map_err(|error| error.at_node(node))
+    }
+
+    fn evaluate_node(&self, node: &Node) -> Result<PhysicalQuantity> {
         match node {
             Node::Number { value, .. } => Ok(PhysicalQuantity::dimensionless(Value::from_decimal(value))),
             Node::Unit { unit, .. } => Ok(PhysicalQuantity::new(Value::one(), unit.clone())),
@@ -140,21 +146,32 @@ impl<'a> Evaluator<'a> {
             Node::Group { inner, .. } => self.evaluate(inner),
             Node::Negation { operand, .. } => Ok(self.evaluate(operand)?.neg()),
             Node::Fraction { numerator, denominator, .. } => {
-                self.evaluate(numerator)?.div(&self.evaluate(denominator)?)
+                let numerator = self.evaluate(numerator)?;
+                let divisor = self.evaluate(denominator)?;
+                numerator.div(&divisor).map_err(|error| by_zero(error, &divisor, denominator))
             }
             Node::Power { base, exponent, .. } => self.evaluate(base)?.pow(&self.evaluate(exponent)?),
             Node::Root { radicand, degree, .. } => {
                 let degree = self.degree(degree.as_deref())?;
-                self.evaluate(radicand)?.root(degree)
+                let even = &degree % UBig::from(2u8) == UBig::ZERO;
+                let reciprocal = Value::Rat(RBig::from_parts(IBig::ONE, degree.clone()));
+                let radicand = self.evaluate(radicand)?;
+                let reciprocal_quantity = PhysicalQuantity::dimensionless(reciprocal.clone());
+                if self.complex() && even && !radicand.value.contains_imaginary() && radicand.value.is_negative()? {
+                    // The principal root: ⁿ√(-a) = ⁿ√a · e^{iπ/n} = ⁿ√a · i^{2/n}.
+                    let turn = Value::I.pow(&reciprocal.mul(&Value::int(2)))?;
+                    return Ok(radicand.neg().pow(&reciprocal_quantity)?.mul(&PhysicalQuantity::dimensionless(turn)));
+                }
+                radicand.pow(&reciprocal_quantity)
             }
-            Node::Binary { operator, left, right, .. } => {
+            Node::Binary { operator, left, right: right_node, .. } => {
                 let left = self.evaluate(left)?;
-                let right = self.evaluate(right)?;
+                let right = self.evaluate(right_node)?;
                 match operator {
                     Operator::Plus => left.add(&right),
                     Operator::Minus => left.sub(&right),
                     Operator::Times | Operator::ImplicitTimes => Ok(left.mul(&right)),
-                    Operator::Divide => left.div(&right),
+                    Operator::Divide => left.div(&right).map_err(|error| by_zero(error, &right, right_node)),
                 }
             }
             Node::Abs { operand, .. } => {
@@ -210,6 +227,7 @@ impl<'a> Evaluator<'a> {
             Node::Sum { index, from, to, body, product: false, .. } => self.sum(index, from, to, body),
             Node::Sum { index, from, to, body, product: true, .. } => self.product(index, from, to, body),
             Node::Integral { variable, lower, upper, body, .. } => self.integral(variable, lower, upper, body),
+            Node::Antiderivative { .. } => Err(QuantusError::other(msg!("core.eval.evaluator.antiderivative_alone"))),
             Node::Limit { variable, target, body, side, .. } => self.limit(variable, target, body, *side),
             Node::Derivative { variable, body, at, given, .. } => self.derivative(variable, body, at.as_deref(), given),
             Node::Equation { .. } => {
@@ -264,11 +282,12 @@ impl<'a> Evaluator<'a> {
         })
     }
 
-    /// A dimensionless operand's value; `what` names the construct for the error.
+    /// A dimensionless operand's value; `what` names the construct for the error, which points
+    /// at the operand.
     fn plain_number(&self, node: &Node, what: &str) -> Result<Value> {
         let quantity = self.evaluate(node)?;
         if !quantity.is_dimensionless() {
-            return Err(QuantusError::other(msg!("core.eval.evaluator.must_be_plain")));
+            return Err(QuantusError::other(msg!("core.eval.evaluator.must_be_plain")).at_node(node));
         }
         quantity.dimensionless_value()
     }
@@ -276,7 +295,7 @@ impl<'a> Evaluator<'a> {
     fn whole_number(&self, node: &Node, command: &str) -> Result<i64> {
         let value = self.plain_number(node, &msg!("core.eval.evaluator.argument_of_command"))?;
         value.to_i64().filter(|n| *n >= 0).ok_or_else(|| {
-            QuantusError::other(msg!("core.eval.evaluator.arguments_natural"))
+            QuantusError::other(msg!("core.eval.evaluator.arguments_natural")).at_node(node)
         })
     }
 
@@ -284,7 +303,7 @@ impl<'a> Evaluator<'a> {
         let value = self.plain_number(node, what)?;
         value
             .to_i64()
-            .ok_or_else(|| QuantusError::other(msg!("core.eval.evaluator.must_be_whole")))
+            .ok_or_else(|| QuantusError::other(msg!("core.eval.evaluator.must_be_whole")).at_node(node))
     }
 
     // ---- constructs that bind a variable ------------------------------------------------
@@ -321,8 +340,8 @@ impl<'a> Evaluator<'a> {
             Ok((p, q)) => {
                 let n = series::rational_tail_start(&p, &q, from)?;
                 let head = series::rational_partial_sum(&p, &q, from, n)?;
-                let lower = Node::Number { value: Decimal::from_i64(n), position: 0 };
-                let upper = Node::Constant { name: "\\infty".into(), position: 0 };
+                let lower = Node::Number { value: Decimal::from_i64(n), position: Node::SYNTHETIC };
+                let upper = Node::Constant { name: "\\infty".into(), position: Node::SYNTHETIC };
                 let integral = self.integral(index, &lower, &upper, body)?.value.decimal(digits)?.to_rational();
                 head + integral + series::euler_maclaurin_correction(&p, &q, n)
             }
@@ -516,6 +535,10 @@ impl<'a> Evaluator<'a> {
                         (&t / &s, (&one + &t * &t) / (&s * &s))
                     }
                 };
+                // Close to t = 1 the exact x and Jacobian have hundreds of digits; the working
+                // precision is all the integrand and the sum need.
+                let x = Value::Rat(x).decimal(digits + 10)?.to_rational();
+                let jacobian = Value::Rat(jacobian).decimal(digits + 10)?;
                 scope.insert(
                     variable.to_string(),
                     PhysicalQuantity::new(Value::Rat(x.clone()), variable_unit.clone()),
@@ -532,12 +555,15 @@ impl<'a> Evaluator<'a> {
                     }
                     Some(unit) => y.to(unit)?,
                 };
+                // Decimals, not rationals: the integrand can be 10^-800000 far out, and the exact
+                // fraction of that is a number with 800,000 digits.
                 let value = match self.integrand_part(&y.value, part, digits + 10, &mut complex_seen) {
-                    Ok(v) => v.to_rational(),
-                    Err(_) if x.clone().abs() > far => RBig::ZERO,
+                    Ok(v) => v,
+                    Err(_) if x.clone().abs() > far => return Ok(Decimal::from_i64(0)),
                     Err(e) => return Err(e),
                 };
-                Value::Rat(value * jacobian).decimal(digits + 10)
+                let product = Decimal::new(value.unscaled() * jacobian.unscaled(), value.scale() + jacobian.scale());
+                Ok(product.round(digits + 10).normalized())
             };
             let (a, b) = match (lower_inf, upper_inf) {
                 (Some(_), Some(_)) => (Decimal::from_i64(-1), Decimal::from_i64(1)),
@@ -848,7 +874,7 @@ impl<'a> Evaluator<'a> {
 
         let mut scope = self.variables.clone();
         let mut unit = None;
-        let mut samples = Vec::new();
+        let (mut real, mut imaginary) = (Vec::new(), Vec::new());
         for exponent in [digits + 5, digits + 4] {
             for direction in directions {
                 let x = match infinite {
@@ -864,37 +890,37 @@ impl<'a> Evaluator<'a> {
                     }
                     Some(u) => y.to(u)?,
                 };
-                samples.push(y.value.decimal(working)?.to_rational());
+                // In Imaginary mode a sample can be complex: its parts settle separately.
+                let (re, im) = match y.value.re_im() {
+                    Some((re, im)) if self.complex() && y.value.contains_imaginary() => (re, im),
+                    _ => (y.value.clone(), Value::zero()),
+                };
+                real.push(re.decimal(working)?.to_rational());
+                imaginary.push(im.decimal(working)?.to_rational());
             }
         }
 
-        let tolerance = RBig::from_parts(IBig::ONE, UBig::from(10u8).pow(digits.saturating_sub(5)));
-        let reference = samples[0].clone();
-        let scale = reference.clone().abs().max(RBig::ONE);
-        if samples.iter().any(|s| (s.clone() - &reference).abs() > &tolerance * &scale) {
+        let settled = |samples: &[RBig]| settle(samples, digits);
+        let (Some(re), Some(im)) = (settled(&real), settled(&imaginary)) else {
             return Err(QuantusError::other(if side == 0 && infinite.is_none() {
                 msg!("core.eval.evaluator.limit_sides_disagree")
             } else {
                 msg!("core.eval.evaluator.limit_does_not_settle")
             }));
-        }
-        let mean = samples.iter().fold(RBig::ZERO, |sum, s| sum + s) / RBig::from(samples.len());
-        // Only the digits the samples agree on are kept: x ln x at 0 is 0, not -6.8·10^-53.
-        let whole_digits = scale.floor().to_string().trim_start_matches('-').len() as i64;
-        let quantum_exponent = whole_digits - 1 - digits.saturating_sub(5) as i64;
-        let quantum = if quantum_exponent >= 0 {
-            RBig::from(IBig::from(10).pow(quantum_exponent as usize))
-        } else {
-            RBig::from_parts(IBig::ONE, UBig::from(10u8).pow((-quantum_exponent) as usize))
         };
-        let half = RBig::from_parts(IBig::ONE, UBig::from(2u8));
-        let rounded = RBig::from((&mean / &quantum + half).floor()) * &quantum;
-        let value = Value::from_decimal(&Value::Rat(rounded).decimal(digits)?);
+        let value = Value::from_decimal(&Value::Rat(re).decimal(digits)?);
+        let value = if im == RBig::ZERO {
+            value
+        } else {
+            value.add(&Value::from_decimal(&Value::Rat(im).decimal(digits)?).mul(&Value::I))
+        };
         Ok(PhysicalQuantity::new(value, unit.unwrap_or(crate::units::Unit::ONE)))
     }
 
-    fn degree(&self, degree: Option<&Node>) -> Result<u32> {
-        let Some(degree) = degree else { return Ok(2) };
+    /// A root's degree: a positive whole number of any size, so that a limit at ∞ can sample
+    /// `\\sqrt[x]{…}` at x = 10^k.
+    fn degree(&self, degree: Option<&Node>) -> Result<UBig> {
+        let Some(degree) = degree else { return Ok(UBig::from(2u8)) };
         let quantity = self.evaluate(degree)?;
         if !quantity.is_dimensionless() {
             return Err(QuantusError::other(
@@ -902,12 +928,36 @@ impl<'a> Evaluator<'a> {
             ));
         }
         let value = quantity.dimensionless_value()?;
-        match value.to_i64() {
-            Some(n) if n > 0 && n <= i64::from(u32::MAX) => Ok(n as u32),
+        match value.as_rational() {
+            Some(n) if *n.denominator() == UBig::ONE && *n.numerator() > IBig::ZERO => {
+                Ok(UBig::try_from(n.numerator().clone()).expect("positive"))
+            }
             _ => Err(QuantusError::other(msg!("core.eval.evaluator.root_degree_whole"
             ))),
         }
     }
+}
+
+/// What a limit's samples (of one real part) settle on: their mean, rounded to the digits they
+/// agree on; none when they disagree, which also rules out a limit that diverges.
+fn settle(samples: &[RBig], digits: usize) -> Option<RBig> {
+    let tolerance = RBig::from_parts(IBig::ONE, UBig::from(10u8).pow(digits.saturating_sub(5)));
+    let reference = samples[0].clone();
+    let scale = reference.clone().abs().max(RBig::ONE);
+    if samples.iter().any(|s| (s.clone() - &reference).abs() > &tolerance * &scale) {
+        return None;
+    }
+    let mean = samples.iter().fold(RBig::ZERO, |sum, s| sum + s) / RBig::from(samples.len());
+    // Only the digits the samples agree on are kept: x ln x at 0 is 0, not -6.8·10^-53.
+    let whole_digits = scale.floor().to_string().trim_start_matches('-').len() as i64;
+    let quantum_exponent = whole_digits - 1 - digits.saturating_sub(5) as i64;
+    let quantum = if quantum_exponent >= 0 {
+        RBig::from(IBig::from(10).pow(quantum_exponent as usize))
+    } else {
+        RBig::from_parts(IBig::ONE, UBig::from(10u8).pow((-quantum_exponent) as usize))
+    };
+    let half = RBig::from_parts(IBig::ONE, UBig::from(2u8));
+    Some(RBig::from((&mean / &quantum + half).floor()) * &quantum)
 }
 
 /// `Some(1)` for `\\infty` (also `+\\infty`), `Some(-1)` for `-\\infty`.
@@ -996,6 +1046,15 @@ fn constant(name: &str) -> Result<Value> {
     }
 }
 
+/// A division that failed because the divisor is zero points at the divisor and says so.
+fn by_zero(error: QuantusError, divisor: &PhysicalQuantity, node: &Node) -> QuantusError {
+    if divisor.value.is_zero() {
+        QuantusError::other(msg!("core.eval.evaluator.division_zero_here")).at_node(node)
+    } else {
+        error
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1027,7 +1086,7 @@ mod tests {
     #[test]
     fn unknown_variables_are_refused_with_a_hint() {
         let error = eval("v_1 \\cdot 2s", &Variables::new()).unwrap_err();
-        assert!(matches!(error, QuantusError::UnresolvedVariable(_)));
+        assert!(matches!(error.unlocated(), QuantusError::UnresolvedVariable(_)));
         assert_eq!(error.to_string(), "The variable v_1 has no value yet. Define it first, e.g. v_1 = 5m.");
     }
 
@@ -1045,6 +1104,10 @@ mod tests {
         assert!(with_unit.to_string().contains("plain number"));
         let zero = eval("\\sqrt[0]{4}", &Variables::new()).unwrap_err();
         assert!(zero.to_string().contains("positive whole number, but was '0'"));
+        let huge = eval("\\sqrt[10000000000]{2}", &Variables::new()).unwrap();
+        assert_eq!(huge.decimal(10).unwrap().to_plain_string(), "1");
+        let limit = eval("\\lim_{x\\to\\infin}\\sqrt[x]{2}", &Variables::new()).unwrap();
+        assert_eq!(limit.decimal(10).unwrap().to_plain_string(), "1");
     }
 }
 

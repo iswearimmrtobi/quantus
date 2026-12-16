@@ -36,6 +36,17 @@ fn fahrenheit_is_an_offset_unit_like_celsius() {
 }
 
 #[test]
+fn the_ordinary_arrows_convert_too() {
+    for arrow in [r"\to", r"\rightarrow", r"\longrightarrow", "->", "→"] {
+        assert_eq!(physics(&format!(r"254\,\mathrm{{cm}} {arrow} \mathrm{{in}}")), r"100\,\mathrm{in}", "{arrow}");
+    }
+    assert_eq!(physics(r"254\,\mathrm{cm}->\mathrm{in}"), r"100\,\mathrm{in}");
+    // The arrow of a limit is still the limit's.
+    assert_eq!(physics(r"\lim_{x\to 0}\frac{\sin x}{x}"), "1");
+    assert_eq!(physics(r"\lim_{x->0}\frac{\sin x}{x}"), "1");
+}
+
+#[test]
 fn the_arrow_writes_a_value_in_the_unit_after_it() {
     assert_eq!(physics(r"254\,\mathrm{cm} \blacktriangleright \mathrm{in}"), r"100\,\mathrm{in}");
     assert_eq!(physics(r"1\,\mathrm{mi} ▶ \mathrm{km}"), r"1{,}609344\,\mathrm{km}");

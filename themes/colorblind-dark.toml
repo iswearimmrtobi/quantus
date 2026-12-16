@@ -1,0 +1,20 @@
+# Dark, with the marks of plots and constructions in the Okabe-Ito colours, which stay
+# apart for every kind of colour blindness.
+
+name = { en = "Colour-blind dark", de = "Farbenblind dunkel" }
+
+[colors]
+point-zero = "#19c39a"
+point-y-intercept = "#56b4e9"
+point-max = "#e69f00"
+point-min = "#cc79a7"
+point-inflection = "#f0e442"
+point-saddle = "#ff7a2e"
+geometry-0 = "#56b4e9"
+geometry-1 = "#e69f00"
+geometry-2 = "#19c39a"
+geometry-3 = "#f0e442"
+geometry-4 = "#cc79a7"
+geometry-5 = "#ff7a2e"
+geometry-6 = "#4a90d9"
+geometry-7 = "#edebf3"

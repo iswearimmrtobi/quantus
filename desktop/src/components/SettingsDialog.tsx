@@ -1,5 +1,8 @@
-import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
-import type { AngleUnit, BinomialForm, ComplexForm, ConditionalIdentities, DenominatorForm, Elimination, FractionForm, Language, Mode, NumberFormat, QuadraticFormula, Settings, StarDelta, StepDetail, UnknownNames } from '../api';
+import { useCallback, useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
+import type { AngleUnit, BinomialForm, ComplexForm, ConditionalIdentities, DenominatorForm, Elimination, FractionForm, Language, LogicNotation, LogicSymbols, Mode, NumberFormat, QuadraticFormula, Settings, StarDelta, StepDetail, Themes, UnknownNames } from '../api';
+import { api } from '../api';
+import { inShell } from '../shell';
+import { SYSTEM_THEME } from '../theme';
 import { LANGUAGES, LANGUAGE_NAMES, useT, type Translate } from '../i18n';
 
 interface Choice<T extends string> {
@@ -11,7 +14,7 @@ interface Choice<T extends string> {
 
 /** With the imaginary unit switched on, the linear systems mode reads "… + 𝑖". */
 export const modeChoices = (t: Translate, linearComplex: boolean): Choice<Mode>[] =>
-  (['algebra', 'physics', 'imaginary', 'electronics', 'analysis', 'linear', 'kirchhoff', 'geometry', 'baseN', 'verify'] as const).map(
+  (['algebra', 'physics', 'imaginary', 'electronics', 'analysis', 'linear', 'kirchhoff', 'geometry', 'baseN', 'logic', 'verify'] as const).map(
     (value) => ({
       value,
       label: value === 'linear' && linearComplex ? `${t('mode.linear')} + 𝑖` : t(`mode.${value}`),
@@ -97,6 +100,18 @@ const COMPLEX_CHOICES: Choice<ComplexForm>[] = [
   { value: 'polar', label: 'r∠θ' },
 ];
 
+/** The Logic mode's gate symbols, named by their standards. */
+const SYMBOL_CHOICES: Choice<LogicSymbols>[] = [
+  { value: 'iec', label: 'IEC 60617' },
+  { value: 'ansi', label: 'ANSI' },
+];
+
+/** The Logic mode's notation, shown by example. */
+const NOTATION_CHOICES: Choice<LogicNotation>[] = [
+  { value: 'logic', label: 'A ∧ ¬B ∨ C' },
+  { value: 'technical', label: 'A · B̄ + C' },
+];
+
 /** Fix and Sci keep the digits they had, or start at 2. */
 const withStyle = (format: NumberFormat, style: FormatStyle): NumberFormat =>
   style === 'fix' || style === 'sci' ? { style, digits: 'digits' in format ? format.digits : 2 } : { style };
@@ -129,6 +144,12 @@ export const DEFAULT_SETTINGS: Settings = {
   recurring: true,
   complexForm: 'rectangular',
   numberBase: 'dec',
+  wordSize: 32,
+  signed: true,
+  theme: SYSTEM_THEME,
+  logicSymbols: 'iec',
+  logicNotation: 'logic',
+  logicZeros: true,
 };
 
 export function Segmented<T extends string>(props: { choices: Choice<T>[]; value: T; onChange: (value: T) => void }) {
@@ -173,9 +194,9 @@ function Toggle(props: { checked: boolean; label: string; hint: string; onChange
   );
 }
 
-type Category = 'general' | 'numbers' | 'algebra' | 'steps' | 'input';
+type Category = 'general' | 'numbers' | 'algebra' | 'steps' | 'input' | 'logic';
 
-const CATEGORIES: Category[] = ['general', 'numbers', 'algebra', 'steps', 'input'];
+const CATEGORIES: Category[] = ['general', 'numbers', 'algebra', 'steps', 'input', 'logic'];
 
 /** The category the dialog was left on; only a convenience, so a blocked storage is fine. */
 const CATEGORY_KEY = 'quantus.settingsCategory';
@@ -196,7 +217,11 @@ function storedCategory(): Category {
 export function SettingsDialog(props: {
   settings: Settings;
   error: string | null;
+  /** Why the chosen theme is not shown. */
+  themeError: string | null;
   onChange: (settings: Settings) => void;
+  /** Reads the theme files again after the user changed one. */
+  onReloadTheme: () => void;
   onClose: () => void;
 }) {
   const { settings, onChange } = props;
@@ -233,6 +258,23 @@ export function SettingsDialog(props: {
     else setDigits(String(format.digits));
   };
 
+  // The themes folder is read again whenever the dialog opens and on Reload.
+  const [themes, setThemes] = useState<Themes | null>(null);
+  const [themeFailure, setThemeFailure] = useState<string | null>(null);
+  const loadThemes = useCallback(() => {
+    api.themes().then(setThemes, (failure) => setThemeFailure(String(failure)));
+  }, []);
+  useEffect(loadThemes, [loadThemes, settings.language]);
+  const reloadThemes = () => {
+    setThemeFailure(null);
+    loadThemes();
+    props.onReloadTheme();
+  };
+  const openThemesFolder = () => {
+    api.openThemesFolder().catch((failure) => setThemeFailure(String(failure)));
+  };
+  const chosenTheme = themes?.themes.find((theme) => theme.id === settings.theme);
+
   /** Settings that only one mode reads say which. */
   const onlyIn = (mode: Mode) => <span className="setting-only">{t('settings.onlyIn', { mode: t(`mode.${mode}`) })}</span>;
 
@@ -241,6 +283,42 @@ export function SettingsDialog(props: {
       <section className="setting">
         <h3>{t('settings.language')}</h3>
         <Segmented choices={LANGUAGE_CHOICES} value={settings.language} onChange={(v) => set('language', v)} />
+      </section>
+
+      <section className="setting">
+        <h3>{t('settings.theme')}</h3>
+        <select className="setting-select" value={settings.theme} onChange={(event) => set('theme', event.target.value)}>
+          <option value={SYSTEM_THEME}>{t('settings.theme.system')}</option>
+          {themes?.themes.map((theme) => (
+            <option key={theme.id} value={theme.id} disabled={theme.error !== null} title={theme.error ?? undefined}>
+              {theme.error === null ? theme.name : t('settings.theme.broken', { name: theme.name })}
+            </option>
+          ))}
+          {themes && settings.theme !== SYSTEM_THEME && !chosenTheme && <option value={settings.theme}>{settings.theme}</option>}
+        </select>
+        <div className="setting-actions">
+          {/* The web dev mode has no folder to show. */}
+          {inShell && (
+            <button className="setting-reset" onClick={openThemesFolder}>
+              {t('settings.theme.folder')}
+            </button>
+          )}
+          <button className="setting-reset" onClick={reloadThemes}>
+            {t('settings.theme.reload')}
+          </button>
+        </div>
+        <p className="setting-hint">{t('settings.theme.hint', { dir: themes?.dir ?? '…' })}</p>
+        {themes?.themes
+          .filter((theme) => theme.error !== null)
+          .map((theme) => (
+            <p key={theme.id} className="setting-error">
+              {theme.id}.toml: {theme.error}
+            </p>
+          ))}
+        {chosenTheme && chosenTheme.warnings.length > 0 && (
+          <p className="setting-hint">{t('settings.theme.warnings', { warnings: chosenTheme.warnings.join('; ') })}</p>
+        )}
+        {(themeFailure ?? props.themeError) && <p className="setting-error">{themeFailure ?? props.themeError}</p>}
       </section>
 
       <section className="setting">
@@ -450,7 +528,36 @@ export function SettingsDialog(props: {
     </section>
   );
 
-  const pages: Record<Category, ReactNode> = { general, numbers, algebra, steps, input };
+  const logic = (
+    <>
+      <section className="setting">
+        <h3>{t('settings.logicNotation')}</h3>
+        <Segmented choices={NOTATION_CHOICES} value={settings.logicNotation} onChange={(v) => set('logicNotation', v)} />
+        <p className="setting-hint">
+          {t('settings.logicNotation.hint')} {onlyIn('logic')}
+        </p>
+      </section>
+
+      <section className="setting">
+        <h3>{t('settings.logicSymbols')}</h3>
+        <Segmented choices={SYMBOL_CHOICES} value={settings.logicSymbols} onChange={(v) => set('logicSymbols', v)} />
+        <p className="setting-hint">
+          {t('settings.logicSymbols.hint')} {onlyIn('logic')}
+        </p>
+      </section>
+
+      <section className="setting">
+        <Toggle
+          checked={settings.logicZeros}
+          label={t('settings.logicZeros')}
+          hint={t('settings.logicZeros.hint')}
+          onChange={(v) => set('logicZeros', v)}
+        />
+      </section>
+    </>
+  );
+
+  const pages: Record<Category, ReactNode> = { general, numbers, algebra, steps, input, logic };
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Escape') {
@@ -489,7 +596,7 @@ export function SettingsDialog(props: {
         <div className="settings-body">{pages[category]}</div>
         <div className="settings-foot">
           {props.error && <p className="setting-error">{props.error}</p>}
-          <button className="setting-reset" onClick={() => onChange({ ...DEFAULT_SETTINGS, language: settings.language })}>
+          <button className="setting-reset" onClick={() => onChange({ ...DEFAULT_SETTINGS, language: settings.language, theme: settings.theme })}>
             {t('settings.reset')}
           </button>
         </div>

@@ -25,13 +25,19 @@ cargo run -- --mirror /dev/ttyUSB0                  # also show the picture on t
 cargo run -- --charging --busy                      # start charging, with the spinner turning
 cargo run -- --sd ~/quantus-sd                      # another folder as the SD card
 cargo run -- --tour                                 # a walk through the UI with the wallpaper
+cargo run -- --seed 7                               # the apps' random numbers fixed, a game repeats
+cargo run -- --duo                                  # the Duo: main screen, input screen, buttons
+cargo run -- --duo-bench                            # the same on the 10.1" 1280×800 bench panel
 ```
 
 The folder `sd` (or the one after `--sd`) stands for the SD card; its `wallpapers` folder holds
 the pictures for SETUP → Gerät → Hintergrundbild and its `sessions` folder the sessions, as on
 the board ([sd-card.md](../docs/sd-card.md#what-goes-on-the-card)). With `--png` the sessions are
-read but not written. `sd/` is in `.gitignore`. The settings are kept in its `settings.txt`, the
-saved WLAN networks in `wlan.txt`.
+read but not written. `sd/` is in `.gitignore`, but for `sd/apps/`: the example apps, the
+Counter and the voltage divider form, which MODE → Apps lists beside the built-in games; what
+apps save goes to `sd/apps/data/` (not with `--png`). The settings are kept in its
+`settings.txt`, the saved WLAN networks in `wlan.txt`, the colour themes for SETUP → Gerät →
+Farbschema are the `.toml` files in its `themes` folder, and the theme set is kept in `theme.txt`.
 
 WLAN is played: SETUP → Verbindungen → WLAN finds three made-up networks after 1.5 s
 (*Quantus-Labor*, *FRITZ!Box 7590*, the open *Café Gast*), takes any password and connects
@@ -45,8 +51,8 @@ decimal, steps through the history, opens OPTN and calculates in Physik. The ter
 part as it starts. With `--mirror` the board shows it too. `firmware/ui/tests/tour.rs` plays the
 same keys without the pauses.
 
-The PC has no battery or remote engine, so F9 and F10 switch the charging bolt and the busy
-spinner by hand.
+The PC has no battery or remote engine, so Ctrl+F9 and Ctrl+F10 switch the charging bolt and the
+busy spinner by hand.
 
 The keys are printed when the window opens. The mouse is the finger: a click taps, a drag
 scrolls. Every menu works by touch: a tap opens a line or picks a tile, ‹ at the left of the top
@@ -69,6 +75,32 @@ In `--keys`, `\n` is EXE and `>`/`<` move the cursor.
 
 ## Keys
 
+The window shows the handheld's keypad (the big unit's layout of `design/keypad-sizes.html`) right
+of the screen: click a key to type it, arrows and DEL repeat while held, and a key typed on the PC
+keyboard lights its key. SHIFT, ALPHA and UNIT relabel the keys with the layer table of
+`design/handheld-menus.md` §7.4.1: yellow for SHIFT, red for ALPHA (A–F, M on the digits), lavender for
+UNIT (prefixes on the digits, units on the function block). One press serves the next key; SHIFT
+then ALPHA or UNIT locks the layer (shown as `UNIT=` in the top bar, thick outline on the key), and
+SHIFT is one-shot on top of a lock. In UNIT prefixes, units and the operators ÷ × x² ^ keep the layer.
+A legend the UI does not carry out yet (FACT, recurring decimals) is dimmed and does nothing, as are
+the keys without code. The soft keys F1–F12 at the top of the pad do what their labels at the
+bottom of the screen say; a click on a label does the same. `--keypad=small` draws the small unit, `--no-keypad` leaves the pad out,
+`--scale <n>` sets the window's scale (2 by default, `--scale 1` for a small monitor).
+With `--png` the pad is only in the picture with `--keypad`.
+
+## The Duo
+
+`--duo` shows the Duo ([duo.md](../docs/duo.md)) instead of the handheld: its 1280×720 main screen
+on top, the 480×320 input screen under it, the arrows with OK left of it and MENU, EXE and ON
+right of it, all at one pixel per pixel (`--scale` still sets it). The mouse taps both screens:
+the input screen's keys type as the keypad's do, its top rows are the mode's soft keys, and `1/2`
+turns the function keys. The PC keyboard types as with the handheld. With `--png` both screens and
+the buttons are in the picture. `--mirror` does not go with it: the board shows the handheld's
+screen.
+
+`--duo-bench` is the same with the 10.1" 1280×800 panel the Duo is tried on until its 5" panel
+is there (`firmware/handheld`'s `duo` feature): the same layout, 45 logical rows taller.
+
 The characters are the same over the board's serial console (`firmware/handheld`), and a USB
 keyboard on the board types the same keys (`firmware/ui/src/hid.rs`).
 
@@ -84,18 +116,23 @@ keyboard on the board types the same keys (`firmware/ui/src/hid.rs`).
 | Enter | | EXE |
 | Backspace | | DEL |
 | Esc, Delete, Ctrl+X | | AC |
-| Tab | | MODE: the twelve mode tiles on two pages (then 1–9, or the arrows and Enter) |
+| Tab | | MODE: the fourteen tiles on three pages (then 1–9, or the arrows and Enter) |
 | F1 then Tab | | SHIFT+MODE: setup. A digit or ↑/↓ and Enter open an entry; each entry opens a submenu: a list of values or a number typed with the digits. ← or Backspace go back, Esc closes |
 | arrows | | cursor; ↑/↓ outside a fraction step through earlier calculations |
 | F1, Ctrl+F | | SHIFT (SHIFT, then √ is the n-th root) |
-| F2, Ctrl+K | | ALPHA (only shown for now) |
+| F2, Ctrl+K | | ALPHA |
+| F9, Ctrl+Z | | UNIT |
+| F1 then 7, PrintScreen | | SHIFT+7 (CAPTURE): the screen as a BMP in `screenshots/` in the SD folder, on any screen (not with `--png`) |
 | F3, Ctrl+D | | S⇔D: the result exact or as a decimal |
 | F4, Ctrl+N | | OPTN: the mode's options (units, prefixes, functions, …), menus as in the setup |
 | F5 | | OK: on a sheet, edits the cell as it is |
 | F6, Ctrl+U | | CONST: the physical constants by category (Physik) |
 | F7, Ctrl+Y | | CONV: `▶` and a unit to convert the value to, by category |
 | F8, Ctrl+B | | CALC: a form asks for the letters of the input, EXE works it out; after F1, SOLVE: solved for the letter left empty |
+| F10 | | ENG, after F1 ←ENG: the shown result in engineering notation |
 | F11, Ctrl+V | | after F1, STO: the result kept under a name typed |
+| F12, Ctrl+\ | | SYMB: Greek letters and math symbols on the soft keys, one typed with one key |
+| Shift+F1 to Shift+F12 | | the soft keys, F1 at the top left, along the rows (5 to a row with `--keypad=small`) |
 | Ctrl+W | | √ |
 | Ctrl+Q | | x² |
 | Ctrl+P | | π |
@@ -103,8 +140,8 @@ keyboard on the board types the same keys (`firmware/ui/src/hid.rs`).
 | Ctrl+S, Ctrl+O, Ctrl+T | | sin, cos, tan |
 | Ctrl+L, Ctrl+G | | ln, log |
 | Ctrl+A | | Ans |
-| F9 | | simulator only: charging on/off |
-| F10 | | simulator only: busy spinner on/off |
+| Ctrl+F9 | | simulator only: charging on/off |
+| Ctrl+F10 | | simulator only: busy spinner on/off |
 
 SDL reports only the unshifted key, so the shifted characters in the window follow a German
 layout (Shift+7 is `/`, Shift+8 `(`, Shift+0 `=`, Shift++ `*`). The number pad works on any

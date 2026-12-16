@@ -7,13 +7,17 @@
 //! [`Menu::page`], [`Menu::step`]).
 
 use crate::backend::{Catalogue, Group, Network, SessionInfo, Storage, Stored, WlanStatus};
+use crate::search::{Hit, QUERY_LENGTH};
 use crate::clock::{self, Local};
 use crate::key::Key;
 use crate::settings::{Setting, Settings};
 use crate::text::{self, Lang, Text};
 
-/// Entries per page on the screen: few enough that a line is easy to hit with a finger.
-pub const ROWS: usize = 5;
+/// Entries per page on the screen: as many lines as fit under the top bar, each tall enough to
+/// hit with a finger; five on the handheld.
+pub fn rows() -> usize {
+    crate::render::list_rows()
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Page {
@@ -45,6 +49,8 @@ pub enum Kind {
     Insert(&'static str),
     /// The list of wallpapers on the SD card, which the app fills in.
     Wallpapers,
+    /// The list of colour themes, built in and on the SD card, which the app fills in.
+    Themes,
     /// How full the SD card is, which the app asks the board.
     Storage,
     /// The list of sessions, which the app fills in; choosing one opens it.
@@ -122,6 +128,14 @@ pub enum Action {
     EditMatrix,
     /// Statistik's form for where its regression estimates x̂ and ŷ.
     Estimates,
+    /// The running app's credits.
+    AppInfo,
+    /// The running app started again.
+    AppRestart,
+    /// The running app's saved data removed.
+    AppDeleteData,
+    /// The running app left.
+    AppQuit,
 }
 
 impl Action {
@@ -238,8 +252,14 @@ pub enum Edit {
     Message { label: Text, message: Text },
     /// A text to read that the app made, the engine's error: any key goes back.
     Note { label: Text, note: String },
+    /// The apps, games first, built in first in each group, and what is shown of them.
+    Apps { label: Text, apps: Vec<crate::applet::AppInfo>, selected: usize, view: AppsView },
+    /// An app's credits (apps.md §2); any key goes back.
+    AppInfo { label: Text, info: crate::applet::AppInfo },
     /// The wallpapers: *Keins* first, then `names`. The app shows the selected one as a preview.
     Pictures { label: Text, names: Vec<String>, selected: usize },
+    /// The colour themes by their names. The app shows the selected one on the whole screen.
+    Themes { label: Text, names: Vec<String>, selected: usize },
     /// The SD card's size and room, `None` without one; any key goes back.
     Storage { label: Text, storage: Option<Storage> },
     /// The sessions; the app opens the chosen one.
@@ -264,8 +284,18 @@ pub enum Edit {
     /// What can be done to the variable `index` of `variables`: [`VARIABLE_ACTIONS`].
     Variable { label: Text, variables: Vec<Stored>, index: usize, selected: usize },
     /// The categories of a catalogue, or the items of the category `group`; `close` says that
-    /// leaving the categories closes the menu (opened by its key, not from a page).
-    Catalogue { label: Text, catalogue: Catalogue, groups: Vec<Group>, group: Option<usize>, selected: usize, close: bool },
+    /// leaving the categories closes the menu (opened by its key, not from a page). In CATALOG,
+    /// letters typed make a `query`, and the list is its `hits` while it is not empty.
+    Catalogue {
+        label: Text,
+        catalogue: Catalogue,
+        groups: Vec<Group>,
+        group: Option<usize>,
+        selected: usize,
+        close: bool,
+        query: String,
+        hits: Vec<Hit>,
+    },
 }
 
 /// The longest name a session can be given on the handheld.
@@ -342,11 +372,13 @@ pub enum Outcome {
     Act(Action),
     /// Open the list of wallpapers over the page.
     Pictures(Text),
-    /// The cursor is on the wallpaper at this place of the list (0 for none): show it.
+    /// Open the list of themes over the page.
+    Themes(Text),
+    /// The cursor is on the wallpaper (0 for none) or theme at this place of the list: show it.
     Preview(usize),
-    /// Keep the wallpaper at this place of the list.
+    /// Keep the wallpaper or theme at this place of the list.
     Keep(usize),
-    /// Back from the list: show the wallpaper set before.
+    /// Back from the list: show the wallpaper and theme set before.
     Restore,
     /// Show how full the SD card is.
     Storage(Text),
@@ -379,14 +411,21 @@ pub enum Outcome {
     SetTime(TimeField),
     /// Open a catalogue over the page.
     Catalogue(Text, Catalogue),
-    /// Insert the item under the cursor of the catalogue (the app reads it from the edit).
+    /// Insert the item under the cursor of the catalogue, or go to the hit under it (the app
+    /// reads it from the edit).
     Item,
+    /// The query of CATALOG changed: find its hits (the app reads it from the edit).
+    Search,
     /// Keep the value of the text field under the name typed (the app reads both from it).
     Store,
     /// Open the grid for the matrix named in the text field.
     Define,
     /// Do [`VARIABLE_ACTIONS`]`[action]` to the variable chosen (the app reads it from the edit).
     Variable(usize),
+    /// Open the app at this place of the list's apps.
+    OpenApp(usize),
+    /// Remove the saved data of the app at this place of the list's apps.
+    DeleteAppData(usize),
 }
 
 impl Menu {
@@ -406,7 +445,10 @@ impl Menu {
                 Edit::Number { label, .. }
                 | Edit::Message { label, .. }
                 | Edit::Note { label, .. }
+                | Edit::AppInfo { label, .. }
+                | Edit::Apps { label, .. }
                 | Edit::Pictures { label, .. }
+                | Edit::Themes { label, .. }
                 | Edit::Storage { label, .. }
                 | Edit::Sessions { label, .. }
                 | Edit::Sections { label, .. }
@@ -445,8 +487,8 @@ impl Menu {
         let count = level.page.entries.len().max(1);
         let selected = match key {
             Key::Digit(digit @ 1..=9) => {
-                let index = level.selected / ROWS * ROWS + usize::from(digit) - 1;
-                if usize::from(digit) > ROWS || index >= count {
+                let index = level.selected / rows() * rows() + usize::from(digit) - 1;
+                if usize::from(digit) > rows() || index >= count {
                     return Outcome::Stay;
                 }
                 self.select(index);
@@ -467,15 +509,15 @@ impl Menu {
     }
 
     /// A tap on the line `offset` of the list on the screen: opens or chooses it, as OK does.
-    /// On the wallpapers a tap on another line only shows it, a second one keeps it.
+    /// On the wallpapers and themes a tap on another line only shows it, a second one keeps it.
     pub fn tap(&mut self, offset: usize, settings: &mut Settings) -> Outcome {
-        if matches!(self.edit, Some(Edit::Confirm { .. } | Edit::Forget { .. })) {
+        if matches!(self.edit, Some(Edit::Confirm { .. } | Edit::Forget { .. } | Edit::Apps { view: AppsView::Confirm, .. })) {
             return if offset == 0 { self.key(Key::Ok, settings) } else { Outcome::Stay };
         }
-        let pictures = matches!(self.edit, Some(Edit::Pictures { .. }));
+        let pictures = matches!(self.edit, Some(Edit::Pictures { .. } | Edit::Themes { .. }));
         let Some((selected, count)) = self.list_mut() else { return Outcome::Stay };
-        let index = *selected / ROWS * ROWS + offset;
-        if offset >= ROWS || index >= count {
+        let index = *selected / rows() * rows() + offset;
+        if offset >= rows() || index >= count {
             return Outcome::Stay;
         }
         let again = *selected == index;
@@ -488,12 +530,12 @@ impl Menu {
 
     /// The next page of the list on the screen, or the one before, on its first line.
     pub fn page(&mut self, forward: bool) -> Outcome {
-        let pictures = matches!(self.edit, Some(Edit::Pictures { .. }));
+        let pictures = matches!(self.edit, Some(Edit::Pictures { .. } | Edit::Themes { .. }));
         let Some((selected, count)) = self.list_mut() else { return Outcome::Stay };
-        let first = *selected / ROWS * ROWS;
+        let first = *selected / rows() * rows();
         let first = match forward {
-            true => first + ROWS,
-            false => match first.checked_sub(ROWS) {
+            true => first + rows(),
+            false => match first.checked_sub(rows()) {
                 Some(first) => first,
                 None => return Outcome::Stay,
             },
@@ -527,11 +569,15 @@ impl Menu {
                 _ => None,
             },
             Some(Edit::Pictures { names, selected, .. }) => Some((*selected, names.len() + 1)),
+            Some(Edit::Themes { names, selected, .. }) => Some((*selected, names.len())),
             Some(Edit::Sessions { sessions, selected, .. }) => Some((*selected, sessions.len())),
+            Some(Edit::Apps { apps, selected, view: AppsView::List, .. }) => Some((*selected, app_lines(apps).len())),
+            Some(Edit::Apps { view: AppsView::Options(option), .. }) => Some((*option, 2)),
+            Some(Edit::Apps { view: AppsView::Confirm, .. }) => Some((0, 1)),
             Some(Edit::Sections { titles, selected, .. }) => Some((*selected, titles.len())),
             Some(Edit::Networks { networks: Some(networks), selected, .. }) => Some((*selected, networks.len())),
             Some(Edit::Saved { names, selected, .. }) => Some((*selected, names.len())),
-            Some(Edit::Catalogue { groups, group, selected, .. }) => Some((*selected, catalogue_len(groups, *group))),
+            Some(Edit::Catalogue { groups, group, selected, query, hits, .. }) => Some((*selected, catalogue_len(groups, *group, query, hits))),
             Some(Edit::Variables { variables, selected, .. }) => Some((*selected, variables.len())),
             Some(Edit::Variable { selected, .. }) => Some((*selected, VARIABLE_ACTIONS.len())),
             _ => None,
@@ -550,11 +596,18 @@ impl Menu {
                 Some((selected, opts.len()))
             }
             Some(Edit::Pictures { names, selected, .. }) => Some((selected, names.len() + 1)),
+            Some(Edit::Themes { names, selected, .. }) => Some((selected, names.len())),
             Some(Edit::Sessions { sessions, selected, .. }) => Some((selected, sessions.len())),
+            Some(Edit::Apps { apps, selected, view: AppsView::List, .. }) => {
+                let count = app_lines(apps).len();
+                Some((selected, count))
+            }
+            Some(Edit::Apps { view: AppsView::Options(option), .. }) => Some((option, 2)),
+            Some(Edit::Apps { view: AppsView::Confirm, .. }) => None,
             Some(Edit::Sections { titles, selected, .. }) => Some((selected, titles.len())),
             Some(Edit::Networks { networks: Some(networks), selected, .. }) => Some((selected, networks.len())),
             Some(Edit::Saved { names, selected, .. }) => Some((selected, names.len())),
-            Some(Edit::Catalogue { groups, group, selected, .. }) => Some((selected, catalogue_len(groups, *group))),
+            Some(Edit::Catalogue { groups, group, selected, query, hits, .. }) => Some((selected, catalogue_len(groups, *group, query, hits))),
             Some(Edit::Variables { variables, selected, .. }) => Some((selected, variables.len())),
             Some(Edit::Variable { selected, .. }) => Some((selected, VARIABLE_ACTIONS.len())),
             _ => None,
@@ -570,6 +623,11 @@ impl Menu {
     /// Opens the entry `index` of the page on the screen.
     fn open(&mut self, index: usize, settings: &Settings) -> Outcome {
         let entry = &self.level().page.entries[index];
+        self.choose(entry, settings)
+    }
+
+    /// Opens `entry` as if it were chosen on the page on the screen: a soft key's.
+    pub fn choose(&mut self, entry: &'static Entry, settings: &Settings) -> Outcome {
         match &entry.kind {
             Kind::Page(page) => self.stack.push(Level { page, selected: 0 }),
             Kind::Choice(setting, opts) => {
@@ -583,6 +641,7 @@ impl Menu {
             Kind::Info(_) => {}
             Kind::Insert(latex) => return Outcome::Insert(latex),
             Kind::Wallpapers => return Outcome::Pictures(entry.label),
+            Kind::Themes => return Outcome::Themes(entry.label),
             Kind::Storage => return Outcome::Storage(entry.label),
             Kind::Sessions => return Outcome::Sessions(entry.label),
             Kind::Sections => return Outcome::Sections(entry.label),
@@ -608,8 +667,8 @@ impl Menu {
                 let Kind::Choice(setting, opts) = &entry.kind else { return Outcome::Stay };
                 let chosen = match key {
                     // The numbered line of the page on the screen, as in the other lists.
-                    Key::Digit(digit @ 1..=9) if usize::from(digit) <= ROWS => {
-                        let index = selected / ROWS * ROWS + usize::from(digit) - 1;
+                    Key::Digit(digit @ 1..=9) if usize::from(digit) <= rows() => {
+                        let index = selected / rows() * rows() + usize::from(digit) - 1;
                         if index >= opts.len() {
                             self.edit = Some(Edit::Choice { entry, selected });
                             return Outcome::Stay;
@@ -686,39 +745,103 @@ impl Menu {
                 _ => self.edit = Some(Edit::Confirm { entry, action }),
             },
             Edit::Pictures { label, names, selected } => {
-                let count = names.len() + 1;
+                let Some((selected, outcome)) = previewing(key, back, selected, names.len() + 1) else {
+                    return Outcome::Restore;
+                };
+                // On Keep the app reads the name from it, then closes it.
+                self.edit = Some(Edit::Pictures { label, names, selected });
+                return outcome;
+            }
+            Edit::Themes { label, names, selected } => {
+                let Some((selected, outcome)) = previewing(key, back, selected, names.len()) else {
+                    return Outcome::Restore;
+                };
+                self.edit = Some(Edit::Themes { label, names, selected });
+                return outcome;
+            }
+            Edit::Apps { label, apps, selected, view: AppsView::Note(_) | AppsView::Info } => {
+                // Any key reads on, back to the list.
+                self.edit = Some(Edit::Apps { label, apps, selected, view: AppsView::List });
+            }
+            Edit::Apps { label, apps, selected, view: AppsView::Options(option) } => {
                 let chosen = match key {
-                    Key::Digit(digit @ 1..=9) if usize::from(digit) <= ROWS => {
-                        let index = selected / ROWS * ROWS + usize::from(digit) - 1;
-                        if index >= count {
-                            self.edit = Some(Edit::Pictures { label, names, selected });
-                            return Outcome::Stay;
-                        }
-                        index
-                    }
-                    Key::Ok | Key::Exe | Key::Right => selected,
+                    Key::Digit(digit @ 1..=2) => Some(usize::from(digit) - 1),
+                    Key::Ok | Key::Exe | Key::Right => Some(option),
                     Key::Up | Key::Down => {
-                        let step = if key == Key::Up { count - 1 } else { 1 };
-                        let selected = (selected + step) % count;
-                        self.edit = Some(Edit::Pictures { label, names, selected });
-                        return Outcome::Preview(selected);
-                    }
-                    Key::Del => return Outcome::Restore,
-                    _ if back => return Outcome::Restore,
-                    _ => {
-                        self.edit = Some(Edit::Pictures { label, names, selected });
+                        self.edit = Some(Edit::Apps { label, apps, selected, view: AppsView::Options(1 - option.min(1)) });
                         return Outcome::Stay;
                     }
+                    _ if back || key == Key::Del => {
+                        self.edit = Some(Edit::Apps { label, apps, selected, view: AppsView::List });
+                        return Outcome::Stay;
+                    }
+                    _ => None,
                 };
-                // The app reads the name from it, then closes it.
-                self.edit = Some(Edit::Pictures { label, names, selected: chosen });
-                return Outcome::Keep(chosen);
+                let view = match chosen {
+                    Some(0) => AppsView::Info,
+                    Some(_) => AppsView::Confirm,
+                    None => AppsView::Options(option),
+                };
+                self.edit = Some(Edit::Apps { label, apps, selected, view });
+            }
+            Edit::Apps { label, apps, selected, view: AppsView::Confirm } => {
+                let app = match app_lines(&apps).get(selected) {
+                    Some(AppLine::App(app)) => *app,
+                    _ => 0,
+                };
+                let yes = matches!(key, Key::Ok | Key::Exe | Key::Digit(1));
+                let view = if yes { AppsView::List } else { AppsView::Options(1) };
+                self.edit = Some(Edit::Apps { label, apps, selected, view });
+                if yes {
+                    return Outcome::DeleteAppData(app);
+                }
+            }
+            Edit::Apps { label, apps, selected, view: AppsView::List } => {
+                let lines = app_lines(&apps);
+                let app_at = |index: usize| match lines.get(index) {
+                    Some(AppLine::App(app)) => Some(*app),
+                    _ => None,
+                };
+                let chosen = match key {
+                    Key::Digit(digit @ 1..=9) if usize::from(digit) <= rows() => {
+                        let index = selected / rows() * rows() + usize::from(digit) - 1;
+                        app_at(index).map(|app| (index, app))
+                    }
+                    Key::Ok | Key::Exe | Key::Right => app_at(selected).map(|app| (selected, app)),
+                    Key::Up | Key::Down => {
+                        // To the next app, over the headings.
+                        let count = lines.len().max(1);
+                        let step = if key == Key::Up { count - 1 } else { 1 };
+                        let mut next = selected;
+                        for _ in 0..count {
+                            next = (next + step) % count;
+                            if app_at(next).is_some() {
+                                break;
+                            }
+                        }
+                        let selected = if app_at(next).is_some() { next } else { selected };
+                        self.edit = Some(Edit::Apps { label, apps, selected, view: AppsView::List });
+                        return Outcome::Stay;
+                    }
+                    Key::Optn if app_at(selected).is_some() => {
+                        self.edit = Some(Edit::Apps { label, apps, selected, view: AppsView::Options(0) });
+                        return Outcome::Stay;
+                    }
+                    Key::Del => return Outcome::Stay,
+                    _ if back => return Outcome::Stay,
+                    _ => None,
+                };
+                let selected = chosen.map_or(selected, |(index, _)| index);
+                self.edit = Some(Edit::Apps { label, apps, selected, view: AppsView::List });
+                if let Some((_, app)) = chosen {
+                    return Outcome::OpenApp(app);
+                }
             }
             Edit::Sessions { label, sessions, selected } => {
                 let count = sessions.len();
                 let chosen = match key {
-                    Key::Digit(digit @ 1..=9) if usize::from(digit) <= ROWS => {
-                        let index = selected / ROWS * ROWS + usize::from(digit) - 1;
+                    Key::Digit(digit @ 1..=9) if usize::from(digit) <= rows() => {
+                        let index = selected / rows() * rows() + usize::from(digit) - 1;
                         if index >= count {
                             self.edit = Some(Edit::Sessions { label, sessions, selected });
                             return Outcome::Stay;
@@ -746,8 +869,8 @@ impl Menu {
             Edit::Sections { label, titles, selected } => {
                 let count = titles.len();
                 let chosen = match key {
-                    Key::Digit(digit @ 1..=9) if selected / ROWS * ROWS + usize::from(digit) - 1 < count => {
-                        selected / ROWS * ROWS + usize::from(digit) - 1
+                    Key::Digit(digit @ 1..=9) if selected / rows() * rows() + usize::from(digit) - 1 < count => {
+                        selected / rows() * rows() + usize::from(digit) - 1
                     }
                     Key::Ok | Key::Exe | Key::Right if selected < count => selected,
                     Key::Up | Key::Down if count > 0 => {
@@ -854,17 +977,43 @@ impl Menu {
                 }
                 Pick::Back => self.edit = Some(Edit::Variables { label, variables, selected: index }),
             },
-            Edit::Catalogue { label, catalogue, groups, group, selected, close } => {
-                let edit = |groups, group, selected| Some(Edit::Catalogue { label, catalogue, groups, group, selected, close });
-                match (pick(key, selected, catalogue_len(&groups, group)), group) {
-                    (Pick::Move(selected), _) => self.edit = edit(groups, group, selected),
-                    (Pick::Chosen(chosen), None) => self.edit = edit(groups, Some(chosen), 0),
-                    (Pick::Chosen(chosen), Some(_)) => {
-                        // The app reads the item from it.
-                        self.edit = edit(groups, group, chosen);
+            Edit::Catalogue { label, catalogue, groups, group, selected, close, mut query, hits } => {
+                // CATALOG takes letters: the first starts the search, then digits and signs too.
+                if catalogue == Catalogue::Functions {
+                    let typed = match key {
+                        Key::Del if !query.is_empty() => query.pop().is_some(),
+                        _ => match key.text() {
+                            Some(c) if (!query.is_empty() || c.is_alphabetic()) && query.chars().count() < QUERY_LENGTH => {
+                                query.push(c);
+                                true
+                            }
+                            _ => false,
+                        },
+                    };
+                    if typed {
+                        self.edit = Some(Edit::Catalogue { label, catalogue, groups, group, selected: 0, close, query, hits });
+                        return Outcome::Search;
+                    }
+                }
+                let count = catalogue_len(&groups, group, &query, &hits);
+                let searching = !query.is_empty();
+                let edit = |groups, group, selected, query, hits| Some(Edit::Catalogue { label, catalogue, groups, group, selected, close, query, hits });
+                match (pick(key, selected, count), group) {
+                    (Pick::Move(selected), _) => self.edit = edit(groups, group, selected, query, hits),
+                    (Pick::Chosen(chosen), _) if searching => {
+                        // The app reads the hit from it.
+                        self.edit = edit(groups, group, chosen, query, hits);
                         return Outcome::Item;
                     }
-                    (Pick::Back, Some(index)) => self.edit = edit(groups, None, index),
+                    (Pick::Chosen(chosen), None) => self.edit = edit(groups, Some(chosen), 0, query, hits),
+                    (Pick::Chosen(chosen), Some(_)) => {
+                        // The app reads the item from it.
+                        self.edit = edit(groups, group, chosen, query, hits);
+                        return Outcome::Item;
+                    }
+                    // CATALOG is one list: leaving it leaves the menu.
+                    (Pick::Back, Some(_)) if close && catalogue == Catalogue::Functions => return Outcome::Close,
+                    (Pick::Back, Some(index)) => self.edit = edit(groups, None, index, query, hits),
                     (Pick::Back, None) if close => return Outcome::Close,
                     (Pick::Back, None) => {}
                 }
@@ -872,12 +1021,65 @@ impl Menu {
             // Any key reads on; so it does while the board looks for networks.
             Edit::Message { .. }
             | Edit::Note { .. }
+            | Edit::AppInfo { .. }
             | Edit::Storage { .. }
             | Edit::WlanStatus { .. }
             | Edit::Networks { networks: None, .. } => {}
         }
         Outcome::Stay
     }
+}
+
+/// What the list of apps shows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AppsView {
+    List,
+    /// OPTN on the app under the cursor, without starting it: *Info* and *Daten löschen*.
+    Options(usize),
+    /// The credits of the app under the cursor; any key goes back.
+    Info,
+    /// *Ja* before its data are deleted.
+    Confirm,
+    /// A text said over the list, an error of the app; any key goes back.
+    Note(String),
+}
+
+/// What OPTN on a line of the list offers.
+pub const APP_OPTIONS: [Text; 2] = [text::APP_INFO, text::APP_DELETE_DATA];
+
+/// A line of the list of apps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AppLine {
+    /// *Spiele* or *Werkzeuge*, above their apps.
+    Heading(crate::applet::AppKind),
+    /// The app at this place of the list's apps.
+    App(usize),
+    /// Where the user's own apps go, while the card has none.
+    Hint,
+}
+
+/// The lines of the list of `apps`, which come grouped: a heading over each group, the hint at
+/// the end if no app is from the card.
+pub fn app_lines(apps: &[crate::applet::AppInfo]) -> Vec<AppLine> {
+    let mut lines = Vec::new();
+    for (index, app) in apps.iter().enumerate() {
+        if index == 0 || apps[index - 1].kind != app.kind {
+            lines.push(AppLine::Heading(app.kind));
+        }
+        lines.push(AppLine::App(index));
+    }
+    if apps.iter().all(|app| app.built_in) {
+        lines.push(AppLine::Hint);
+    }
+    lines
+}
+
+/// The list of apps over `menu`'s page, sorted into its groups, on its first app.
+pub fn apps_edit(label: Text, mut apps: Vec<crate::applet::AppInfo>) -> Edit {
+    use crate::applet::AppKind;
+    apps.sort_by_key(|app| (app.kind != AppKind::Game, !app.built_in));
+    let selected = app_lines(&apps).iter().position(|line| matches!(line, AppLine::App(_))).unwrap_or(0);
+    Edit::Apps { label, apps, selected, view: AppsView::List }
 }
 
 /// What a key does in a list the app filled in.
@@ -892,8 +1094,8 @@ enum Pick {
 /// line of the page, OK the one under the cursor, ↑/↓ move, ← and DEL go back.
 fn pick(key: Key, selected: usize, count: usize) -> Pick {
     match key {
-        Key::Digit(digit @ 1..=9) if usize::from(digit) <= ROWS => {
-            let index = selected / ROWS * ROWS + usize::from(digit) - 1;
+        Key::Digit(digit @ 1..=9) if usize::from(digit) <= rows() => {
+            let index = selected / rows() * rows() + usize::from(digit) - 1;
             if index < count { Pick::Chosen(index) } else { Pick::Move(selected) }
         }
         Key::Ok | Key::Exe | Key::Right if selected < count => Pick::Chosen(selected),
@@ -906,9 +1108,11 @@ fn pick(key: Key, selected: usize, count: usize) -> Pick {
     }
 }
 
-/// The lines of a catalogue: its categories, or the items of the category `group`.
-fn catalogue_len(groups: &[Group], group: Option<usize>) -> usize {
+/// The lines of a catalogue: the hits of a query, its categories, or the items of the category
+/// `group`.
+pub fn catalogue_len(groups: &[Group], group: Option<usize>, query: &str, hits: &[Hit]) -> usize {
     match group {
+        _ if !query.is_empty() => hits.len(),
         None => groups.len(),
         Some(index) => groups.get(index).map_or(0, |group| group.items.len()),
     }
@@ -941,4 +1145,29 @@ pub fn value(entry: &Entry, settings: &Settings, lang: Lang) -> Option<String> {
         }),
         _ => None,
     }
+}
+
+/// A key on a list whose line under the cursor is shown before it is kept (the wallpapers, the
+/// themes): the cursor then and what the app has to do, or `None` to leave the list and show
+/// what was set before.
+fn previewing(key: Key, back: bool, selected: usize, count: usize) -> Option<(usize, Outcome)> {
+    Some(match key {
+        Key::Digit(digit @ 1..=9) if usize::from(digit) <= rows() => {
+            let index = selected / rows() * rows() + usize::from(digit) - 1;
+            if index >= count {
+                (selected, Outcome::Stay)
+            } else {
+                (index, Outcome::Keep(index))
+            }
+        }
+        Key::Ok | Key::Exe | Key::Right => (selected, Outcome::Keep(selected)),
+        Key::Up | Key::Down => {
+            let step = if key == Key::Up { count - 1 } else { 1 };
+            let selected = (selected + step) % count;
+            (selected, Outcome::Preview(selected))
+        }
+        Key::Del => return None,
+        _ if back => return None,
+        _ => (selected, Outcome::Stay),
+    })
 }

@@ -62,6 +62,64 @@ pub fn domain(f: &Expr, ctx: &DomainContext) -> Result<(Domain, Vec<Step>)> {
     Ok((domain, steps))
 }
 
+/// The domain of `f` on the set `on` it was given for: its own domain cut down to `on`.
+pub fn domain_on(f: &Expr, on: &IntervalSet, ctx: &DomainContext) -> Result<(Domain, Vec<Step>)> {
+    let (mut domain, mut steps) = domain(f, ctx)?;
+    if on.is_reals() {
+        return Ok((domain, steps));
+    }
+    let language = ctx.settings.language;
+    let own = domain.to_latex(ctx.digits, language);
+    let ends = super::function::finite_bounds(on);
+    domain.set = domain.set.intersect(on);
+    domain.holes.retain(|h| on.contains(h.approx) && !ends.iter().any(|e| e.same(h)));
+    if domain.set.is_empty() {
+        return Err(QuantusError::other(msg!("core.analysis.input.empty_domain")));
+    }
+    let latex = format!("D = {own} \\cap {} = {}", on.to_latex(ctx.digits, language), domain.to_latex(ctx.digits, language));
+    steps.push(step(AnalysisRule::DomainCondition, msg!("core.analysis.domain.restricted"), latex));
+    Ok((domain, steps))
+}
+
+/// The domain of a function of pieces: each piece's own domain on its set, and their union.
+/// The steps of a piecewise function name the piece first. Returns the union, the steps and the
+/// domain of each piece.
+pub fn function_domain(f: &super::function::Function, ctx: &DomainContext) -> Result<(Domain, Vec<Step>, Vec<Domain>)> {
+    if !f.is_piecewise() {
+        let (domain, steps) = domain_on(&f.pieces[0].expr, &f.pieces[0].on, ctx)?;
+        return Ok((domain.clone(), steps, vec![domain]));
+    }
+    let language = ctx.settings.language;
+    let mut steps = Vec::new();
+    let mut pieces = Vec::new();
+    let mut set = IntervalSet::empty();
+    let mut holes = Vec::new();
+    for (i, piece) in f.pieces.iter().enumerate() {
+        let condition = super::function::condition_latex(&piece.on, ctx.var, ctx.digits, language);
+        steps.push(step(AnalysisRule::Piecewise, msg!("core.analysis.domain.piece", i + 1), format!("f({}) = {}, \\ {condition}", ctx.var, piece.expr.to_latex(ctx.var))));
+        let (domain, piece_steps) = match domain_on(&piece.expr, &piece.on, ctx) {
+            Ok(found) => found,
+            Err(_) => return Err(QuantusError::other(msg!("core.analysis.domain.piece_nowhere", i + 1))),
+        };
+        steps.extend(piece_steps.into_iter().map(|s| s.with_level(StepDetail::Standard)));
+        // Periodic gaps (tan) stay with their piece: on the union they would cut the other pieces.
+        let mut own = domain.set.clone();
+        for family in &domain.excluded {
+            for p in family.points_in(own.0.first().map_or(-50.0, |i| i.lo.value().max(-50.0)), own.0.last().map_or(50.0, |i| i.hi.value().min(50.0)), 400) {
+                own = own.remove_point(&p);
+            }
+        }
+        set = set.union(&own);
+        holes.extend(domain.holes.iter().cloned());
+        pieces.push(domain);
+    }
+    let union = Domain { set, excluded: Vec::new(), holes };
+    let parts: Vec<String> = (1..=pieces.len()).map(|i| format!("D_{{{i}}}")).collect();
+    let latex = format!("D = {} = {}", parts.join(" \\cup "), union.to_latex(ctx.digits, language));
+    steps.push(step(AnalysisRule::DomainCondition, msg!("core.analysis.domain.domain"), latex));
+    Ok((union, steps, pieces))
+}
+
 fn domain_of(f: &Expr, ctx: &DomainContext) -> Result<(Domain, Vec<Step>)> {
     let mut conditions = Vec::new();
     collect(f, &mut conditions)?;
@@ -86,7 +144,7 @@ fn add(out: &mut Vec<Condition>, condition: Condition, argument: &Expr) -> Resul
 
 fn collect(e: &Expr, out: &mut Vec<Condition>) -> Result<()> {
     match e {
-        Expr::Num(_) | Expr::Pi | Expr::E | Expr::Var => {}
+        Expr::Num(_) | Expr::Pi | Expr::E | Expr::Var | Expr::Param(_) => {}
         Expr::Sum(items) | Expr::Product(items) => {
             for item in items {
                 collect(item, out)?;
@@ -223,7 +281,7 @@ fn apply(condition: &Condition, domain: &mut Domain, steps: &mut Vec<Step>, ctx:
             let latex = format!("{} \\geq -1 \\Rightarrow {var} \\in {}", tex(u), lower.to_latex(ctx.digits, language));
             let explanation = msg!("core.analysis.domain.arcsin_argument_lower");
             steps.push(step(AnalysisRule::DomainCondition, numeric_note(explanation, lower_complete), latex));
-            let (upper, upper_complete) = sign_set(&Expr::Sum(vec![Expr::int(1), Expr::neg(u.clone())]), false, ctx)?;
+            let (upper, upper_complete) = sign_set(&Expr::Sum(vec![Expr::int(1), Expr::negate(u.clone())]), false, ctx)?;
             domain.set = domain.set.intersect(&upper);
             let latex = format!("{} \\leq 1 \\Rightarrow {var} \\in {}", tex(u), upper.to_latex(ctx.digits, language));
             let explanation = msg!("core.analysis.domain.arcsin_argument_upper");

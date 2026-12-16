@@ -40,8 +40,10 @@ re-run as a set. What has been checked is the feature each one was waiting for.
   integrand, not inside `\frac{…}{…}`.
 - **Numerical results are marked by their digits.** An integral shows at most 30 digits, a root
   found numerically as many as the precision.
-- **Not implemented:** indefinite integrals on their own (`\left[\int f\,dx\right]_a^b` works),
-  closed-path integrals (`\oint`), matrix results outside the Matrix mode (only `\det`), and
+- **Indefinite integrals and derivatives without a point** as the whole input are worked out by
+  the analysis mode (`analysis/calculus.rs`), for functions of their variable alone; inside a
+  calculation they are refused.
+- **Not implemented:** closed-path integrals (`\oint`), matrix results outside the Matrix mode (only `\det`), and
   equations with several unknowns outside a system. One-sided limits, limits at infinity,
   `\arcsin` and friends and `\sin^{-1}` work now.
 
@@ -94,13 +96,14 @@ numbers, `\pi`, `e`, `+ − · /`, powers, roots, `e^u`, `a^u`, `\exp`, `\ln`, `
 
 Rejected with an error that names the reason:
 
-- **Function families** (a second free letter, `x^2 + a`).
-- Piecewise functions, implicit or parametric curves, complex results.
+- **Two free letters without x** and without a prefix (`t^2 + a`): which is the variable?
+- A family's monotonicity and curvature, and its zeros, extrema and inflection points where the
+  condition is not a polynomial of degree at most two in x: these sections ask for a member.
+- Implicit or parametric curves, complex results.
 - Units, sums, integrals, limits, derivatives, matrices, `n!` and the other integer functions.
 - **Domains made of periodic intervals**, such as `\ln(\sin x)` (periodic gaps like those of
   `\tan x` are fine).
-- In the area task: **improper integrals** (a pole, gap or unbounded bound in the interval) and
-  areas between two curves.
+- In the area task: **improper integrals** (a pole, gap or unbounded bound in the interval).
 
 Limits worth knowing:
 
@@ -124,6 +127,9 @@ Limits worth knowing:
 - Simplification treats functions such as `\ln x` and `\sqrt{3}` as independent symbols when it
   multiplies out and cancels, so a result can be correct without being the shortest form.
 - A sketch is cut off after **3 seconds**; the sections still missing are marked partial.
+- **Piecewise functions** and **given domains** (`f(x) = x^2, \ x \in [0, 3]`, `\begin{cases}`)
+  are sketched piece by piece; on part of ℝ a periodic f is not continued periodically, its
+  members in the piece are listed. Symmetry of a piecewise f is compared at sample points.
 - Periodic families are listed in the window [−P, P] (at most 12 members each), or [−10, 10]
   when f itself is not periodic. For f = ax + (a periodic part), such as `x + \sin x`, the
   general family is shown with a y that moves along; for other non-periodic f only x is general.

@@ -10,7 +10,7 @@ can do exactly today (units, exact arithmetic, `π`, roots):
   cone, … with exact results (`\frac{4}{3}\pi r^3`) and units. Same mechanism as the physics formula
   collection ([physics-and-circuits.md](physics-and-circuits.md) §1), so build that first.
 - **Triangles:** solve from any three known of sides/angles (law of sines/cosines), with steps.
-- **Analytic geometry:** done as the Geometry mode, see [geometry.md](geometry.md) and the spec
+- **Analytic geometry:** done as the Geometry mode, see the spec
   [design/geometry.md](../design/geometry.md).
 - **Drawn figures:** out of scope until the rest works.
 
@@ -30,15 +30,3 @@ Also wide, so scope it:
 
 **Plan.** Combinatorics and the discrete distributions first (no new input type). Lists come with
 descriptive statistics.
-
-## Themes
-
-**Check.** Sensible and independent of the engine. The frontend has no theme support today (no
-colour tokens or `prefers-color-scheme`), so the real first step is to move all colours into CSS
-variables; themes are then small files. KaTeX and MathLive output must follow the theme.
-
-**Plan.**
-1. Replace hard-coded colours in `desktop/src` by CSS variables.
-2. Light and dark, default "follow system".
-3. Setting in the settings dialog (`en.ts` and `de.ts`), saved in `settings.json`.
-4. More themes only on demand; a theme is a set of variable values.

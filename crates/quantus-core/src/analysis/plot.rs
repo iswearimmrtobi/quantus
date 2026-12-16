@@ -3,9 +3,27 @@
 
 use super::discussion::Discussion;
 use super::expr::Expr;
+use super::function::Function;
 use super::interval::{Bound, Domain};
 
 pub type Segment = Vec<[f64; 2]>;
+
+/// What can be drawn: f(x) in floating point, `None` where it is undefined.
+pub trait Curve {
+    fn at(&self, x: f64) -> Option<f64>;
+}
+
+impl Curve for Expr {
+    fn at(&self, x: f64) -> Option<f64> {
+        self.eval_f64(x)
+    }
+}
+
+impl Curve for Function {
+    fn at(&self, x: f64) -> Option<f64> {
+        self.eval_f64(x)
+    }
+}
 
 /// Most samples one call may ask for.
 pub const MAX_SAMPLES: usize = 2000;
@@ -43,6 +61,21 @@ pub fn breaks_in(domain: &Domain, lo: f64, hi: f64) -> Vec<f64> {
     out
 }
 
+/// The breaks of a function of pieces in [lo, hi]: those of its domain and of each piece's own
+/// domain (poles of one piece), and the joins, where the graph may jump.
+pub fn function_breaks(f: &Function, domain: &Domain, pieces: &[Domain], lo: f64, hi: f64) -> Vec<f64> {
+    let mut out = breaks_in(domain, lo, hi);
+    if f.is_piecewise() {
+        for piece in pieces {
+            out.extend(breaks_in(piece, lo, hi));
+        }
+        out.extend(f.joins().iter().map(|p| p.approx).filter(|x| *x > lo && *x < hi));
+    }
+    out.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    out.dedup();
+    out
+}
+
 /// The finite ends of the domain intervals inside [lo, hi], where the graph starts or stops:
 /// sampled exactly, so `\sqrt{x}` reaches its endpoint at 0 in every view.
 pub fn ends_in(domain: &Domain, lo: f64, hi: f64) -> Vec<f64> {
@@ -61,8 +94,8 @@ pub fn ends_in(domain: &Domain, lo: f64, hi: f64) -> Vec<f64> {
 
 /// The graph of f on [x_min, x_max] from about `samples` points, plus points just beside each
 /// break and at each of `marks`. With a y-range, values are clipped to ten heights beyond it.
-pub fn sample(f: &Expr, breaks: &[f64], marks: &[f64], x_min: f64, x_max: f64, samples: usize, y_range: Option<(f64, f64)>) -> Vec<Segment> {
-    if !(x_min < x_max) || !x_min.is_finite() || !x_max.is_finite() {
+pub fn sample(f: &impl Curve, breaks: &[f64], marks: &[f64], x_min: f64, x_max: f64, samples: usize, y_range: Option<(f64, f64)>) -> Vec<Segment> {
+    if !x_min.is_finite() || !x_max.is_finite() || x_min >= x_max {
         return Vec::new();
     }
     let n = samples.clamp(10, MAX_SAMPLES);
@@ -77,7 +110,7 @@ pub fn sample(f: &Expr, breaks: &[f64], marks: &[f64], x_min: f64, x_max: f64, s
     xs.retain(|x| *x >= x_min && *x <= x_max && !breaks.contains(x));
     xs.sort_by(|a, b| a.partial_cmp(b).unwrap());
     xs.dedup();
-    let mut points: Vec<(f64, Option<f64>)> = xs.into_iter().map(|x| (x, f.eval_f64(x))).collect();
+    let mut points: Vec<(f64, Option<f64>)> = xs.into_iter().map(|x| (x, f.at(x))).collect();
 
     // Where neighbours differ a lot relative to the spread of the values, halve the step.
     let spread = spread(&points).max(1e-12);
@@ -92,7 +125,7 @@ pub fn sample(f: &Expr, breaks: &[f64], marks: &[f64], x_min: f64, x_max: f64, s
             let edge = a.1.is_some() != b.1.is_some();
             if !crosses && (steep || edge) && b.0 - a.0 > span * 1e-7 && refined.len() < 8 * MAX_SAMPLES {
                 let mid = (a.0 + b.0) / 2.0;
-                refined.push((mid, f.eval_f64(mid)));
+                refined.push((mid, f.at(mid)));
                 added = true;
             }
         }
@@ -246,11 +279,13 @@ mod tests {
         let request = super::super::interface::SampleRequest {
             latex: "\\sqrt{x}".into(),
             variable: None,
+            domain: None,
             x_min: -3.3,
             x_max: 7.7,
             samples: 100,
             y_min: None,
             y_max: None,
+            ..Default::default()
         };
         let segments = super::super::interface::sample_function(&settings, &request).unwrap().segments;
         assert_eq!(segments[0][0], [0.0, 0.0]);
@@ -283,5 +318,34 @@ mod tests {
         let w = default_window(&constant);
         assert_eq!((w.x_min, w.x_max), (-5.0, 5.0));
         assert!(w.y_max - w.y_min >= 2.0);
+    }
+
+    #[test]
+    fn pieces_are_drawn_apart_where_they_jump() {
+        let settings = Settings::default();
+        let request = |latex: &str| super::super::interface::SampleRequest {
+            latex: latex.into(),
+            x_min: -2.0,
+            x_max: 2.0,
+            samples: 200,
+            ..Default::default()
+        };
+        let jump = super::super::interface::sample_function(&settings, &request("\\begin{cases} x & x < 0 \\\\ x + 1 & x \\ge 0 \\end{cases}")).unwrap().segments;
+        assert_eq!(jump.len(), 2);
+        assert!(jump[0].last().unwrap()[1] < 0.01 && jump[1][0][1] > 0.99);
+        let restricted = super::super::interface::sample_function(&settings, &request("x^2, \\ x \\in [-1, 1)")).unwrap().segments;
+        assert_eq!(restricted.len(), 1);
+        assert_eq!(restricted[0][0], [-1.0, 1.0]);
+        assert!(restricted[0].iter().all(|p| p[0] < 1.0));
+    }
+
+    #[test]
+    fn the_ends_of_a_given_domain_are_dots() {
+        let (f, _) = crate::analysis::input::parse_function("x^2, \\ x \\in [-1, 1)", None, None, &Settings::default()).unwrap();
+        assert_eq!(f.ends(), [(-1.0, 1.0, true), (1.0, 1.0, false)]);
+        let (plain, _) = crate::analysis::input::parse_function("\\sqrt{x}", None, None, &Settings::default()).unwrap();
+        assert!(plain.ends().is_empty());
+        let (pieces, _) = crate::analysis::input::parse_function("\\begin{cases} \\frac{1}{x} & x < 0 \\\\ 1 & x \\ge 0 \\end{cases}", None, None, &Settings::default()).unwrap();
+        assert_eq!(pieces.ends(), [(0.0, 1.0, true)]);
     }
 }

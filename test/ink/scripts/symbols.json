@@ -1,0 +1,240 @@
+{
+  "name": "symbols",
+  "title": "Symbols",
+  "description": "One part per box, in the style named, with its leads. Draw it as fast as you would on paper.",
+  "box": "grid",
+  "repeat": 3,
+  "shuffle": true,
+  "prompts": [
+    {
+      "type": "symbol",
+      "kind": "resistor",
+      "style": "box",
+      "rotation": 0
+    },
+    {
+      "type": "symbol",
+      "kind": "resistor",
+      "style": "box",
+      "rotation": 90
+    },
+    {
+      "type": "symbol",
+      "kind": "resistor",
+      "style": "box",
+      "rotation": 45
+    },
+    {
+      "type": "symbol",
+      "kind": "resistor",
+      "style": "zigzag",
+      "rotation": 0
+    },
+    {
+      "type": "symbol",
+      "kind": "resistor",
+      "style": "zigzag",
+      "rotation": 90
+    },
+    {
+      "type": "symbol",
+      "kind": "resistor",
+      "style": "zigzag",
+      "rotation": 45
+    },
+    {
+      "type": "symbol",
+      "kind": "capacitor",
+      "style": "plates",
+      "rotation": 0
+    },
+    {
+      "type": "symbol",
+      "kind": "capacitor",
+      "style": "plates",
+      "rotation": 90
+    },
+    {
+      "type": "symbol",
+      "kind": "inductor",
+      "style": "filled-box",
+      "rotation": 0
+    },
+    {
+      "type": "symbol",
+      "kind": "inductor",
+      "style": "filled-box",
+      "rotation": 90
+    },
+    {
+      "type": "symbol",
+      "kind": "inductor",
+      "style": "coil",
+      "rotation": 0
+    },
+    {
+      "type": "symbol",
+      "kind": "inductor",
+      "style": "coil",
+      "rotation": 90
+    },
+    {
+      "type": "symbol",
+      "kind": "impedance",
+      "style": "box-z",
+      "rotation": 0
+    },
+    {
+      "type": "symbol",
+      "kind": "impedance",
+      "style": "box-z",
+      "rotation": 90
+    },
+    {
+      "type": "symbol",
+      "kind": "potentiometer",
+      "style": "box-arrow",
+      "rotation": 0
+    },
+    {
+      "type": "symbol",
+      "kind": "potentiometer",
+      "style": "box-arrow",
+      "rotation": 90
+    },
+    {
+      "type": "symbol",
+      "kind": "potentiometer",
+      "style": "zigzag-arrow",
+      "rotation": 0
+    },
+    {
+      "type": "symbol",
+      "kind": "potentiometer",
+      "style": "zigzag-arrow",
+      "rotation": 90
+    },
+    {
+      "type": "symbol",
+      "kind": "voltageSource",
+      "style": "circle-line",
+      "rotation": 0
+    },
+    {
+      "type": "symbol",
+      "kind": "voltageSource",
+      "style": "circle-line",
+      "rotation": 90
+    },
+    {
+      "type": "symbol",
+      "kind": "voltageSource",
+      "style": "circle-plus-minus",
+      "rotation": 0
+    },
+    {
+      "type": "symbol",
+      "kind": "voltageSource",
+      "style": "circle-plus-minus",
+      "rotation": 90
+    },
+    {
+      "type": "symbol",
+      "kind": "voltageSource",
+      "style": "battery",
+      "rotation": 0
+    },
+    {
+      "type": "symbol",
+      "kind": "voltageSource",
+      "style": "battery",
+      "rotation": 90
+    },
+    {
+      "type": "symbol",
+      "kind": "acVoltageSource",
+      "style": "circle-tilde",
+      "rotation": 0
+    },
+    {
+      "type": "symbol",
+      "kind": "acVoltageSource",
+      "style": "circle-tilde",
+      "rotation": 90
+    },
+    {
+      "type": "symbol",
+      "kind": "currentSource",
+      "style": "circle-arrow",
+      "rotation": 0
+    },
+    {
+      "type": "symbol",
+      "kind": "currentSource",
+      "style": "circle-arrow",
+      "rotation": 90
+    },
+    {
+      "type": "symbol",
+      "kind": "currentSource",
+      "style": "circle-line-across",
+      "rotation": 0
+    },
+    {
+      "type": "symbol",
+      "kind": "currentSource",
+      "style": "circle-line-across",
+      "rotation": 90
+    },
+    {
+      "type": "symbol",
+      "kind": "acCurrentSource",
+      "style": "circle-tilde-arrow",
+      "rotation": 0
+    },
+    {
+      "type": "symbol",
+      "kind": "acCurrentSource",
+      "style": "circle-tilde-arrow",
+      "rotation": 90
+    },
+    {
+      "type": "symbol",
+      "kind": "powerLoad",
+      "style": "box-p",
+      "rotation": 0
+    },
+    {
+      "type": "symbol",
+      "kind": "powerLoad",
+      "style": "box-p",
+      "rotation": 90
+    },
+    {
+      "type": "symbol",
+      "kind": "ground",
+      "style": "bars",
+      "rotation": 0
+    },
+    {
+      "type": "symbol",
+      "kind": "ground",
+      "style": "bars",
+      "rotation": 90
+    },
+    {
+      "type": "symbol",
+      "kind": "terminal",
+      "style": "circle",
+      "rotation": 0
+    },
+    {
+      "type": "shape",
+      "text": "dot"
+    },
+    {
+      "type": "shape",
+      "text": "scribble"
+    }
+  ]
+}

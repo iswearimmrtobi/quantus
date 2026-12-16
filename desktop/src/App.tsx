@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import { api, ApiError, setSessionId, type Calculation, type FormKind, type HistoryEntry, type ModeInputs, type Mode, type NumberBase, type SessionInfo, type Settings, type StepKind, type Variable } from './api';
+import { api, ApiError, setSessionId, type Calculation, type FormKind, type HistoryEntry, type LogicScene, type ModeInputs, type Mode, type NumberBase, type SessionInfo, type WordSize, type Settings, type StepKind, type Variable } from './api';
 import { Katex, latexLines } from './components/Katex';
 import { LatexInput, type LatexInputHandle } from './components/LatexInput';
 import { ElectronicsView } from './components/ElectronicsView';
@@ -8,13 +8,20 @@ import { KirchhoffView } from './components/KirchhoffView';
 import { AnalysisView } from './components/AnalysisView';
 import { LinearSystemView } from './components/LinearSystemView';
 import { GeometryView } from './components/GeometryView';
+import { LogicView } from './components/LogicView';
 import { EMPTY_GEOMETRY, geometryInput, geometryRequest, type GeometryInput } from './geometry';
+import { EMPTY_LOGIC, logicInput, logicSaved } from './logic';
 import { EMPTY_LINEAR, inputFor, requestFor, type LinearInput } from './linear';
-import { fromFile, SHOWN, toFile, type EditorElement, type Shown } from './circuit';
+import { framesFromFile, fromFile, SHOWN, toFile, type EditorElement, type Shown } from './circuit/model';
+import type { Frame } from './schematic/frames';
 import { open, save } from '@tauri-apps/plugin-dialog';
-import { copyText, inShell, onShortcut } from './shell';
+import { canvasShortcut } from './schematic/shortcuts';
+import { copyText, downloadJson, inShell, onShortcut, pickJson, type Shortcut } from './shell';
 import { MathField, toReadableLatex, type MathFieldHandle, type Tool } from './components/MathField';
 import { InsertBar, type InsertKey } from './components/InsertBar';
+import { BitView } from './components/BitView';
+import { BaseForms } from './components/BaseForms';
+import { flipBit, lowBits, patternInput, uprightHex } from './bits';
 import { LibraryDialog } from './components/LibraryDialog';
 import { WriteupDialog } from './components/WriteupDialog';
 import { QuickSearch } from './components/QuickSearch';
@@ -23,6 +30,7 @@ import { ToolDialog, type ToolKind } from './components/ToolDialog';
 import { I18nContext, makeTranslate } from './i18n';
 import type { TextKey } from './i18n';
 import { DEFAULT_SETTINGS, modeChoices, Segmented, SettingsDialog } from './components/SettingsDialog';
+import { useTheme } from './theme';
 
 type Panel = 'history' | 'variables' | 'sessions' | null;
 
@@ -54,11 +62,27 @@ const BASE_CHOICES: { value: NumberBase; label: string }[] = [
   { value: 'oct', label: 'OCT' },
 ];
 
-/** The logic of Basis-N and the prefixes that read one number in another base. */
-const BASE_KEYS: InsertKey[] = [
-  ...['and', 'or', 'xor', 'xnor'].map((word) => ({ label: word, latex: ` \\operatorname{${word}} ` })),
-  ...['Not', 'Neg'].map((word) => ({ label: `${word}(`, latex: `\\operatorname{${word}}\\left(#?\\right)` })),
-  ...['d', 'h', 'b', 'o'].map((prefix) => ({ label: prefix, latex: `\\mathrm{${prefix}}` })),
+const WORD_CHOICES: { value: `${WordSize}`; label: string }[] = (['8', '16', '32', '64'] as const).map((value) => ({ value, label: value }));
+
+/** The keys of Basis-N in labelled groups: logic, shifts and rotations, floats, and the prefixes that read one number in another base. */
+const BASE_KEYS: { group: 'logic' | 'shift' | 'float' | 'prefix'; keys: InsertKey[] }[] = [
+  {
+    group: 'logic',
+    keys: [
+      ...['and', 'or', 'xor', 'xnor'].map((word) => ({ label: word, latex: ` \\operatorname{${word}} ` })),
+      ...['Not', 'Neg'].map((word) => ({ label: `${word}(`, latex: `\\operatorname{${word}}\\left(#?\\right)` })),
+    ],
+  },
+  {
+    group: 'shift',
+    keys: [
+      { label: '<<', latex: ' \\ll ' },
+      { label: '>>', latex: ' \\gg ' },
+      ...['shl', 'shr', 'sar', 'rol', 'ror'].map((word) => ({ label: `${word}(`, latex: `\\operatorname{${word}}\\left(#?,#?\\right)` })),
+    ],
+  },
+  { group: 'float', keys: ['f32', 'f64'].map((word) => ({ label: `${word}(`, latex: `\\operatorname{${word}}\\left(#?\\right)` })) },
+  { group: 'prefix', keys: ['d', 'h', 'b', 'o'].map((prefix) => ({ label: prefix, latex: `\\mathrm{${prefix}}` })) },
 ];
 
 /** The relations Prüfen checks, chained as on a Casio: `1 < 2 < 3`. */
@@ -82,6 +106,8 @@ export function App() {
   const [input, setInput] = useState('');
   const [calculation, setCalculation] = useState<Calculation | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
+  /** Whether the input shows the part the error is about. */
+  const [errorMarked, setErrorMarked] = useState(false);
   const [variables, setVariables] = useState<Variable[]>([]);
   /** The open session's history, oldest first, as the engine keeps it. */
   const [history, setHistory] = useState<HistoryEntry[]>([]);
@@ -103,18 +129,29 @@ export function App() {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [settingsError, setSettingsError] = useState<string | null>(null);
+  // Waits for the saved settings, so a dark theme does not flash light first on a light system.
+  const theme = useTheme(settingsLoaded ? settings.theme : null);
   /** Quelltext statt Formeleditor — über `\` oder Strg+L (F2). */
   const [latexMode, setLatexMode] = useState(false);
   /** The schematic lives here so it survives a switch to another mode and back. */
   const [circuit, setCircuit] = useState<EditorElement[]>([]);
   /** The Kirchhoff mode draws its own network; files are shared with the electronics mode. */
   const [kirchhoffCircuit, setKirchhoffCircuit] = useState<EditorElement[]>([]);
+  /** The component frames of each circuit. */
+  const [frames, setFrames] = useState<Frame[]>([]);
+  const [kirchhoffFrames, setKirchhoffFrames] = useState<Frame[]>([]);
   /** Kept here rather than in the editor, so it outlasts a switch to another mode. */
   const [circuitShown, setCircuitShown] = useState<Shown>(SHOWN);
   /** The linear system and its tab, kept here for the same reason. */
   const [linear, setLinear] = useState<LinearInput>(EMPTY_LINEAR);
   /** The Geometry scene and its task, kept here for the same reason. */
   const [geometry, setGeometry] = useState<GeometryInput>(EMPTY_GEOMETRY);
+  /** The Logic scene, kept here for the same reason. */
+  const [logic, setLogic] = useState<LogicScene>(EMPTY_LOGIC);
+  /** Counts the scenes loaded from files: each opens the page afresh, its circuit shown whole. */
+  const [logicLoads, setLogicLoads] = useState(0);
+  /** Counts the circuits loaded from files in Electronics and Kirchhoff: each is shown whole. */
+  const [circuitLoads, setCircuitLoads] = useState(0);
   const [fileError, setFileError] = useState<string | null>(null);
 
   const language = settings.language;
@@ -136,9 +173,18 @@ export function App() {
   /** Replaces the circuit only when the file checks out; a broken one leaves it untouched. */
   const loadCircuit = async () => {
     try {
-      const path = await open({ filters: FILTERS, multiple: false });
-      if (typeof path !== 'string') return;
-      (kirchhoff ? setKirchhoffCircuit : setCircuit)(fromFile(await api.loadCircuit(path)));
+      let file: unknown;
+      if (inShell) {
+        const path = await open({ filters: FILTERS, multiple: false });
+        if (typeof path !== 'string') return;
+        file = await api.loadCircuit(path);
+      } else {
+        file = await pickJson();
+        if (file === null) return;
+      }
+      (kirchhoff ? setKirchhoffCircuit : setCircuit)(fromFile(file));
+      (kirchhoff ? setKirchhoffFrames : setFrames)(framesFromFile(file));
+      setCircuitLoads((n) => n + 1);
       setFileError(null);
     } catch (failure) {
       setFileError(failure instanceof Error ? failure.message : String(failure));
@@ -147,14 +193,63 @@ export function App() {
 
   const saveCircuit = async () => {
     try {
+      const file = kirchhoff ? toFile(kirchhoffCircuit, kirchhoffFrames) : toFile(circuit, frames);
+      if (!inShell) return downloadJson(file, t('file.default'));
       const path = await save({ filters: FILTERS, defaultPath: t('file.default') });
       if (!path) return;
-      await api.saveCircuit(path, toFile(kirchhoff ? kirchhoffCircuit : circuit));
+      await api.saveCircuit(path, file);
       setFileError(null);
     } catch (failure) {
       setFileError(failure instanceof Error ? failure.message : String(failure));
     }
   };
+
+  /** The Logic scene as a file (`.quantus-logic.json`), through the same dialogs; a broken file leaves the scene. */
+  const LOGIC_FILTERS = [{ name: t('logic.file.filter'), extensions: ['json'] }];
+  const loadLogic = async () => {
+    try {
+      let scene: LogicScene;
+      if (inShell) {
+        const path = await open({ filters: LOGIC_FILTERS, multiple: false });
+        if (typeof path !== 'string') return;
+        scene = await api.loadLogic(path);
+      } else {
+        const file = (await pickJson()) as { scene?: LogicScene } | null;
+        if (file === null) return;
+        // Dev mode only, so the message is not translated.
+        if (!file.scene) throw new Error('The logic file has no scene.');
+        scene = file.scene;
+      }
+      setLogic(logicInput({ scene }));
+      setLogicLoads((n) => n + 1);
+      setFileError(null);
+    } catch (failure) {
+      setFileError(failure instanceof Error ? failure.message : String(failure));
+    }
+  };
+  const saveLogic = async () => {
+    try {
+      // The file `save_logic` writes.
+      if (!inShell) return downloadJson({ version: 1, scene: logic }, t('logic.file.default'));
+      const path = await save({ filters: LOGIC_FILTERS, defaultPath: t('logic.file.default') });
+      if (!path) return;
+      await api.saveLogic(path, logic);
+      setFileError(null);
+    } catch (failure) {
+      setFileError(failure instanceof Error ? failure.message : String(failure));
+    }
+  };
+  const logicFiles = (
+    <div className="form-row logic-file">
+      <button className="form-chip" title={t('logic.file.load.hint')} onClick={() => void loadLogic()}>
+        {t('file.load')}
+      </button>
+      <button className="form-chip" title={t('logic.file.save.hint')} onClick={() => void saveLogic()}>
+        {t('file.save')}
+      </button>
+      {fileError && <p className="file-error">{fileError}</p>}
+    </div>
+  );
 
   const fileButtons = (
     <div className="file-buttons">
@@ -219,7 +314,13 @@ export function App() {
       if (result.variable) await refreshVariables();
     } catch (failure) {
       show(null);
-      setError(failure instanceof ApiError ? failure : new ApiError(String(failure)));
+      const error = failure instanceof ApiError ? failure : new ApiError(String(failure));
+      setError(error);
+      // Only one of the two editors is mounted.
+      const span = error.span;
+      setErrorMarked(
+        span !== null && (field.current?.markError(latex, span) || latexField.current?.markError(latex, span) || false),
+      );
     }
   }, [refreshVariables, refreshSessions, show]);
 
@@ -237,6 +338,7 @@ export function App() {
         modeInputs.current = inputs;
         setLinear(inputFor(inputs.linear));
         setGeometry(geometryInput(inputs.geometry));
+        setLogic(logicInput(inputs.logic));
       } catch {
         setHistory([]);
       }
@@ -254,6 +356,42 @@ export function App() {
   const forms = formChoices(calculation);
   const shownResult = calculation ? (eng?.latex ?? (formIndex !== null ? forms[formIndex].latex : calculation.result)) : '';
   const activeForm = eng ? -1 : (formIndex ?? forms.findIndex((form) => form.latex === calculation?.result));
+
+  /** The input a bit flip wrote, while it stands in the field: a word size cut short cuts it too. */
+  const flipped = useRef<string | null>(null);
+  /** The word the flipped value was cut to when the word size shrank. */
+  const [cutTo, setCutTo] = useState<number | null>(null);
+  useEffect(() => {
+    if (input.trim() !== flipped.current) setCutTo(null);
+  }, [input]);
+
+  /**
+   * A click on a bit of the bit view: the flipped pattern, written in the set base, becomes a new
+   * calculation. The expression it was flipped from goes into the history first, unless it is
+   * there already, so it can be fetched back from there.
+   */
+  const flip = useCallback(
+    async (index: number) => {
+      const bits = latest.current.calculation?.bits;
+      if (!bits) return;
+      const typed = latest.current.input.trim();
+      if (typed && typed !== flipped.current && history.at(-1)?.input !== typed) {
+        try {
+          await api.evaluate(typed);
+        } catch {
+          /* an expression that fails now is not worth keeping */
+        }
+      }
+      const latex = patternInput(flipBit(bits, index), bits.signed, settings.numberBase);
+      flipped.current = latex;
+      setCutTo(null);
+      setInput(latex);
+      field.current?.setValue(latex);
+      latest.current.input = latex;
+      void evaluate();
+    },
+    [evaluate, history, settings.numberBase],
+  );
 
   /** S⇔D: on to the next form of the result, round to the first. */
   const nextForm = useCallback(() => {
@@ -327,18 +465,18 @@ export function App() {
     start().catch(() => {});
   }, [openSession, newSession]);
 
-  // The linear system and the Geometry scene go into the session, a moment after the last change.
+  // The linear system and the Geometry and Logic scenes go into the session, a moment after the last change.
   useEffect(() => {
     if (!sessionId) return;
     const timer = window.setTimeout(() => {
-      const next = { ...modeInputs.current, linear: requestFor(linear), geometry: geometryRequest(geometry) };
-      const same = (key: 'linear' | 'geometry') => JSON.stringify(next[key] ?? null) === JSON.stringify(modeInputs.current[key] ?? null);
-      if (same('linear') && same('geometry')) return;
+      const next = { ...modeInputs.current, linear: requestFor(linear), geometry: geometryRequest(geometry), logic: logicSaved(logic) };
+      const same = (key: 'linear' | 'geometry' | 'logic') => JSON.stringify(next[key] ?? null) === JSON.stringify(modeInputs.current[key] ?? null);
+      if (same('linear') && same('geometry') && same('logic')) return;
       modeInputs.current = next;
       api.saveModeInputs(modeInputs.current).catch(() => {});
     }, 500);
     return () => window.clearTimeout(timer);
-  }, [linear, geometry, sessionId]);
+  }, [linear, geometry, logic, sessionId]);
 
   /** CALC or SOLVE on what the input holds. */
   const openTool = useCallback((kind: ToolKind) => {
@@ -358,11 +496,22 @@ export function App() {
     async (next: Settings) => {
       try {
         const saved = await api.saveSettings(next);
+        // A value flipped into the field is a pattern, not a typed number: a smaller word keeps
+        // its low bits (with a note) instead of refusing it as too big.
+        const bits = latest.current.calculation?.bits;
+        if (saved.mode === 'baseN' && bits && flipped.current !== null && latest.current.input.trim() === flipped.current && saved.wordSize < bits.width) {
+          const latex = patternInput(lowBits(bits.bits, saved.wordSize), saved.signed, saved.numberBase);
+          flipped.current = latex;
+          setInput(latex);
+          field.current?.setValue(latex);
+          latest.current.input = latex;
+          setCutTo(saved.wordSize);
+        }
         setSettings(saved);
         setPrecision(saved.precision);
         setSettingsError(null);
-        // The analysis, linear systems and Geometry views re-run themselves; the hidden calculator input need not.
-        if (!(['analysis', 'linear', 'geometry'] as Mode[]).includes(saved.mode) && (latest.current.calculation || latest.current.error)) await evaluate({ record: false });
+        // The analysis, linear systems, Geometry and Logic views re-run themselves; the hidden calculator input need not.
+        if (!(['analysis', 'linear', 'geometry', 'logic'] as Mode[]).includes(saved.mode) && (latest.current.calculation || latest.current.error)) await evaluate({ record: false });
       } catch (failure) {
         setSettingsError(failure instanceof Error ? failure.message : String(failure));
       }
@@ -370,9 +519,11 @@ export function App() {
     [evaluate],
   );
 
-  // The menu accelerators of the native shell (F10).
-  useEffect(() => {
-    return onShortcut((shortcut) => {
+  /** What the menu accelerators of the native shell (F10) and the action bar of the phone layout do. */
+  const runShortcut = useCallback(
+    (shortcut: Shortcut) => {
+      // A focused circuit editor takes its own (Ctrl+D duplicates there).
+      if (canvasShortcut(shortcut)) return;
       const current = latest.current.calculation;
       switch (shortcut) {
         case 'new':
@@ -436,8 +587,31 @@ export function App() {
           setSettingsOpen((open) => !open);
           break;
       }
-    });
-  }, [copy, evaluate, reset, togglePanel, toggleLatexMode, openTool, nextForm, engineering, newSession]);
+    },
+    [copy, evaluate, reset, togglePanel, toggleLatexMode, openTool, nextForm, engineering, newSession],
+  );
+
+  useEffect(() => onShortcut(runShortcut), [runShortcut]);
+
+  // Development only: Ctrl+Alt+P, or a tap with four fingers on a tablet, opens the capture page in
+  // this webview: the corpus recorder and the pen spike (plans/hand-drawn-circuits.md B1, B6), so
+  // that the webviews are measured and recorded, not only browsers.
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const open = () => window.location.assign('capture.html');
+    const onKey = (event: KeyboardEvent) => {
+      if (event.ctrlKey && event.altKey && event.key.toLowerCase() === 'p') open();
+    };
+    const onTouch = (event: TouchEvent) => {
+      if (event.touches.length >= 4) open();
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('touchstart', onTouch);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('touchstart', onTouch);
+    };
+  }, []);
 
   // Escape closes the panel and the settings everywhere; the Ctrl combos only stand in for the menu when the
   // UI runs in a plain browser (`npm run dev:renderer`).
@@ -452,7 +626,8 @@ export function App() {
         editor()?.focus();
         return;
       }
-      if (inShell || !event.ctrlKey) return;
+      // A key a circuit editor already took (Ctrl+D duplicates there) is not the calculator's.
+      if (inShell || !event.ctrlKey || event.defaultPrevented) return;
       const key = event.key.toLowerCase();
       if (key === 'l') {
         event.preventDefault();
@@ -570,15 +745,20 @@ export function App() {
         />
       ) : settings.mode === 'geometry' ? (
         <GeometryView settings={settings} input={geometry} onInputChange={setGeometry} placeholder={placeholder} />
+      ) : settings.mode === 'logic' ? (
+        <LogicView key={logicLoads} settings={settings} scene={logic} onSceneChange={setLogic} files={logicFiles} />
       ) : settings.mode === 'electronics' ? (
         <main className="workspace circuit-workspace">
           <ElectronicsView
             elements={circuit}
             onChange={setCircuit}
+            frames={frames}
+            onFramesChange={setFrames}
             settings={settings}
             shown={circuitShown}
             onShownChange={setCircuitShown}
             toolbar={fileButtons}
+            fitKey={circuitLoads}
           />
         </main>
       ) : kirchhoff ? (
@@ -586,10 +766,13 @@ export function App() {
           <KirchhoffView
             elements={kirchhoffCircuit}
             onChange={setKirchhoffCircuit}
+            frames={kirchhoffFrames}
+            onFramesChange={setKirchhoffFrames}
             settings={settings}
             shown={circuitShown}
             onShownChange={setCircuitShown}
             toolbar={fileButtons}
+            fitKey={circuitLoads}
           />
         </main>
       ) : (
@@ -602,7 +785,26 @@ export function App() {
                 value={settings.numberBase}
                 onChange={(numberBase) => void changeSettings({ ...settings, numberBase })}
               />
-              <InsertBar keys={BASE_KEYS} onInsert={insert} />
+              <span title={t('basen.wordSize')}>
+                <Segmented
+                  choices={WORD_CHOICES}
+                  value={`${settings.wordSize}`}
+                  onChange={(size) => void changeSettings({ ...settings, wordSize: Number(size) as WordSize })}
+                />
+              </span>
+              <Segmented
+                choices={[
+                  { value: 'signed', label: t('basen.signed') },
+                  { value: 'unsigned', label: t('basen.unsigned') },
+                ]}
+                value={settings.signed ? 'signed' : 'unsigned'}
+                onChange={(sign) => void changeSettings({ ...settings, signed: sign === 'signed' })}
+              />
+              <div className="insert-groups">
+                {BASE_KEYS.map(({ group, keys }) => (
+                  <InsertBar key={group} keys={keys} onInsert={insert} label={t(`basen.keys.${group}`)} />
+                ))}
+              </div>
             </div>
           )}
           {settings.mode === 'verify' && (
@@ -628,6 +830,7 @@ export function App() {
                 onEnter={() => void evaluate()}
                 onLatexRequested={(seed) => toggleLatexMode(seed)}
                 tools={tools}
+                rewrite={settings.mode === 'baseN' && settings.numberBase === 'hex' ? uprightHex : undefined}
               />
             )}
             <button
@@ -636,6 +839,36 @@ export function App() {
               onClick={() => toggleLatexMode()}
             >
               {latexMode ? 'TeX' : 'f(x)'}
+            </button>
+          </div>
+
+          {/* The menu's actions as buttons; only the phone layout shows them, it has no menu bar. */}
+          <div className="action-bar">
+            <button className="action-key action-evaluate" onClick={() => runShortcut('evaluate')}>
+              =<span className="action-label">{t('actions.evaluate')}</span>
+            </button>
+            <button className="action-key" disabled={!input.trim()} onClick={() => runShortcut('calc')}>
+              {t('tool.calc')}
+            </button>
+            <button className="action-key" disabled={!input.trim()} onClick={() => runShortcut('solve')}>
+              {t('tool.solve')}
+            </button>
+            <button className="action-key" title={t('actions.search')} aria-label={t('actions.search')} onClick={() => runShortcut('quick-search')}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
+                <circle cx="10.5" cy="10.5" r="6" />
+                <path d="M15 15l5 5" />
+              </svg>
+            </button>
+            <button className="action-key" title={t('actions.new')} aria-label={t('actions.new')} onClick={() => runShortcut('new')}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </button>
+            <button className="action-key action-copy" disabled={!calculation} onClick={() => runShortcut('copy-result')}>
+              {copied === 'result' ? t('copied') : t('actions.copyResult')}
+            </button>
+            <button className="action-key action-copy" disabled={!calculation} onClick={() => runShortcut('copy-all')}>
+              {copied === 'all' ? t('copied') : t('actions.copyAll')}
             </button>
           </div>
 
@@ -665,8 +898,15 @@ export function App() {
             <div className="error-row">
               <span className="error-label">{t('error')}</span>
               <span className="error-text">
-                {error.message}
-                {error.position !== null && <span className="error-position"> · {t('position', { n: error.position + 1 })}</span>}
+                {errorMarked ? (
+                  // The input shows where; the message need not say it.
+                  error.reason
+                ) : (
+                  <>
+                    {error.message}
+                    {error.position !== null && <span className="error-position"> · {t('position', { n: error.position + 1 })}</span>}
+                  </>
+                )}
               </span>
             </div>
           ) : (
@@ -690,7 +930,7 @@ export function App() {
                   </button>
                 )}
               </div>
-              {calculation && (forms.length > 1 || engineeringApplies(calculation, settings.mode)) && (
+              {calculation && settings.mode !== 'baseN' && (forms.length > 1 || engineeringApplies(calculation, settings.mode)) && (
                 <div className="form-row">
                   {forms.length > 1 &&
                     forms.map((form, index) => (
@@ -716,6 +956,22 @@ export function App() {
                       </button>
                     </>
                   )}
+                </div>
+              )}
+              {calculation?.forms && settings.mode === 'baseN' && (
+                <BaseForms
+                  result={calculation.result}
+                  base={settings.numberBase}
+                  forms={calculation.forms}
+                  copied={copied}
+                  onCopy={(text, marker) => void copy(text, marker)}
+                />
+              )}
+              {calculation?.bits && settings.mode === 'baseN' && <BitView view={calculation.bits} onFlip={(index) => void flip(index)} />}
+              {cutTo !== null && settings.mode === 'baseN' && (
+                <div className="domain-row warning-row">
+                  <span className="domain-label">{t('note')}</span>
+                  <span>{t('basen.cut', { width: cutTo })}</span>
                 </div>
               )}
               {calculation?.warning && (
@@ -957,7 +1213,9 @@ export function App() {
         <SettingsDialog
           settings={settings}
           error={settingsError}
+          themeError={theme.error}
           onChange={(next) => void changeSettings(next)}
+          onReloadTheme={theme.reload}
           onClose={() => {
             setSettingsOpen(false);
             editor()?.focus();

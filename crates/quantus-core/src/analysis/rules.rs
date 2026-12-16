@@ -43,6 +43,17 @@ pub enum AnalysisRule {
     Tangent,
     Normal,
     Area,
+    /// A piece of a piecewise function, or its condition.
+    Piecewise,
+    /// Continuity and differentiability where two pieces meet.
+    Continuity,
+    GlobalExtremum,
+    /// A curve through given points: its conditions and their solution.
+    Spline,
+    /// Two curves set equal.
+    Intersection,
+    /// The curve a family's points run along (Ortskurve).
+    Locus,
 }
 
 impl AnalysisRule {
@@ -83,6 +94,12 @@ impl AnalysisRule {
             AnalysisRule::Tangent => "TANGENT",
             AnalysisRule::Normal => "NORMAL",
             AnalysisRule::Area => "AREA",
+            AnalysisRule::Piecewise => "PIECEWISE",
+            AnalysisRule::Continuity => "CONTINUITY",
+            AnalysisRule::GlobalExtremum => "GLOBAL_EXTREMUM",
+            AnalysisRule::Spline => "SPLINE",
+            AnalysisRule::Intersection => "INTERSECTION",
+            AnalysisRule::Locus => "LOCUS",
         }
     }
 }

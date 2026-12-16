@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, type Asymptote, type Line, type MarkedPoint, type PlotData, type Segment } from '../api';
 import { useT } from '../i18n';
+import { ticks } from '../plot/axes';
+import { useFullscreen } from '../schematic/view';
 import { Katex } from './Katex';
 
 /** The visible part of the plane. */
@@ -11,16 +13,40 @@ interface View {
   yMax: number;
 }
 
+/** Another curve in the graph: another function, or a derivative of the analysed one. */
+export interface ExtraCurve {
+  /** Its name in the legend, as LaTeX: `g`, `f'`. */
+  label: string;
+  /** What the engine samples: the function, or a reference to one (`f'(x)`) … */
+  latex: string;
+  /** … with the functions it may use. */
+  definitions: string[];
+  /** Its colour, one of the theme's `--geometry-*` tones. */
+  tone: number;
+  /** Values for a family's parameters: this curve is one member. */
+  parameters?: Record<string, string>;
+  /** Drawn pale and left out of the legend: a neighbouring member of a family. */
+  faint?: boolean;
+}
+
 interface Props {
   /** The function as analysed; panning asks the engine for fresh segments of it. */
   latex: string;
+  /** The domain from its own field, sent with every fresh sample. */
+  domain?: string | null;
+  /** The other functions the analysed one may use, sent with every fresh sample. */
+  definitions?: string[];
+  /** For a family: the values of its parameters the curve is drawn for. */
+  parameters?: Record<string, string>;
   plot: PlotData;
   points: MarkedPoint[];
   asymptotes: Asymptote[];
   /** Tangent and normal, drawn in the accent colour. */
   lines?: Line[];
-  /** Areas to shade down to the x-axis. */
-  regions?: { segments: Segment[]; positive: boolean }[];
+  /** Areas to shade down to the x-axis, or to a lower curve. */
+  regions?: { segments: Segment[]; positive: boolean; lower?: Segment[] }[];
+  /** More curves, each sampled for the view like the analysed one. */
+  extra?: ExtraCurve[];
   /** Extra dots: the rows of a value table. */
   dots?: [number, number][];
   selected: number | null;
@@ -28,6 +54,9 @@ interface Props {
 }
 
 const ZOOM_STEP = 1.15;
+const NO_DEFINITIONS: string[] = [];
+const NO_CURVES: ExtraCurve[] = [];
+const NO_PARAMETERS: Record<string, string> = {};
 const RESAMPLE_DELAY = 120;
 /** The narrowest and widest view the wheel may zoom to. */
 const MIN_SPAN = 1e-6;
@@ -46,28 +75,15 @@ function repeats(x: number, period: number | null, min: number, max: number): nu
   return out;
 }
 
-/** 1, 2 or 5 times a power of ten, so that about `count` ticks fit into `span`. */
-function tickStep(span: number, count: number): number {
-  const raw = span / count;
-  const magnitude = 10 ** Math.floor(Math.log10(raw));
-  const unit = raw / magnitude;
-  return (unit < 1.5 ? 1 : unit < 3.5 ? 2 : unit < 7.5 ? 5 : 10) * magnitude;
-}
-
-function ticks(min: number, max: number, count: number): number[] {
-  const step = tickStep(max - min, count);
-  const out: number[] = [];
-  for (let v = Math.ceil(min / step) * step; v <= max + step * 1e-9; v += step) out.push(Math.abs(v) < step * 1e-9 ? 0 : v);
-  return out;
-}
-
 /**
  * The graph as a hand-drawn SVG (no chart library, like the circuit editor): grid, axes with
  * ticks, the curve, dashed asymptotes and the marked points. Wheel zooms around the cursor, drag
  * moves the view; each change asks the engine for segments that fit the new view.
  */
-export function FunctionPlot({ latex, plot, points, asymptotes, lines = [], regions = [], dots = [], selected, onSelect }: Props) {
+export function FunctionPlot({ latex, domain = null, definitions = NO_DEFINITIONS, parameters = NO_PARAMETERS, extra = NO_CURVES, plot, points, asymptotes, lines = [], regions = [], dots = [], selected, onSelect }: Props) {
   const { t, language } = useT();
+  /** The graph filling the window; the view and everything drawn stay as they are. */
+  const fullscreen = useFullscreen();
   const host = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 600, height: 420 });
   const initial: View = useMemo(() => ({ xMin: plot.xMin, xMax: plot.xMax, yMin: plot.yMin, yMax: plot.yMax }), [plot]);
@@ -110,14 +126,23 @@ export function FunctionPlot({ latex, plot, points, asymptotes, lines = [], regi
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+    // Full screen mounts the canvas anew in the page's body.
+  }, [fullscreen.full]);
 
-  // Fresh segments for a moved or zoomed view, once the movement pauses.
+  // The parameter values the analysis' own segments were drawn for; others need fresh ones.
+  const parameterKey = JSON.stringify(parameters);
+  const plottedFor = useRef(parameterKey);
   useEffect(() => {
-    if (view === initial) return;
+    plottedFor.current = parameterKey;
+    // Only a new analysis sets what its plot was drawn for.
+  }, [plot]);
+
+  // Fresh segments for a moved or zoomed view, or other parameter values, once the change pauses.
+  useEffect(() => {
+    if (view === initial && parameterKey === plottedFor.current) return;
     const id = ++request.current;
     const timer = window.setTimeout(() => {
-      api.sampleFunction(latex, view, Math.round(size.width)).then(
+      api.sampleFunction(latex, view, Math.round(size.width), domain, definitions, JSON.parse(parameterKey)).then(
         (sampled) => {
           if (alive.current && id === request.current) setSegments(sampled.segments);
         },
@@ -126,7 +151,32 @@ export function FunctionPlot({ latex, plot, points, asymptotes, lines = [], regi
       );
     }, RESAMPLE_DELAY);
     return () => window.clearTimeout(timer);
-  }, [latex, view, initial, size.width]);
+  }, [latex, domain, definitions, parameterKey, view, initial, size.width]);
+
+  // The extra curves for the view, all of them again whenever it or they change. A curve the
+  // engine cannot draw (a typo in its field) is left out.
+  const [extraSegments, setExtraSegments] = useState<Segment[][]>([]);
+  const extraKey = JSON.stringify(extra);
+  useEffect(() => {
+    const curves: ExtraCurve[] = JSON.parse(extraKey);
+    if (curves.length === 0) {
+      setExtraSegments([]);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void Promise.all(
+        curves.map((curve) =>
+          api.sampleFunction(curve.latex, view, Math.round(size.width), null, curve.definitions, curve.parameters ?? {}).then(
+            (sampled) => sampled.segments,
+            () => [] as Segment[],
+          ),
+        ),
+      ).then((all) => {
+        if (alive.current) setExtraSegments(all);
+      });
+    }, RESAMPLE_DELAY);
+    return () => window.clearTimeout(timer);
+  }, [extraKey, view, size.width]);
 
   const { width, height } = size;
   const sx = useCallback((x: number) => ((x - view.xMin) / (view.xMax - view.xMin)) * width, [view, width]);
@@ -164,7 +214,7 @@ export function FunctionPlot({ latex, plot, points, asymptotes, lines = [], regi
     };
     element.addEventListener('wheel', onWheel, { passive: false });
     return () => element.removeEventListener('wheel', onWheel);
-  }, []);
+  }, [fullscreen.full]);
 
   const reset = () => {
     request.current++;
@@ -225,8 +275,8 @@ export function FunctionPlot({ latex, plot, points, asymptotes, lines = [], regi
   const shown = hovered?.index ?? selected;
   const shownX = hovered?.x ?? (shown !== null ? points[shown]?.x : undefined);
 
-  return (
-    <div className="plot">
+  return fullscreen.portal(
+    <div className={fullscreen.full ? 'plot function-plot fullscreen' : 'plot function-plot'}>
       <div
         className="plot-canvas"
         ref={host}
@@ -249,13 +299,25 @@ export function FunctionPlot({ latex, plot, points, asymptotes, lines = [], regi
           ))}
           <g clipPath="url(#plot-area)">
             {regions.map((region, i) =>
-              region.segments.map((segment, j) => (
+              region.lower && region.lower.length > 0 ? (
+                // Between two curves: along the upper one and back along the lower.
                 <polygon
-                  key={`r${i}-${j}`}
+                  key={`r${i}`}
                   className={region.positive ? 'plot-region' : 'plot-region negative'}
-                  points={`${sx(segment[0][0])},${sy(0)} ${path(segment)} ${sx(segment[segment.length - 1][0])},${sy(0)}`}
+                  points={`${region.segments.map(path).join(' ')} ${region.lower
+                    .map((segment) => path([...segment].reverse()))
+                    .reverse()
+                    .join(' ')}`}
                 />
-              )),
+              ) : (
+                region.segments.map((segment, j) => (
+                  <polygon
+                    key={`r${i}-${j}`}
+                    className={region.positive ? 'plot-region' : 'plot-region negative'}
+                    points={`${sx(segment[0][0])},${sy(0)} ${path(segment)} ${sx(segment[segment.length - 1][0])},${sy(0)}`}
+                  />
+                ))
+              ),
             )}
             {view.yMin < 0 && view.yMax > 0 && <line className="plot-axis" x1={0} y1={sy(0)} x2={width} y2={sy(0)} />}
             {view.xMin < 0 && view.xMax > 0 && <line className="plot-axis" x1={sx(0)} y1={0} x2={sx(0)} y2={height} />}
@@ -263,9 +325,25 @@ export function FunctionPlot({ latex, plot, points, asymptotes, lines = [], regi
             {lines.map((line, i) => (
               <line key={`l${i}`} className="plot-line" {...straight(line)} />
             ))}
+            {extraSegments.map((curve, i) =>
+              curve.map((segment, j) => (
+                <polyline
+                  key={`x${i}-${j}`}
+                  className={extra[i]?.faint ? 'plot-curve extra faint' : 'plot-curve extra'}
+                  style={{ stroke: `var(--geometry-${extra[i]?.tone ?? 1})` }}
+                  points={path(segment)}
+                />
+              )),
+            )}
             {segments.map((segment, i) => (
               <polyline key={`s${i}`} className="plot-curve" points={path(segment)} />
             ))}
+            {/* Open ends first, so a filled end at the same place covers its hollow neighbour. */}
+            {[...plot.ends]
+              .sort((a, b) => Number(a.closed) - Number(b.closed))
+              .map((end, i) => (
+                <circle key={`e${i}`} className={end.closed ? 'plot-end closed' : 'plot-end'} cx={sx(end.x)} cy={sy(end.y)} r={3.5} />
+              ))}
             {dots.map(([x, y], i) => (
               <circle key={`d${i}`} className="plot-dot" cx={sx(x)} cy={sy(y)} r={2.5} />
             ))}
@@ -310,9 +388,40 @@ export function FunctionPlot({ latex, plot, points, asymptotes, lines = [], regi
         )}
       </div>
       <div className="plot-footer">
+        {/* The marked points as a legend; hovering one shows its coordinates in the graph, a click selects it. */}
+        <div className="plot-legend">
+          {extra.filter((curve) => !curve.faint).map((curve, i) => (
+            <span key={`c${i}`} className="legend-item legend-curve" style={{ '--point': `var(--geometry-${curve.tone})` } as React.CSSProperties}>
+              <span className="curve-swatch" />
+              <Katex latex={curve.label} />
+            </span>
+          ))}
+          {points.map((point, i) => (
+            <button
+              key={`${point.kind}|${point.x}|${point.y}`}
+              className={i === selected ? `legend-item kind-${point.kind} selected` : `legend-item kind-${point.kind}`}
+              title={t(`point.${point.kind}`)}
+              onPointerEnter={() => setHovered({ index: i, x: point.x })}
+              onPointerLeave={() => setHovered(null)}
+              onClick={() => onSelect(i === selected ? null : i)}
+            >
+              <span className="point-swatch" />
+              <Katex latex={point.name} />
+            </button>
+          ))}
+        </div>
         <span className="plot-hint">{t('plot.hint')}</span>
         <button className="copy-btn" onClick={reset}>
           {t('analysis.reset')}
+        </button>
+        <button
+          className={fullscreen.full ? 'copy-btn plot-fullscreen active' : 'copy-btn plot-fullscreen'}
+          title={t(fullscreen.full ? 'analysis.fullscreen.exit' : 'analysis.fullscreen')}
+          aria-label={t(fullscreen.full ? 'analysis.fullscreen.exit' : 'analysis.fullscreen')}
+          aria-pressed={fullscreen.full}
+          onClick={() => fullscreen.setFull(!fullscreen.full)}
+        >
+          {fullscreen.full ? '⤡' : '⤢'}
         </button>
       </div>
     </div>

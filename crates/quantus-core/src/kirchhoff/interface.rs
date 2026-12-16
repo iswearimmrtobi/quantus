@@ -25,6 +25,7 @@ use super::branches::{Kind, Member, Network, Part};
 use super::equivalent::{equivalent, Merge, MergeKind};
 use super::equations::{is_negative, with_decimal, Current, Equation, Equations};
 use super::graph::{Anchor, Edge, Graph, Point};
+use super::learner::{self, LearnerRequest, LearnerResponse};
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -35,6 +36,8 @@ pub struct KirchhoffRequest {
     /// The grid points of A and B. If set, the drawing is a resistor network and the answer is
     /// the resistance between them instead of the currents.
     pub terminals: Option<[Point; 2]>,
+    /// The learner's own arrows and loops; the response's `learner` then writes the rules in them.
+    pub learner: Option<LearnerRequest>,
 }
 
 /// A part as the electronics mode takes it, plus where its terminals sit. The node numbers `a`
@@ -72,8 +75,29 @@ pub struct KirchhoffResponse {
     pub align_block: String,
     /// Set when the equations have no single solution; the steps then end where that shows.
     pub error: Option<String>,
-    /// The resistance between A and B, for a request with `terminals`.
+    /// The resistance between A and B, for a request with `terminals`; with sources in the
+    /// circuit, the resistance with every source set to zero.
     pub equivalent: Option<EquivalentResponse>,
+    /// The source that can replace the circuit between A and B, for a request with `terminals`
+    /// and sources in the circuit (Thévenin and Norton).
+    pub source: Option<EquivalentSourceResponse>,
+    /// The rules in the learner's arrows and loops, for a request with `learner`.
+    pub learner: Option<LearnerResponse>,
+}
+
+/// What the circuit is, seen from A and B: an ideal voltage source `U_0` with `R_i` in series
+/// (Thévenin), or an ideal current source `I_k` with `R_i` in parallel (Norton).
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct EquivalentSourceResponse {
+    /// The open-circuit voltage from A to B.
+    pub voltage: ValueResponse,
+    /// The resistance between A and B with every source set to zero.
+    pub resistance: ValueResponse,
+    /// The short-circuit current, from A to B through a wire joining them: `U_0 / R_i`.
+    pub current: ValueResponse,
+    /// `U_{0} = 6\,\mathrm{V}, \quad R_{i} = …, \quad I_{k} = …`.
+    pub latex: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -192,7 +216,10 @@ pub fn kirchhoff(settings: &Settings, request: &KirchhoffRequest) -> Result<Kirc
         }
     }
     if let Some(terminals) = request.terminals {
-        return resistance_between(&edges, &parts, terminals, &calculator, &settings);
+        if parts.iter().any(|p| matches!(p.kind, Kind::VoltageSource | Kind::CurrentSource)) {
+            return equivalent_source(&edges, &parts, terminals, &calculator, &settings);
+        }
+        return resistance_between(&edges, &parts, terminals, &calculator, &settings).map(|(response, _)| response);
     }
     if parts.iter().all(|p| p.kind == Kind::Wire) {
         return Err(QuantusError::other(msg!(
@@ -287,11 +314,16 @@ pub fn kirchhoff(settings: &Settings, request: &KirchhoffRequest) -> Result<Kirc
         align_block: String::new(),
         error: None,
         equivalent: None,
+        source: None,
+        learner: None,
     };
 
+    let mut values = None;
     let shown = match &system.solution {
-        Solution::Unique(values) => {
-            let solved = Solved::new(&network, &equations, values);
+        Solution::Unique(solution) => {
+            let solved = Solved::new(&network, &equations, solution);
+            values = Some((solved.currents.clone(), solved.voltages(&parts)));
+            let values = solution;
             response.result = equations
                 .names
                 .iter()
@@ -327,34 +359,34 @@ pub fn kirchhoff(settings: &Settings, request: &KirchhoffRequest) -> Result<Kirc
         }
     };
     response.steps = shown.iter().map(StepResponse::of).collect();
+    if let Some(request) = &request.learner {
+        let solved = learner::Solved { graph: &graph, network: &network, equations: &equations, parts: &parts, edges: &edges, calculator: &calculator, values };
+        response.learner = Some(solved.respond(request)?);
+    }
     Ok(response)
 }
 
-/// The resistance between A and B of a drawing of resistors and wires.
+/// The resistance between A and B of a drawing of resistors and wires, and its value in Ω.
 fn resistance_between(
     edges: &[Edge],
     parts: &[Part],
     terminals: [Point; 2],
     calculator: &LatexCalculator,
     settings: &Settings,
-) -> Result<KirchhoffResponse> {
-    if let Some(source) = parts.iter().find(|p| matches!(p.kind, Kind::VoltageSource | Kind::CurrentSource)) {
-        let id = &source.id;
-        return Err(QuantusError::other(msg!(
-            "core.kirchhoff.interface.source_in_resistance")));
-    }
+) -> Result<(KirchhoffResponse, Value)> {
     if parts.iter().all(|p| p.kind == Kind::Wire) {
         return Err(QuantusError::other(msg!(
             "core.kirchhoff.interface.no_resistors")));
     }
     let result = equivalent(edges, parts, terminals, calculator, settings)?;
+    let value = result.value.clone();
     let shown = shown_steps(&result.steps, settings.step_detail);
     let matrix = result
         .matrix
         .iter()
         .map(|row| row.iter().map(|value| calculator.entry(value)).collect::<Result<Vec<_>>>())
         .collect::<Result<_>>()?;
-    Ok(KirchhoffResponse {
+    let response = KirchhoffResponse {
         junctions: Vec::new(),
         loops: Vec::new(),
         branches: Vec::new(),
@@ -372,7 +404,62 @@ fn resistance_between(
             resistance: known(calculator, &PhysicalQuantity::new(result.value, unit("Ω")))?,
             merges: result.merges.into_iter().map(merge_response).collect(),
         }),
-    })
+        source: None,
+        learner: None,
+    };
+    Ok((response, value))
+}
+
+/// The equivalent source between A and B of a circuit with sources: the open-circuit voltage
+/// from the circuit solved as it is, the internal resistance from the circuit with every source
+/// set to zero (a voltage source a wire, a current source open; their internal resistances
+/// stay), and the short-circuit current from the two.
+fn equivalent_source(
+    edges: &[Edge],
+    parts: &[Part],
+    terminals: [Point; 2],
+    calculator: &LatexCalculator,
+    settings: &Settings,
+) -> Result<KirchhoffResponse> {
+    let mut quiet_edges = Vec::new();
+    let mut quiet_parts = Vec::new();
+    for (edge, part) in edges.iter().zip(parts) {
+        let (kind, value) = match (part.kind, &part.internal) {
+            (Kind::VoltageSource | Kind::CurrentSource, Some(r)) => (Kind::Resistor, r.clone()),
+            (Kind::VoltageSource, None) => (Kind::Wire, Value::zero()),
+            (Kind::CurrentSource, None) => continue,
+            (kind, _) => (kind, part.value.clone()),
+        };
+        quiet_edges.push(Edge { wire: kind == Kind::Wire, ..edge.clone() });
+        quiet_parts.push(Part { kind, value, internal: None, ..part.clone() });
+    }
+    let (mut response, resistance) = resistance_between(&quiet_edges, &quiet_parts, terminals, calculator, settings)?;
+    if resistance.is_zero() {
+        return Err(QuantusError::other(msg!("core.kirchhoff.interface.source_shorted")));
+    }
+
+    let graph = Graph::build(edges)?;
+    let (network, equations, system) = orient(&graph, parts, edges, calculator, settings)?;
+    let Solution::Unique(solution) = &system.solution else {
+        return Err(QuantusError::other(msg!("core.kirchhoff.interface.underdetermined")));
+    };
+    let solved = Solved::new(&network, &equations, solution);
+    let potentials = learner::potentials(&graph, &solved.voltages(parts));
+    let node = |point: Point| graph.nodes.iter().position(|n| n.points.contains(&point));
+    let [Some(a), Some(b)] = terminals.map(node) else {
+        return Err(QuantusError::other(msg!("core.kirchhoff.interface.source_terminals_off")));
+    };
+    let voltage = potentials[a].sub(&potentials[b]);
+    let current = voltage.div(&resistance)?;
+
+    let q = |value: &Value, symbol: &str| known(calculator, &PhysicalQuantity::new(value.clone(), unit(symbol)));
+    let (voltage, resistance, current) = (q(&voltage, "V")?, q(&resistance, "Ω")?, q(&current, "A")?);
+    let shown = |v: &ValueResponse| v.result.clone().unwrap_or_default();
+    let latex = format!("U_{{0}} = {}, \\quad R_{{i}} = {}, \\quad I_{{k}} = {}", shown(&voltage), shown(&resistance), shown(&current));
+    response.steps.push(StepResponse::of(&Step::new(StepKind::Result, latex.clone())));
+    response.result.push(latex.clone());
+    response.source = Some(EquivalentSourceResponse { voltage, resistance, current, latex });
+    Ok(response)
 }
 
 fn merge_response(merge: Merge) -> MergeResponse {
@@ -435,7 +522,7 @@ fn orient(
 }
 
 /// A part of the drawing with its value in Ω, V or A, or `None` for a ground symbol.
-fn part_of(calculator: &LatexCalculator, element: &KirchhoffElement) -> Result<Option<Part>> {
+pub(crate) fn part_of(calculator: &LatexCalculator, element: &KirchhoffElement) -> Result<Option<Part>> {
     let e = &element.element;
     let id = &e.id;
     let part = |kind, value, internal| Part { id: id.clone(), kind, value, internal, reversed: element.reversed };
@@ -443,13 +530,19 @@ fn part_of(calculator: &LatexCalculator, element: &KirchhoffElement) -> Result<O
         "ground" => return Ok(None),
         "wire" => {
             let given = |text: &Option<String>| text.as_deref().is_some_and(|t| !t.trim().is_empty());
-            if given(&e.r_override) || (given(&e.material) && given(&e.length) && given(&e.area)) {
-                return Err(QuantusError::other(msg!(
-                    "core.kirchhoff.interface.wire_resistance_ignored")));
+            if !(given(&e.r_override) || (given(&e.material) && given(&e.length) && given(&e.area))) {
+                return Ok(Some(part(Kind::Wire, Value::zero(), None)));
             }
-            return Ok(Some(part(Kind::Wire, Value::zero(), None)));
+            // A line with a resistance (of its material, length, cross-section and temperature,
+            // or one given) is a resistor of the circuit.
+            let ElementKind::Wire(wire) = element_of(calculator, e)?.kind else { unreachable!("a wire is read as a wire") };
+            let (r, _) = wire.resistance()?;
+            return Ok(Some(part(Kind::Resistor, r.to(&unit("Ω"))?.value, None)));
         }
         "resistor" | "voltageSource" | "currentSource" => {}
+        "capacitor" | "inductor" | "impedance" | "acVoltageSource" | "acCurrentSource" => {
+            return Err(QuantusError::other(msg!("core.kirchhoff.interface.no_ac_parts")))
+        }
         _ => {
             return Err(QuantusError::other(msg!(
                 "core.kirchhoff.interface.part_unsupported")))
@@ -467,12 +560,19 @@ fn part_of(calculator: &LatexCalculator, element: &KirchhoffElement) -> Result<O
         Ok(v)
     };
     Ok(Some(match element_of(calculator, e)?.kind {
+        ElementKind::VoltageSource { ac: Some(_), .. }
+        | ElementKind::CurrentSource { ac: Some(_), .. }
+        | ElementKind::Capacitor { .. }
+        | ElementKind::Inductor { .. }
+        | ElementKind::Impedance { .. } => {
+            return Err(QuantusError::other(msg!("core.kirchhoff.interface.no_ac_parts")))
+        }
         ElementKind::Resistor { r } => part(Kind::Resistor, nonnegative(&r.ok_or_else(|| missing("R"))?, "Ω")?, None),
-        ElementKind::VoltageSource { u, internal_resistance } => {
+        ElementKind::VoltageSource { u, internal_resistance, .. } => {
             let internal = internal_resistance.map(|r| nonnegative(&r, "Ω")).transpose()?.filter(|r| !r.is_zero());
             part(Kind::VoltageSource, value(&u.ok_or_else(|| missing("U"))?, "V")?, internal)
         }
-        ElementKind::CurrentSource { i, internal_conductance } => {
+        ElementKind::CurrentSource { i, internal_conductance, .. } => {
             let conductance = internal_conductance.map(|g| nonnegative(&g, "S")).transpose()?.filter(|g| !g.is_zero());
             let internal = conductance.map(|g| Value::one().div(&g)).transpose()?;
             part(Kind::CurrentSource, value(&i.ok_or_else(|| missing("I"))?, "A")?, internal)
@@ -558,6 +658,18 @@ impl<'a> Solved<'a> {
         }
     }
 
+    /// Each part's voltage from `a` to `b`, V(a) − V(b).
+    fn voltages(&self, parts: &[Part]) -> Vec<Value> {
+        (0..parts.len())
+            .map(|n| match parts[n].kind {
+                Kind::Resistor => parts[n].value.mul(&self.current(n, false).unwrap_or_else(Value::zero)),
+                Kind::VoltageSource => self.part(parts, n).voltage,
+                Kind::CurrentSource => self.part(parts, n).voltage.neg(),
+                Kind::Wire => Value::zero(),
+            })
+            .collect()
+    }
+
     fn elements(&self, calculator: &LatexCalculator, parts: &[Part]) -> Result<Vec<ElementResponse>> {
         let q = |value: &Value, symbol: &str| known(calculator, &PhysicalQuantity::new(value.clone(), unit(symbol)));
         (0..parts.len())
@@ -572,6 +684,11 @@ impl<'a> Solved<'a> {
                     power: q(&voltage.mul(&current), "W")?,
                     resistance: (part.kind == Kind::Resistor).then(|| q(&part.value, "Ω")).transpose()?,
                     notes: Vec::new(),
+                    reactive: None,
+                    apparent: None,
+                    impedance: None,
+                    harmonics: Vec::new(),
+                    standard: None,
                 })
             })
             .collect()

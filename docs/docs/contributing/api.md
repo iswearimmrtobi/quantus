@@ -17,10 +17,21 @@ values) are sent as LaTeX strings and parsed by the engine, so they accept what 
 Every command that can fail returns
 
 ```json
-{ "error": "Unsupported command '\\to'. (at position 16: '\\to \\frac{m}…')", "position": 15 }
+{
+  "error": "Unsupported command '\\gets'. (at position 16: '\\gets \\frac{…')",
+  "position": 15,
+  "span": { "start": 15, "end": 20 },
+  "reason": "Unsupported command '\\gets'."
+}
 ```
 
-`position` is 0-based and set for parser errors only.
+`span` is the part of the input the error is about, as 0-based characters (Unicode code points,
+not UTF-16 units) of the LaTeX that was sent, `end` exclusive; `null` when the error is about no
+particular part. Evaluation errors have one too: `1\,\mathrm{m} + 2\,\mathrm{s}` spans the
+sum, a division by zero the denominator. `position` is the span's start (or a parser error's
+position). `reason` is `error` without the position a parser error adds, for a shell that marks
+the span in the input instead. Errors of the modes with their own language (Basis-N, Matrizen)
+have no span.
 
 ## Calculator
 
@@ -46,12 +57,25 @@ CalculationResponse {
   imaginary?: string       // the imaginary part, Imaginary mode
   unit: string
   unitLatex: string        // the unit in LaTeX, "" for a plain number
-  quantityName?: string    // "force", "velocity", …
+  quantityName?: string    // "force", "velocity", …, in the settings' language ("Kraft")
   dimension: string
   variable?: VariableResponse   // set when the input defined one
   domainRestrictions?: string[] // "x \neq 1"
   warning?: string
   forms?: { kind, latex }[]     // the result written other ways, for a form switch
+  bits?: BitView                // Basis-N: the bits of the result
+}
+
+BitView {
+  width: 8 | 16 | 32 | 64
+  signed: boolean
+  bits: string                  // '0'/'1', the most significant bit first
+  ieee?: {                      // at 32 and 64 bits: the word read as a float
+    sign: boolean, exponentBits: string, exponent?: number, mantissaBits: string,
+    class: 'normal' | 'subnormal' | 'zero' | 'infinity' | 'nan',
+    exact: string,              // LaTeX, cut after the precision with \ldots
+    typed?: string, error?: string   // after f32(…)/f64(…): the number typed, exact − typed
+  }
 }
 
 VariableResponse { key, symbol, latex, value, unit }
@@ -60,7 +84,9 @@ VariableResponse { key, symbol, latex, value, unit }
 `forms` lists the other ways to write the result, which a form switch (S⇔D on the handheld)
 steps through without another call. `kind` is `fraction`, `mixedFraction`, `recurring`,
 `decimal`, `exact` (roots and π), `primeFactors`, `rectangular`, `polar` or `sexagesimal` (degrees, minutes, seconds; for
-an angle with the angle unit on degrees). No form repeats `result` or another form.
+an angle with the angle unit on degrees); in Basis-N `dec`, `hex`, `bin`, `oct` and `bits` (the
+pattern in groups of four, `\mathtt{0000\,1111}`). No form repeats `result` or another form.
+In Basis-N a result that wrapped carries the `warning` *Overflow: the result was wrapped to n bits.*
 
 `solve_for` (SOLVE) takes an equation, an expression (solved as `= 0`) or a labelled formula
 (`F_1 = m_1 a_1`, the label then one more letter). Every letter but `variable` needs a value, from
@@ -104,7 +130,7 @@ is [`design/geometry.md`](https://github.com/iswearimmrtobi/quantus/blob/master/
 | Command | Arguments | Returns |
 |---|---|---|
 | `geometry` | `{ request: { scene: { objects[] }, task? } }` | `{ objects: { name, kind, latex, steps[], error? }[], task?: { result[], relation?, steps[], alignBlock, error? } }` |
-| `geometry_view` | `{ request: { scene, yaw, pitch, zoom, hatch } }` | `{ primitives[], objects: { name, kind }[], camera, bounds }` |
+| `geometry_view` | `{ request: { scene, yaw, pitch, zoom, hatch, task? } }` | `{ primitives[], objects: { name, kind, index, result? }[], camera, bounds }` |
 
 The objects are built in order, so a later one can name an earlier point or vector. Each is
 `{ name, kind, … }` with `kind` one of `point { at }`, `vector { value }`,
@@ -114,7 +140,8 @@ The objects are built in order, so a later one can name an earlier point or vect
 `circle { centre, radius, normal? }`, `circleCut { sphere, plane }` or `typed { latex }` (one line
 with the name in it, such as `g: X = A + \lambda \vec{u}`). A point or vector entry is an array of
 two or three LaTeX cells or one LaTeX string (`"A"`, `"B - A"`, `"(1|2|3)"`); numbers are LaTeX
-strings.
+strings. `hidden: true` builds an object, so later ones can use it, but leaves it out of the view
+and its box; it is left out of the JSON when false.
 
 ```json
 { "scene": { "objects": [
@@ -134,10 +161,21 @@ names how two objects lie (`intersecting`, `skew`, `tangent`, `inside`, …). An
 fails has its `error` and leaves the rest standing.
 
 `geometry_view` returns the scene as 2D primitives, far to near, for the shell to draw:
-`segment { from, to, depth, stroke, object? }` (`stroke` `axis`, `tick`, `object`, `hatch` or
-`hidden`), `polygon { points, depth, object }`, `marker { at, depth, object }` and
+`segment { from, to, depth, stroke, object? }` (`stroke` `axis`, `tick`, `object`, `hatch`,
+`hidden`, `result` or `guide`), `polygon { points, depth, object }`, `marker { at, depth, object }` and
 `label { at, depth, text, object? }`, in coordinates where the box fits the unit circle. `object`
-is an index into `objects`. `yaw` and `pitch` are in radians; `zoom` 1 shows the whole box.
+is an index into `objects`, the objects drawn; each has `index`, its place in the scene (hidden
+objects and those that failed are counted), which also gives its colour. `yaw` and `pitch` are in radians; `zoom` 1 shows the whole box.
+
+With a `task`, its answer is drawn on top of the scene: the segment of a distance (labelled
+`d = 3` or `d ≈ 3.46`), the foot of a perpendicular, an image or a midpoint with a dashed helper
+line, the points, line or circle two objects meet in, the rays and arc of an angle (`φ ≈ …`) and a
+tangent. Its figures follow the scene's objects in `objects`, with `result: true`, their label as
+`name`, the kinds `point`, `segment`, `line`, `plane`, `circle` or `angle` and an `index` past the
+scene's end; their primitives carry `result: true` too, their lines the stroke `result` (or
+`guide` for a dashed helper line). They are sorted after the scene's, and the box takes them in.
+A task that fails, or one with nothing to draw (`convert`, `measure`, `evaluate`), draws nothing.
+`result` is left out of the JSON when false.
 
 ## Sessions
 
@@ -191,13 +229,13 @@ RemoteRequest {
   settings?: Settings      // the caller's settings for this call
   session?: SessionFile    // the caller's session to compute in
 }
-RemoteResponse { version: 1, id, result?: any, error?: { error, position? }, session?: SessionFile }
+RemoteResponse { version: 1, id, result?: any, error?: { error, position?, span?, reason? }, session?: SessionFile }
 ```
 
 The methods are `evaluate`, `defineVariable`, `freeVariables`, `calc`, `solveFor`,
 `listVariables`, `history`, `engineering`, `analyze`, `sampleFunction`, `tangent`, `area`,
 `valueTable`, `linearSystem`, `kirchhoff`, `solveCircuit`, `statistics`, `distribution`,
-`constants`, `conversionUnits`, `searchLibrary`, `getSettings` and `ping`. With a `session` or `settings` the call
+`constants`, `conversionUnits`, `searchLibrary`, `libraryIndex`, `getSettings` and `ping`. With a `session` or `settings` the call
 runs on its own engine, not on the listener's, and the response carries the session as it is
 afterwards (its new history entry, variables and Ans), for the caller to keep. A request of a
 newer version is refused.
@@ -243,6 +281,7 @@ The electronics mode that uses these commands is not in the app yet; the command
 | Command | Arguments | Returns |
 |---|---|---|
 | `solve_circuit` | `{ request: CircuitRequest }` | `CircuitResponse` |
+| `sweep_circuit` | `{ request: SweepRequest }` | `SweepResponse`, the frequency response |
 | `load_circuit` | `{ path }` | the circuit file as JSON |
 | `save_circuit` | `{ path, circuit }` | nothing |
 
@@ -267,6 +306,30 @@ Each value is
 { status: 'known' | 'relative' | 'unknown', result?, value?, unit?, source?, text? }
 ```
 
+A given resistance, capacitance or inductance also gets `standard: { e12, e24, e96 }`, each
+`{ value, deviation }`: the nearest value of that E series and standard / given − 1 in `%`.
+
+### Frequency response
+
+```ts
+SweepRequest {
+  circuit: CircuitRequest
+  input: string                    // an AC source; it drives alone at 1 V ∠ 0°
+  output: { kind: 'nodeVoltage' | 'voltage' | 'current', node?, element? }
+  from: string, to: string         // as typed: "10Hz", "1MHz", or a plain number in Hz
+  perDecade: number                // 1 to 200
+}
+SweepResponse {
+  frequency: number[], magnitude: number[], phase: number[]   // Hz, dB, degrees (unwrapped)
+  marks: { kind: 'cutoff' | 'resonance', frequency, magnitude, phase }[]
+  quality: Value | null, bandwidth: Value | null
+}
+```
+
+The curve is f64 on a logarithmic grid; each mark is solved again exactly at the circuit's
+`precision`. A cutoff is where |H| crosses its maximum over the range minus 3,0103 dB; `quality`
+and `bandwidth` are given for one resonance with a cutoff on each side.
+
 ### Reverse solving
 
 `reverse` asks for the one missing parameter that makes a measure reach a value:
@@ -280,9 +343,12 @@ Each value is
 ```
 
 `parameter`: `resistance`, `length`, `area`, `voltage`, `current`, `power`,
-`totalResistance`, `position`. `measure.kind`: `nodeVoltage` (with `node`), `voltage`, `current`,
-`power` (with `element`), `relativeDrop` (with `elements` and `source`). The answer comes back in
-`reverse.value`, and the other values are those with it.
+`totalResistance`, `position`, `capacitance`, `inductance`, `frequency` (of an AC source).
+`measure.kind`: `nodeVoltage` (with `node`), `voltage`, `current`, `power` (with `element`),
+`relativeDrop` (with `elements` and `source`). The answer comes back in `reverse.value`, and the
+other values are those with it. In a circuit with a frequency above 0 Hz a voltage or current
+target is met by its RMS magnitude (the total over all frequencies when there are several), and a
+relative drop adds the phasors of its parts first.
 
 ## Settings and info
 
@@ -290,7 +356,8 @@ Each value is
 |---|---|---|
 | `constants` | none | `{ category, name, constants: { key, latex, name, value }[] }[]`, the physical constants by category in the user's language |
 | `conversion_units` | none | `{ name, units: { latex, name }[] }[]`, the units a conversion `▶` can aim at, by the Casio's categories, as LaTeX with their names in the user's language |
-| `search_library` | `{ query, limit? }` | `{ kind: "constant" \| "unit", latex, name, detail }[]`, the constants and units that fit `query` best first (at most `limit`, 8 by default): by symbol, name in the user's language or English, word start, or a start with a typo or two; `detail` is a constant's value or a unit's category |
+| `search_library` | `{ query, limit? }` | `{ kind: "constant" \| "unit" \| "function" \| "prefix", latex, name, detail }[]`, the constants, units, functions and metric prefixes that fit `query` best first (at most `limit`, 8 by default): by symbol, name in the user's language or English or an alias, word start, or a start with a typo or two; `detail` is a constant's value, a prefix's power of ten or a unit's or function's category; a function's `latex` has empty slots (`\sin()`) |
+| `library_index` | – | `{ hit, names, symbols }[]`: everything `search_library` looks through, with the names and symbols it is found by, for a shell that ranks it with entries of its own (the handheld's CATALOG, through `quantus-search`) |
 | `get_settings` | none | `Settings`, see [Settings](../reference/settings.md) for the keys |
 | `set_settings` | `{ settings }` | the saved `Settings` |
 | `engine_info` | none | `{ application, precision }` |
