@@ -50,6 +50,10 @@ jobs:
         working-directory: desktop
         run: npm run typecheck
 
+      - name: Vitest
+        working-directory: desktop
+        run: npm test
+
       - name: Bundle
         if: inputs.bundle || github.event_name == 'pull_request'
         working-directory: desktop
