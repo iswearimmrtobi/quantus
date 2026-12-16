@@ -144,9 +144,11 @@ fn a_periodic_sketch_marks_every_extremum_in_the_window() {
 }
 
 #[test]
-fn a_sketch_of_two_variables_says_why_not() {
+fn a_second_letter_is_a_parameter_and_an_equation_says_why_not() {
     let mut engine = Engine::default();
-    assert!(engine.solve(&Settings::default(), &Request::Analysis { f: "x+y".into() }).is_err());
+    // `y` is the parameter of a family, as `a` in `x^2 + a`.
+    assert!(engine.solve(&Settings::default(), &Request::Analysis { f: "x+y".into() }).is_ok());
+    assert!(engine.solve(&Settings::default(), &Request::Analysis { f: "x^2 = 4".into() }).is_err());
 }
 
 fn task(reply: Reply) -> quantus_ui::backend::Task {
