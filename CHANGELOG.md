@@ -158,8 +158,10 @@ Android build, and apps and games on the handheld.
   halfway, with equal stubs at both ends, or between a sideways and an upright one once, as an L; one drawn into the open is one wire with a corner instead
   of two. The wires on a part's terminals follow it when it is moved, nudged or turned, and two
   wires that meet end to end with nothing else there become one (in Electronics only ideal
-  wires). Circuit files keep the corners as `bends`. A part is connected by drawing wires, not by
-  moving it: moved, nudged or turned onto a wire it did not touch, it stays where it was.
+  wires). Circuit files keep the corners as `bends`. A part moved, nudged or turned with a pin onto
+  the end of a wire is joined to it, so it can be set between the open ends of two wires; with a
+  pin in the middle or on a corner of a wire it did not touch, or both pins on one wire, it stays
+  where it was, so that it is not joined to a wire it is only dragged across.
 - Desktop, circuit editors: component frames. **Frame around selection** in the palette draws a
   dashed, rounded frame around the chosen parts that together model one real thing, such as a
   battery's source and inner resistance; its terminals A, B, … are where wires leave it. A click on

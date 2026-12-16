@@ -182,7 +182,7 @@ export function useSchematicEditing<E extends Placeable>({ elements, onChange, c
       from: toGrid(event),
       origins: new Map(elements.filter((e) => group.includes(e.id)).map((e) => [e.id, e])),
       attached: attachments(elements, new Set(group), pins),
-      contacts: wireContacts(elements, new Set(group), pins),
+      contacts: wireContacts(elements, new Set(group), pins, true),
       moved: false,
       time: event.timeStamp,
     });

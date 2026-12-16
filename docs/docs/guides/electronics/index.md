@@ -39,9 +39,10 @@ standing, it turns once). A wire leaves a terminal outward or sideways, never ba
 part, and never runs along another wire (crossing one is fine): where the usual shape would, it
 takes a way round, and where there is none it turns red and is not drawn. Two ideal wires that meet end
 to end with nothing else there become one, and the wires on a part's terminals go with it when
-you move or turn it. A part is connected by drawing wires, not by moving it onto one: dragged
-over a wire, or where its wires would find no clear way, it waits at its last free spot until
-they are clear again. <kbd>Space</kbd> or <kbd>R</kbd> rotates the selection, <kbd>Shift</kbd>+<kbd>R</kbd> turns a
+you move or turn it. A part can be set with its terminals on the free ends of wires, which joins
+them; it is not joined by being dragged across a wire: with a terminal in the middle or on the
+corner of a wire, with both terminals on one wire, or where its wires would find no clear way, it
+waits at its last free spot until they are clear again. <kbd>Space</kbd> or <kbd>R</kbd> rotates the selection, <kbd>Shift</kbd>+<kbd>R</kbd> turns a
 resistor by 45° (its terminals then sit on the grid two steps across and two down from its
 middle), and <kbd>Del</kbd> deletes it; dragging on empty canvas selects several parts.
 <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes a change and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> makes it again

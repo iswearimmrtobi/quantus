@@ -40,28 +40,36 @@ export function attachments<E extends Placeable>(elements: E[], moving: Set<stri
 }
 
 /**
- * Which pins of the parts in `moving` touch which wires not in `moving`, at an end, a corner or in
- * the middle, as `part:pin|wire`. A part is connected by drawing wires, never by being moved onto
- * one: see `touchesNewWire`.
+ * Which pins of the parts in `moving` touch which wires not in `moving` in a way that joins them
+ * by moving, as `part:pin|wire`: on a corner or in the middle of a wire, or with two pins of one
+ * part on the same wire (which would short it). A pin set on a wire's end is placed there on
+ * purpose and counts as drawn; one dragged across a wire's middle is not. With `all`, every pin
+ * on a wire counts, at its ends too: what the parts touched before a move. See `touchesNewWire`.
  */
-export function wireContacts<E extends Placeable>(elements: E[], moving: Set<string>, pins: (e: E) => Point[]): Set<string> {
+export function wireContacts<E extends Placeable>(elements: E[], moving: Set<string>, pins: (e: E) => Point[], all = false): Set<string> {
   const wires = elements.filter((e) => e.kind === 'wire' && !moving.has(e.id)).map((wire) => ({ id: wire.id, path: wirePoints(wire) }));
   const contacts = new Set<string>();
   for (const part of elements) {
     if (part.kind === 'wire' || !moving.has(part.id)) continue;
+    const onEnds = new Map<string, number[]>();
     pins(part).forEach((point, pin) => {
       const key = pointKey(point);
       for (const { id, path } of wires) {
-        if (key === pointKey(path[0]) || key === pointKey(path[path.length - 1]) || onPath(path, point)) contacts.add(`${part.id}:${pin}|${id}`);
+        if (onPath(path, point)) contacts.add(`${part.id}:${pin}|${id}`);
+        else if (key === pointKey(path[0]) || key === pointKey(path[path.length - 1])) onEnds.set(id, [...(onEnds.get(id) ?? []), pin]);
       }
     });
+    for (const [id, on] of onEnds) {
+      const inMiddle = [...contacts].some((c) => c.startsWith(`${part.id}:`) && c.endsWith(`|${id}`));
+      if (all || on.length > 1 || inMiddle) for (const pin of on) contacts.add(`${part.id}:${pin}|${id}`);
+    }
   }
   return contacts;
 }
 
 /** Whether moving or turning the parts of `moving` from `before` to `after` puts a pin on a wire it did not touch. */
 export function touchesNewWire<E extends Placeable>(before: E[], after: E[], moving: Set<string>, pins: (e: E) => Point[]): boolean {
-  const had = wireContacts(before, moving, pins);
+  const had = wireContacts(before, moving, pins, true);
   return [...wireContacts(after, moving, pins)].some((contact) => !had.has(contact));
 }
 

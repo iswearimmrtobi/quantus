@@ -3,7 +3,7 @@ import { ends, idealPaths, isIdealWire, toKirchhoffRequest, type EditorElement }
 import { pasteInto } from './clipboard';
 import { drawnPath, longestPiece, movedBy, onPath, rotatedQuarter, route, simplify, wirePoints, withPath, type Point } from './geometry';
 import { joinPoints } from './nets';
-import { attachments, followed, mergedWires, pulledEnd, insertedIntoWire, rerouted, splitWireAt, touchesNewWire } from './wiring';
+import { attachments, faultsAdded, followed, mergedWires, pulledEnd, insertedIntoWire, rerouted, splitWireAt, touchesNewWire } from './wiring';
 
 const p = (x: number, y: number): Point => ({ x, y });
 const resistor = (id: string, x: number, y: number, rotation = 0): EditorElement => ({ id, kind: 'resistor', x, y, rotation });
@@ -138,9 +138,8 @@ describe('moving a part onto a wire', () => {
   const lone = wire('W9', p(200, -40), p(200, 40), p(280, 40));
   const move = (dx: number, dy: number) => movedBy([r1, w1, lone], new Map([['R1', r1]]), dx, dy);
 
-  it('touches a new wire with a pin on its end, its middle or a corner', () => {
-    // R1's b pin lands on W9's start, then its middle, then its corner.
-    expect(touchesNewWire([r1, w1, lone], move(160, -40), new Set(['R1']), ends)).toBe(true);
+  it('touches a new wire with a pin in its middle or on a corner', () => {
+    // R1's b pin lands in W9's middle, then on its corner.
     expect(touchesNewWire([r1, w1, lone], move(160, 0), new Set(['R1']), ends)).toBe(true);
     expect(touchesNewWire([r1, w1, lone], move(160, 40), new Set(['R1']), ends)).toBe(true);
   });
@@ -148,6 +147,27 @@ describe('moving a part onto a wire', () => {
     expect(touchesNewWire([r1, w1, lone], move(0, -80), new Set(['R1']), ends)).toBe(false);
     // Along W1, which R1's pin touched before.
     expect(touchesNewWire([r1, w1, lone], move(40, 0), new Set(['R1']), ends)).toBe(false);
+  });
+  it('sets a pin on a wire end: that is placed, not dragged across', () => {
+    // R1's b pin lands on W9's start.
+    expect(touchesNewWire([r1, w1, lone], move(160, -40), new Set(['R1']), ends)).toBe(false);
+  });
+  it('sets a part between the open ends of two wires', () => {
+    // As drawn: R2 one step above the ends of W1 and W2, moved down onto them.
+    const r2 = resistor('R2', 260, 240);
+    const left = wire('W1', p(20, 280), p(20, 260), p(220, 260));
+    const right = wire('W2', p(300, 260), p(300, 360), p(20, 360));
+    const elements = [left, right, r2];
+    const moved = movedBy(elements, new Map([['R2', r2]]), 0, 20);
+    expect(touchesNewWire(elements, moved, new Set(['R2']), ends)).toBe(false);
+    // Nor does either wire then run back into R2.
+    expect(faultsAdded(elements, moved, ends)).toBe(false);
+  });
+  it('does not set both pins of a part on the ends of one wire, which would short it', () => {
+    const loop = wire('W5', p(120, 100), p(120, 140), p(200, 140), p(200, 100));
+    const elements = [r1, loop];
+    const moved = movedBy(elements, new Map([['R1', r1]]), 160, 100);
+    expect(touchesNewWire(elements, moved, new Set(['R1']), ends)).toBe(true);
   });
 });
 
