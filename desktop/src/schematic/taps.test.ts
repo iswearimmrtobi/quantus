@@ -66,6 +66,13 @@ describe('taps', () => {
     // A finger's radius reaches the wire.
     expect(hit(40, 20, 22)).toMatchObject({ kind: 'wire', element: { id: 'W1' } });
   });
+
+  it('lets a finger beside a part grab it, as the editor does for a press on empty canvas', () => {
+    const grabbed = new Set<TapKind>(['part', 'wire']);
+    // 15 px right of R1's body (x −7…7): missed by the mouse's radius, reached by a finger's.
+    expect(hit(22, 40, 8, grabbed)).toBeNull();
+    expect(hit(22, 40, 22, grabbed)).toMatchObject({ kind: 'part', element: { id: 'R1' } });
+  });
 });
 
 describe('inLasso', () => {

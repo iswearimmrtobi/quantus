@@ -132,6 +132,8 @@ export interface Taps<E> {
 const TAP_RADIUS = { touch: 22, pointer: 8 };
 /** What the pen's eraser end deletes. */
 const ERASED: ReadonlySet<TapKind> = new Set(['part', 'wire']);
+/** What a finger beside it grabs: a part or a wire. */
+const GRABBED = ERASED;
 
 /** The editor's controls that can be left out. */
 export interface EditorChrome {
@@ -703,6 +705,15 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
             }}
             onPointerDown={(event) => {
               setFrameInspected(null);
+              // A finger lands beside a thin part more often than on it: one near enough grabs it
+              // as a press on the part would, instead of moving the canvas.
+              if (!readOnly && event.pointerType === 'touch' && event.button === 0) {
+                const near = tapTarget(kit, drawn, [], canvasView.toDrawing(event), TAP_RADIUS.touch / view.zoom, GRABBED);
+                if (near && (near.kind === 'part' || near.kind === 'wire')) {
+                  editing.startMove(event, near.element);
+                  return;
+                }
+              }
               // Read-only, the drawing may only be moved (not when fitted) and tapped, never chosen.
               if (!readOnly) editing.startCanvas(event);
               else if (tapping && event.button === 0) {
