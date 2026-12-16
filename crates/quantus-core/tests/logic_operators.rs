@@ -321,11 +321,16 @@ fn a_chain_of_nand_or_nor_asks_for_brackets() {
 }
 
 #[test]
-fn implication_and_other_commands_are_not_logic_operators() {
-    for command in ["to", "rightarrow", "Rightarrow", "implies", "leftarrow", "gets", "iff", "sin", "neq"] {
+fn other_arrows_and_commands_are_not_logic_operators() {
+    // The implication's spellings are read as it, ¬A ∨ B.
+    let implication = parse_expr(r"\lnot A \lor B").unwrap();
+    for typed in [r"A \to B", r"A \rightarrow B", r"A \Rightarrow B", r"A \implies B", "A → B", "A ⇒ B"] {
+        assert_eq!(parse_expr(typed).unwrap(), implication, "{typed}");
+    }
+    for command in ["leftarrow", "gets", "iff", "sin", "neq"] {
         assert_eq!(error(&format!(r"A \{command} B")), format!(r"\{command} is not a logic operator."));
     }
-    for sign in ['⇒', '→', '≠', '?'] {
+    for sign in ['≠', '?'] {
         assert_eq!(error(&format!("A {sign} B")), format!("'{sign}' is not part of a logic expression."));
     }
     assert_eq!(error("A + 2"), "2 is not a logic value: only 0 and 1 are.");
