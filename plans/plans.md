@@ -7,8 +7,6 @@ Open work, most important first. Remove an item once it is done; git keeps the h
 
 Stabilise and ship what is on `dev`: a full CI run, known bugs, docs, licences, a manual run,
 then the release. Checklist in [release-0.3.0.md](release-0.3.0.md).
-Quality-of-life fixes asked for before it (symbols, zoom, wiring rules, touch panning on Linux):
-[qol-0.3.md](qol-0.3.md).
 
 ## 1. Make nested integrals fast (0.4)
 
