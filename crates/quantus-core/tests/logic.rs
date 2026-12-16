@@ -1574,7 +1574,7 @@ fn an_expression_is_drawn_gate_by_gate_as_written() {
     circuit.add_expr("f", &names("A B C"), &expr).unwrap();
     let netlist = circuit.netlist();
     assert_eq!(gate_types(&netlist), [GateType::And, GateType::Or, GateType::Not, GateType::Or]);
-    assert_eq!(netlist.check().unwrap().expr(0).latex(Notation::Logic), r"A \land B \lor \lnot (A \lor C)");
+    assert_eq!(netlist.check().unwrap().expr(0).latex(Notation::Logic), r"A \land B \lor \overline{A \lor C}");
 }
 
 #[test]
