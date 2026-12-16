@@ -159,6 +159,14 @@ cd desktop && INK_TUNE=1 npx vitest run src/capture/tune.test.ts --pool=forks --
 (10). It prints the changes it found and the scores before and after; take into `params.ts` only
 what holds on the writers it was not tuned on.
 
+## Touch and pointer recordings
+
+On a device that pans, pinches or draws wrongly, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F12</kbd> in a
+circuit editor starts recording every pointer and touch event the canvas gets, with the editor's
+drag, the pointers it holds and the view at each one; pressed again, it saves them as
+`quantus-pointer-log.json` (`desktop/src/schematic/pointerLog.ts`). A replay of such a file makes a
+regression test for the gestures.
+
 ## Before committing
 
 ```sh

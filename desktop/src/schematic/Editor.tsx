@@ -24,6 +24,7 @@ import { FrameInspector } from './FrameInspector';
 import { FrameMarks } from './FrameMarks';
 import { facesOf, sameTarget, tapTarget, type Face, type TapKind, type TapTarget } from './taps';
 import { mergedWires } from './wiring';
+import { isPointerLogKey, logEvent, LOGGED_EVENTS, togglePointerLog } from './pointerLog';
 import { GridBackground, useCanvasSize, useCanvasView, useFitOnRequest, useFullscreen, viewTransform, ZoomControls, type Fullscreen } from './view';
 
 /** What the inspector of the chosen part can do. */
@@ -396,6 +397,25 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
     window.addEventListener('quantus-pointer-tool', changed);
     return () => window.removeEventListener('quantus-pointer-tool', changed);
   }, []);
+  /** What the pointer recorder notes of the editor with each event (`pointerLog.ts`). */
+  const logState = useRef(() => ({}) as Record<string, unknown>);
+  logState.current = () => ({ drag: drag?.type ?? null, pointers: [...pointers.current.keys()], dragPointer: dragPointer.current, view: { ...view } });
+  useEffect(() => {
+    const element = canvas.current;
+    if (!element) return;
+    const note = (event: Event) => logEvent(event, () => logState.current());
+    for (const type of LOGGED_EVENTS) element.addEventListener(type, note, { capture: true, passive: true });
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (!isPointerLogKey(event)) return;
+      event.preventDefault();
+      void togglePointerLog().then((done) => setFlash({ key: done === 'started' ? 'schematic.pointerLog.started' : done === 'saved' ? 'schematic.pointerLog.saved' : 'schematic.pointerLog.empty' }));
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      for (const type of LOGGED_EVENTS) element.removeEventListener(type, note, { capture: true });
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [fullscreen.full]);
   /** The ids the eraser deleted since it went down; each removal takes all of them, so none comes back. */
   const erased = useRef(new Set<string>());
   /** Deletes the part, wire or note under the eraser; all of one press make one step of the history. */
