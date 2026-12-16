@@ -129,6 +129,8 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   value shows the nearest value of the E12, E24 or E96 series and how far it is off, e.g.
   4,7 kΩ (−2,1 %) for 4,8 kΩ in E24; the series is chosen in the row. Nearness is by ratio, as the
   series are spaced.
+- Docs: the guide *Drawing with a pen*: what the pen does, the parts, marks, wires and labels it
+  reads, and what stays a note; the touch gestures on the shortcuts page.
 - Docs: the guide *AC circuits* covers the Bode plot and its marks (with RC, RL and RLC examples),
   the phasor diagram, standard values and reverse solving in AC circuits; the API page has
   `sweep_circuit` and the new reverse parameters.

@@ -93,6 +93,17 @@ Electronics, Kirchhoff and Logic share one editor. These keys work while its can
 | <kbd>Home</kbd> or <kbd>0</kbd> | Show the whole drawing |
 | <kbd>+</kbd> / <kbd>-</kbd> | Zoom in / out |
 
+By touch, in every circuit editor:
+
+| Gesture | Action |
+|---|---|
+| One finger on a part, pin or wire | What the left mouse button does: move, draw a wire, pull an end |
+| One finger on empty canvas | Move the canvas; a tap clears the choice |
+| One finger held still on empty canvas | Draw a selection rectangle |
+| Two fingers | Move and zoom the canvas |
+
+The pen's gestures are in [Drawing with a pen](../guides/hand-drawing.md#what-the-pen-does).
+
 ## In the dialogs
 
 | Where | Key | Action |

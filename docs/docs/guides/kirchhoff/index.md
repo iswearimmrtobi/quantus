@@ -101,5 +101,6 @@ See [Settings](../../reference/settings.md).
 
 - [The working](working.md): junction and loop rules, the matrix and the currents
 - [Resistance between two points](resistance.md)
+- [Drawing with a pen](../hand-drawing.md): parts, wires and values drawn and written by hand
 - [Linear systems](../linear-systems/solution.md#the-steps): the Gauss steps in detail
 - [Working and output](../../basics/working-and-output.md)

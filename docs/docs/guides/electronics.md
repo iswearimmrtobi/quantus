@@ -180,5 +180,6 @@ See [Settings](../reference/settings.md).
 ## See also
 
 - [AC circuits](ac-circuits.md): capacitors, inductors, AC sources, several frequencies
+- [Drawing with a pen](hand-drawing.md): parts, wires and values drawn and written by hand
 - [Kirchhoff](kirchhoff/index.md): the same kind of circuit worked out with the junction and loop rules
 - [Units and quantities](physics/index.md)

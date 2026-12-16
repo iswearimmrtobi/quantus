@@ -25,11 +25,11 @@ nested-integral speed-up go to 0.4.
 
 ## 3. Docs
 
-- [ ] `docs/docs/guides/hand-drawing.md` (new, short): what the pen does (tap, hold, loop, eraser
+- [x] `docs/docs/guides/hand-drawing.md` (new, short): what the pen does (tap, hold, loop, eraser
   end, scribbling), the parts and marks it reads, labels and values, what stays a note and why,
   tips (part first, then its leads). Linked from `electronics.md` and `kirchhoff/index.md`.
 - [ ] `reference/themes.md` lists the 21 new themes.
-- [ ] `reference/shortcuts.md`: the touch and pen gestures.
+- [x] `reference/shortcuts.md`: the touch and pen gestures.
 - [ ] The guides of Basis-N, Logic and AC circuits against the changelog.
 - [ ] The site builds without broken links (`npm run build` in `docs/`).
 
