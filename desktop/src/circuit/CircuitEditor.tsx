@@ -64,6 +64,8 @@ interface Props {
   hide?: EditorChrome & { shown?: boolean };
   /** The whole drawing always shown, at the canvas's width (a figure on a page). */
   fitted?: boolean;
+  /** Fitted until zoomed: shown whole whenever the drawing or its labels move, until the user zooms or moves it. */
+  follow?: boolean;
   /** Nothing can be changed. */
   readOnly?: boolean;
   /**
@@ -127,6 +129,7 @@ export function CircuitEditor({
   fitKey,
   hide,
   fitted,
+  follow,
   readOnly,
   ink = true,
   frames,
@@ -234,6 +237,7 @@ export function CircuitEditor({
       status={{ note: failure ?? note, error: Boolean(failure) }}
       hide={hide}
       fitted={fitted}
+      follow={follow}
       readOnly={readOnly}
       frames={frames}
       onFramesChange={onFramesChange}

@@ -35,7 +35,19 @@ export function zoomedAbout(v: View, factor: number, at: Point): View {
  * so this one is native.
  */
 export function useCanvasView(canvas: RefObject<SVGSVGElement | null>, wheel = true) {
-  const [view, setView] = useState<View>(HOME);
+  const [view, setShown] = useState<View>(HOME);
+  /** Whether the view was zoomed or moved since it was last fitted (or set to its start). */
+  const moved = useRef(false);
+  /** The view zoomed or moved, by the user. */
+  const setView: typeof setShown = (next) => {
+    moved.current = true;
+    setShown(next);
+  };
+  /** The start view, as the drawing's own; not a move of the user's. */
+  const home = () => {
+    moved.current = false;
+    setShown(HOME);
+  };
 
   // Without `wheel` (a figure on a page) the wheel scrolls the page, not the drawing.
   useEffect(() => {
@@ -86,10 +98,11 @@ export function useCanvasView(canvas: RefObject<SVGSVGElement | null>, wheel = t
     const { width, height } = svg.getBoundingClientRect();
     if (!width || !height) return;
     const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.min((width - 2 * margin) / Math.max(box.w, 1), (height - 2 * margin) / Math.max(box.h, 1), 1.5)));
-    setView({ zoom, x: width / 2 - (box.x + box.w / 2) * zoom, y: height / 2 - (box.y + box.h / 2) * zoom });
+    moved.current = false;
+    setShown({ zoom, x: width / 2 - (box.x + box.w / 2) * zoom, y: height / 2 - (box.y + box.h / 2) * zoom });
   };
 
-  return { view, setView, toDrawing, toGrid, fit, zoomBy };
+  return { view, setView, toDrawing, toGrid, fit, zoomBy, home, moved };
 }
 
 /** The canvas's size in px, following it as its container grows or shrinks. */

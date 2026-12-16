@@ -407,6 +407,9 @@ and the versions follow [Semantic Versioning](https://semver.org/).
 - Limits can have complex values in Imaginary mode: `\lim_{x\to\infty}\sqrt[x]{i}` is 1.
 - In Imaginary mode an even root of a negative number is the principal root:
   `\sqrt[4]{-16}` is `√2 + √2 i`.
+- Circuit editor, embedded: "fitted until zoomed" (`follow`): the drawing is shown whole again
+  whenever it, its labels or the canvas change, until the user zooms or moves it; "Fit" follows
+  again.
 
 ### Fixed
 

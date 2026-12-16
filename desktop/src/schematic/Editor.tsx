@@ -24,7 +24,7 @@ import { FrameInspector } from './FrameInspector';
 import { FrameMarks } from './FrameMarks';
 import { facesOf, sameTarget, tapTarget, type Face, type TapKind, type TapTarget } from './taps';
 import { mergedWires } from './wiring';
-import { GridBackground, HOME, useCanvasSize, useCanvasView, useFitOnRequest, useFullscreen, viewTransform, ZoomControls, type Fullscreen } from './view';
+import { GridBackground, useCanvasSize, useCanvasView, useFitOnRequest, useFullscreen, viewTransform, ZoomControls, type Fullscreen } from './view';
 
 /** What the inspector of the chosen part can do. */
 export interface InspectorActions<E> {
@@ -92,6 +92,12 @@ export interface SchematicEditorProps<E extends Placeable, K extends string, S> 
    * wheel scrolls the page then, not the drawing.
    */
   fitted?: boolean;
+  /**
+   * Fitted until zoomed: the whole drawing is shown, fitted again whenever it, its labels or the
+   * canvas change, until the user zooms or moves it. "Fit" (or a new `fitKey`) shows it whole and
+   * follows again. Unlike `fitted`, the wheel, pinch and drag still zoom and move it.
+   */
+  follow?: boolean;
   /** Nothing can be changed: no dragging, drawing, deleting or pasting, and no inspector. */
   readOnly?: boolean;
   /** Component frames around groups of parts, drawn with the drawing (not with a preview). */
@@ -159,12 +165,12 @@ const FIT_MARGIN = 30;
  * the parts are comes from the mode's `kit`; what is computed from them, from the mode.
  */
 export function SchematicEditor<E extends Placeable, K extends string, S>(props: SchematicEditorProps<E, K, S>) {
-  const { kit, elements, onChange, labels, reserved, overlay, preview, partClass, wireClass, partState, onTap, fitKey = 0, hide = {}, fitted = false, readOnly = false } = props;
+  const { kit, elements, onChange, labels, reserved, overlay, preview, partClass, wireClass, partState, onTap, fitKey = 0, hide = {}, fitted = false, follow = false, readOnly = false } = props;
   const { t } = useT();
   const canvas = useRef<SVGSVGElement>(null);
   const canvasView = useCanvasView(canvas, !fitted);
-  const canvasSize = useCanvasSize(canvas, fitted);
-  const { view, setView, toGrid } = canvasView;
+  const canvasSize = useCanvasSize(canvas, fitted || follow);
+  const { view, toGrid } = canvasView;
   const history = useHistory(elements, onChange, fitKey);
   /** Whether this editor takes ink: its kit reads it, and the drawing can be changed. */
   const inkOn = !!kit.ink && !readOnly && !preview;
@@ -472,7 +478,7 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
   /** The whole drawing with its labels. */
   const extent = boundsOf([...obstacles, ...placements.values(), ...frameLayout.map((f) => f.rect)]);
   /** Shows the whole drawing with its labels; the start view without one. */
-  const fitAll = () => (drawn.length || frameLayout.length ? canvasView.fit(extent, FIT_MARGIN) : setView(HOME));
+  const fitAll = () => (drawn.length || frameLayout.length ? canvasView.fit(extent, FIT_MARGIN) : canvasView.home());
   useFitOnRequest(
     canvas,
     fitKey,
@@ -480,10 +486,12 @@ export function SchematicEditor<E extends Placeable, K extends string, S>(props:
     fitAll,
     placements,
   );
-  // Fitted, the drawing follows the canvas's size and its own.
+  // Fitted, the drawing follows the canvas's size and its own; following, until the user zooms
+  // or moves it, and not while a drag is on (it is fitted once the drag ends).
+  const following = fitted || (follow && !canvasView.moved.current && drag === null);
   useEffect(() => {
-    if (fitted && canvasSize.width && shownLabels.every((label) => sizes.has(label.id))) fitAll();
-  }, [fitted, canvasSize, obstacles, placements]);
+    if (following && canvasSize.width && shownLabels.every((label) => sizes.has(label.id))) fitAll();
+  }, [following, canvasSize, obstacles, placements]);
 
   const add = (kind: K, at?: ReturnType<typeof toGrid>) => {
     if (kit.canAdd && !kit.canAdd(elements, kind)) return;
