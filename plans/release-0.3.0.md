@@ -12,15 +12,15 @@ nested-integral speed-up go to 0.4.
 
 - [ ] Push `dev`, start *Check* by hand with `bundle: true`
   (`gh workflow run ci.yml --ref dev -f bundle=true`).
-- [ ] Run the Vitest suite (`npm test`) in `ci.yml` and in the Linux job of `release.yml`, after
+- [x] Run the Vitest suite (`npm test`) in `ci.yml` and in the Linux job of `release.yml`, after
   the typecheck.
 - [ ] Fix what it finds (clippy, tests, typecheck, Vitest, the Windows bundle) until it is green.
 
 ## 2. Known bugs
 
-- [ ] One finger on a part moves the canvas instead of the part
-  ([hand-drawn-circuits.md](hand-drawn-circuits.md) B3a; `schematic/Editor.tsx`, `gestures.ts`,
-  `design/ink.md` §2), with a test.
+- [x] One finger on a part moves the canvas instead of the part
+  ([hand-drawn-circuits.md](hand-drawn-circuits.md) B3a): a finger within the touch radius of a
+  part or wire grabs it. Checked on a touch screen in §5 (B2).
 - [ ] What the manual run (§5) finds.
 
 ## 3. Docs
