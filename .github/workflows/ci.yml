@@ -87,9 +87,18 @@ jobs:
         working-directory: desktop
         run: npm ci
 
+      # An .msi takes only a numeric pre-release (0.3.0-0, not 0.3.0-dev): a -dev version is
+      # bundled as X.Y.Z-0 here. A release version is bundled as it is.
       - name: Bundle
         working-directory: desktop
-        run: npm run bundle:msi
+        shell: bash
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          if [[ "$version" == *-* && ! "${version#*-}" =~ ^[0-9]+$ ]]; then
+            npm run bundle:msi -- --config "{\"version\": \"${version%%-*}-0\"}"
+          else
+            npm run bundle:msi
+          fi
 
       - uses: actions/upload-artifact@v7
         with:
