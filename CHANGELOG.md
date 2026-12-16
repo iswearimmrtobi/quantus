@@ -5,27 +5,17 @@ and the versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+Quantus 0.3.0 brings AC circuits to Electronics (phasors, Bode plots, phasor diagrams, targets and
+standard values), circuits drawn and labelled with a pen, a new Logic mode for combinational logic
+with KV diagrams, minimal forms and a live circuit editor, word sizes, shifts and IEEE 754 in
+Basis-N, piecewise functions, function families and several functions in Analysis, a shared
+circuit editor with undo, copy and paste, 25 more themes with a setting to follow the system, an
+Android build, and apps and games on the handheld.
+
 ### Added
 
-- Logic: the implication $a \rightarrow b$ (also `\Rightarrow`, `\to`, →), read as $\lnot a \lor b$,
-  binding loosest of all.
-- Logic, core: an expression drawn as a circuit gate by gate as it is written, not simplified
-  (the task `drawExpression`).
-- Logic, core: checks of what a learner writes, for tasks set by others: an expression or a
-  minterm or maxterm list in the form asked (DNF, KNF, canonical, minimal, NAND-only, NOR-only)
-  with its cost in gates, gate inputs, inverters and levels (minimal forms carry it too); a set
-  of implicants, prime implicants, essential ones or a cover; and a Quine–McCluskey table, round
-  by round. An expression written with an implication arrow is in no form but "any".
-- Logic, core: Tison's method (the task `tison`): the prime implicants of an output from its typed
-  DNF, or its canonical DNF, by consensus, one round per variable, with the working.
-- Core: Basis-N for a first course (`base_n_task`): a whole number written in, read from or
-  converted between any bases from 2 to 36, in a word of any width from 1 to 64 bit, with the
-  working (repeated division, digit times place value, bits grouped between 2, 8 and 16). A word
-  is unsigned, sign and magnitude, ones' or two's complement: written and read with the steps,
-  its range and its zeros (two in sign and magnitude and in ones' complement). Two words are added
-  or subtracted column by column, with the carry or borrow row, the flag c (carry or borrow out)
-  and the flag v (two's complement overflow) as data. The Gray code and BCD are encoded and
-  decoded with the steps; a BCD group above 1001 is named as a pseudo-tetrad.
+#### Electronics and Kirchhoff
+
 - Electronics: AC circuits. New parts: AC voltage and current sources (RMS value, frequency,
   phase), capacitor, inductor and impedance (`3+4j`, `5\angle 30°`); a wire takes inductance and
   capacitance per metre (π-model, C′ against ground). Voltages and currents show as magnitude ∠
@@ -45,18 +35,52 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   of every part (or of the chosen ones, when several are chosen) in one diagram. Voltages and
   currents each have their own colour, arrowhead and scale; *Head to tail* puts the voltages of the
   parts one after the other, so that around a mesh they end on the source voltage.
-- Electronics, Kirchhoff: the values typed into a part show in its label on the canvas, before
-  its results (`U = 12 V`, `R_i = 0,5 Ω`), and in SVG and PNG pictures. The switch *Given* over the
-  canvas hides them.
+- Electronics: standard values. The inspector of a resistor, capacitor or inductor with a given
+  value shows the nearest value of the E12, E24 or E96 series and how far it is off, e.g.
+  4,7 kΩ (−2,1 %) for 4,8 kΩ in E24; the series is chosen in the row. Nearness is by ratio, as the
+  series are spaced.
+- Core: reverse solving works in AC circuits and can look for a capacitance, an inductance or the
+  frequency of an AC source (`capacitance`, `inductance`, `frequency`). A voltage or current target
+  is met by its RMS magnitude, the total over all frequencies when there are several; a relative
+  drop adds the phasors of its parts first.
 - Electronics: targets. The inspector of a part sets a target for its U, I or P (`U = 9 V` at a
   resistor), and a blank value elsewhere in the circuit is solved for so that it is met; with
   several blank values, *Solve for this* marks the one to find. The canvas marks the target and the
   value found, and *Use value* writes it into its field and clears the target. A circuit has one
   target: setting one clears the others. Example: `test/circuits/target-divider.json`.
-- Electronics, Kirchhoff: ink notes. A circuit file may hold notes of pen strokes (kind `ink`),
-  drawn in a muted colour on the canvas and in SVG and PNG pictures and left out of the solving;
-  they are chosen, moved, turned, copied and deleted like parts. A build from before refuses such
-  a file as an unknown kind of part.
+- Electronics, Kirchhoff: the values typed into a part show in its label on the canvas, before
+  its results (`U = 12 V`, `R_i = 0,5 Ω`), and in SVG and PNG pictures. The switch *Given* over the
+  canvas hides them.
+- Core: a resistor can be given by its rating, the voltage and power on its rating plate, instead
+  of its resistance: `R = U_N² / P_N`, so its power follows the voltage it really gets.
+- Circuit editor: a resistor's inspector takes its rated voltage and power instead of its resistance.
+- Circuit editor: the labels a frame may have can be given as a list; its inspector then offers
+  them to choose from instead of a text field, and a new frame waits for one to be chosen, its
+  label "?" until then so that it can be clicked.
+- Circuit editor: a part's name can be changed in its inspector; a name another part has, or one
+  that is not letters and digits, is marked and not taken. Its frames follow the new name.
+- Kirchhoff: with the terminals A and B placed on a circuit with sources, the answer is its
+  equivalent source between them: the open-circuit voltage $U_0$, the internal resistance $R_i$
+  with every source set to zero, and the short-circuit current $I_k$ (Thévenin and Norton).
+- Kirchhoff: a wire with a resistance (its material, length, cross-section and temperature, or a
+  resistance given) is a line resistor of the circuit, written $R_{\mathrm{W1}}$; before, only
+  ideal wires were taken.
+- Desktop, Electronics and Kirchhoff: *Picture* under the palette saves the circuit as an SVG or
+  PNG file, as Logic does: the parts, wires, junctions, the parts' names and the values shown on
+  the canvas, black on white without the grid. Kirchhoff's arrows and marks are left out.
+- Core: `compare_circuits` tells whether a drawing is the circuit a reference describes, however it
+  is laid out: parts matched by kind and value, wires as nodes, parts in series in any order. It
+  answers with the pairing of the parts, or the first difference: a part missing, one too many,
+  one with another value, or a part connected elsewhere. Points of the reference are found in the
+  drawing on the node they belong to. A part of the reference can be open, for a value the task
+  does not give: drawn with any value of the learner's own working, or none, it is right.
+- Core: `check_equation` tells whether a typed equation is one of the equations that hold, whatever
+  the order of its terms, their side, a common factor or the quantity it is solved for, with
+  definitions (`U_{R1} = R_{1} I_{1}`) and known values standing in; otherwise it names the term
+  with the wrong sign, the term too many or the one missing.
+
+#### Drawing with a pen, and touch
+
 - Electronics, Kirchhoff: draw with a pen. A pen draws ink anywhere on the canvas; a tap chooses a
   part, and held still for a moment it moves the part, draws a wire from a pin or a selection
   rectangle; a loop drawn around parts chooses them, and the eraser end deletes what it touches
@@ -105,79 +129,31 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   the field of its unit. A result written at a part (`U = 5V` at a resistor) becomes the circuit's
   target, `R = ?` marks the value to solve for, and `I = ?` shows that result; Kirchhoff has no
   targets and keeps such a label as a note, saying so. `R_3` alone names the part R3, its frames
-  following; `R_2 = 1kΩ` or `U_R2 = 3V` go to R2 wherever they are written, and `R_5 = 1kΩ` beside
-  a resistor that is not R5 yet names it so. The units V, A, W, Ω, F, H, Hz with the prefixes p to G
-  (µ also as u), °, % and a decimal comma or point are read. A label that means no part near it, or
-  two parts as near, stays a note with "Which part?". A part drawn and its label written right after
-  it are told apart, and the letter in a box (Z or P) is read as a letter. Recognition is our own,
-  offline, from the glyphs of the stroke corpus; writing like the corpus' writers reads best for now.
+  following; `R_2 = 1kΩ` or `U_R2 = 3V` go to R2 wherever they are written, and `R_5 = 1kΩ` beside a
+  resistor that is not R5 yet names it so. The units V, A, W, Ω, F, H, Hz with the prefixes p to G
+  (µ also as u), °, % and a decimal comma or point are read. A label reaches its part from three grid
+  steps, or from one and a half of its height where that is more (big handwriting, or written zoomed
+  out). A label that means no part near it, or two parts as near, stays a note with "Which part?". A
+  part drawn and its label written right after it are told apart, and the letter in a box (Z or P)
+  is read as a letter. Recognition is our own, offline, from the glyphs of the stroke corpus;
+  writing like the corpus' writers reads best for now.
 - Electronics, Kirchhoff: written labels are read by what makes sense at the part beside them. A
   unit has to fit its name (no `U = 10A`, no `R = 10µF` beside a capacitor), a letter no part takes,
   an index that names no part and a value far outside what is written (`8MH`, `2GV`) lose to the
   readings that make sense, and `070Ω`, `R = −1Ω` or a bare `660,12` are never read. Labels beside
   their part read exactly 73 % of the time, up from 59 %.
+- Electronics, Kirchhoff: ink notes. A circuit file may hold notes of pen strokes (kind `ink`),
+  drawn in a muted colour on the canvas and in SVG and PNG pictures and left out of the solving;
+  they are chosen, moved, turned, copied and deleted like parts. A build from before refuses such
+  a file as an unknown kind of part.
 - Circuit and logic editors: pan with one finger, pinch to zoom. One finger on empty canvas moves
   it, and held still for a moment it draws a selection rectangle; on a part it works as the mouse
   does. A part held still and let go without moving is chosen but its inspector stays closed (with
   the mouse too). Two fingers pan and zoom about their midpoint, read-only drawings included (not those fitted
   to a page).
-- Core: reverse solving works in AC circuits and can look for a capacitance, an inductance or the
-  frequency of an AC source (`capacitance`, `inductance`, `frequency`). A voltage or current target
-  is met by its RMS magnitude, the total over all frequencies when there are several; a relative
-  drop adds the phasors of its parts first.
-- Electronics: standard values. The inspector of a resistor, capacitor or inductor with a given
-  value shows the nearest value of the E12, E24 or E96 series and how far it is off, e.g.
-  4,7 kΩ (−2,1 %) for 4,8 kΩ in E24; the series is chosen in the row. Nearness is by ratio, as the
-  series are spaced.
-- Docs: the guide *Drawing with a pen*: what the pen does, the parts, marks, wires and labels it
-  reads, and what stays a note; the touch gestures on the shortcuts page.
-- Docs: the guide *AC circuits* covers the Bode plot and its marks (with RC, RL and RLC examples),
-  the phasor diagram, standard values and reverse solving in AC circuits; the API page has
-  `sweep_circuit` and the new reverse parameters.
-- 21 more built-in themes: Colour-blind dark and light (graph colours from the Okabe–Ito palette),
-  Graphite, Night, Blueprint, Chalkboard, Ocean, Forest, Synthwave, Rosé, Phosphor, Amber and LCD,
-  and after known editor palettes Solarized dark and light, Nord, Gruvbox dark and light, Dracula,
-  and Catppuccin Mocha and Latte.
-- Core: a resistor can be given by its rating, the voltage and power on its rating plate, instead
-  of its resistance: `R = U_N² / P_N`, so its power follows the voltage it really gets.
-- Circuit editor: a resistor's inspector takes its rated voltage and power instead of its resistance.
-- Circuit editor: the labels a frame may have can be given as a list; its inspector then offers
-  them to choose from instead of a text field, and a new frame waits for one to be chosen, its
-  label "?" until then so that it can be clicked.
-- Circuit editor: a part's name can be changed in its inspector; a name another part has, or one
-  that is not letters and digits, is marked and not taken. Its frames follow the new name.
-- Core: `compare_circuits` tells whether a drawing is the circuit a reference describes, however it
-  is laid out: parts matched by kind and value, wires as nodes, parts in series in any order. It
-  answers with the pairing of the parts, or the first difference: a part missing, one too many,
-  one with another value, or a part connected elsewhere. Points of the reference are found in the
-  drawing on the node they belong to. A part of the reference can be open, for a value the task
-  does not give: drawn with any value of the learner's own working, or none, it is right.
-- Kirchhoff: with the terminals A and B placed on a circuit with sources, the answer is its
-  equivalent source between them: the open-circuit voltage $U_0$, the internal resistance $R_i$
-  with every source set to zero, and the short-circuit current $I_k$ (Thévenin and Norton).
-- Kirchhoff: a wire with a resistance (its material, length, cross-section and temperature, or a
-  resistance given) is a line resistor of the circuit, written $R_{\mathrm{W1}}$; before, only
-  ideal wires were taken.
-- Core: `check_equation` tells whether a typed equation is one of the equations that hold, whatever
-  the order of its terms, their side, a common factor or the quantity it is solved for, with
-  definitions (`U_{R1} = R_{1} I_{1}`) and known values standing in; otherwise it names the term
-  with the wrong sign, the term too many or the one missing.
-- Handheld: the ×10ˣ key types a power of ten, with the cursor in its exponent; before, it did
-  nothing.
-- Handheld: the Duo, a second handheld with two screens, in the simulator (`--duo`): the
-  calculation on a 5" 1280×720 screen, drawn from the same layout with larger fonts, and a 3.5"
-  touch screen under it in place of the keypad. The input screen shows the keys each mode needs,
-  in the order of their use, its soft keys among them, with one page key: SHIFT, ALPHA, UNIT,
-  OPTN, DEL and AC on top, a large number block (0–F in Base-N), view keys over an Analysis
-  answer and a letter keyboard where a name or a password is typed. `--duo-bench` shows it with
-  the 10.1" 1280×800 panel it is tried on, and the handheld firmware's `duo` feature runs it on
-  the dev kit. The mode menu shows 4 × 3 tiles. The input screen has its own touch calibration, which follows the
-  main screen's (SETUP → Touch kalibrieren); AC or ← leaves it.
-- Docs: the Base-N mode's operators, one by one: their meaning on the word (two's complement,
-  wrapping, truncation, shifts and rotations, IEEE 754), every spelling, the precedence and what
-  is refused.
-- Docs: the Logic mode's operators, one by one: their meaning and rules, truth tables, gates,
-  every spelling, the precedence and what is refused.
+
+#### Circuit editors
+
 - Desktop, circuit editors: wires with corners. A wire drawn between two terminals or pins turns
   halfway, with equal stubs at both ends, or between a sideways and an upright one once, as an L; one drawn into the open is one wire with a corner instead
   of two. The wires on a part's terminals follow it when it is moved, nudged or turned, and two
@@ -190,6 +166,124 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   its label opens its values: the label, the terminals' names, and *closed*, which shows it as a box
   with its terminals only. Frames follow their parts, may hold one another but never cross, show in
   the exported pictures and are kept in circuit files as `frames`.
+- Desktop, circuit editors (Electronics, Kirchhoff, Logic): undo and redo, with Ctrl+Z and
+  Ctrl+Shift+Z (or Ctrl+Y) on the canvas or ↶ and ↷ beside the zoom buttons. A drag, the typing in
+  one field of a part's values and a burst of arrow keys are one step each; loading a file or
+  drawing a circuit anew starts afresh.
+- Desktop, circuit editors: Ctrl+C copies the chosen parts, Ctrl+V pastes them a little further
+  off each time and chooses them, Ctrl+D duplicates them. Pasted parts get fresh IDs; a pasted
+  Logic switch or lamp keeps its name only if it is free. Parts go only into an editor that offers
+  them (no ground into Kirchhoff, no third terminal).
+- Desktop, circuit editors: the arrow keys move the chosen parts by a grid step, with Shift by five.
+- Circuit editor, embedded: "fitted until zoomed" (`follow`): the drawing is shown whole again
+  whenever it, its labels or the canvas change, until the user zooms or moves it; "Fit" follows
+  again.
+
+#### Logic
+
+- **Logic** mode (Logik) for combinational digital logic, up to 8 inputs. An output's function
+  comes from a typed line (`f = A \land B \lor C`, `AB + \overline{C}`, `A \oplus B`, every
+  common notation, or a minterm list `\sum m(3, 5, 6, 7) + d(…)`, `\prod M(…)`; keys above the
+  lines for ∧ ∨ ¬ ⊕ ( ) and Σm), from a truth
+  table (cells cycled 0, 1, – by click or keys) or from a drawn circuit; the view edited last is
+  its source and the others follow. Each output gets its truth table, the canonical DNF and KNF,
+  all minimal DNFs and KNFs (exact, by Quine–McCluskey and Petrick, a choice when there are
+  several), the KV diagram for 2 to 6 inputs laid out and labelled as in German textbooks (the inputs
+  taking turns along the columns and rows: 0 1 5 4 / 2 3 7 6 / 10 11 15 14 / 8 9 13 12) and the blocks
+  in colour and the chosen minimal form under it, and a **Gates** card with the function as AND–OR, OR–AND, NAND, NAND from 2-input
+  gates, NOR or NOR from 2-input gates (the 2-input forms where they differ), the NAND and NOR
+  forms also gate by gate from a typed expression or circuit, each with gates, gate inputs and
+  levels, a picture of the circuit (simulated in the table's current row) and **Open in editor**, both of every output in one circuit when
+  there are several. A NAND or NOR form is shown gate by gate (`G_1 = \overline{A \land B}`, …,
+  `f = G_4`), or as one formula. The results fill three cards: the
+  expression beside the canonical forms, the minimal DNF beside the minimal KNF, and the Gates
+  card. Every result has its working at the four step
+  levels, in English and German, and Copies as LaTeX; the truth table and KV diagram copy as a
+  `tabular`. **Draw my blocks** checks your own KV blocks: size, shape, 0s inside, blocks that
+  could grow or are not needed, and whether they give a minimal form.
+- The Logic mode's circuit editor, a tab beside the table and KV diagram: input switches, output
+  lamps, constants, NOT, buffer and AND, OR, NAND, NOR, XOR, XNOR with 2 to 8 inputs, in IEC 60617
+  or ANSI symbols. An open pin, two drivers on a net or a feedback loop marks the parts red. The
+  circuit is live: clicking a switch colours each wire by its value and lights the lamps, with the
+  matching row of the table and cell of the KV diagram highlighted. **Draw from** the minimal DNF,
+  the minimal KNF, NAND only, 2-input NAND only, NOR only or 2-input NOR only, for all outputs in
+  one circuit (identical gates shared) or, picked by the output tabs over the editor, for one, in a
+  bar above the canvas and in the middle of an empty one, lays the circuit out on the grid, its
+  input buses in the order that makes the fewest wires cross; **Arrange** lays a drawn one out
+  afresh. A drawn circuit that no longer fits the function is marked *out of date* with the rows
+  that differ. A bar under the canvas shows the gates, the levels, the delay in $t_{pd}$ or as a
+  time, and the critical path, marked dashed in red in the circuit at a click. The circuit saves as
+  SVG and PNG, the scene as a `.quantus-logic.json` file, and the write-up (Ctrl+G) takes each
+  output's KV diagram, minimal forms and NAND and NOR forms. A click on a switch flips it; a double
+  click opens its values.
+- Logic mode, several outputs are also minimised together (a card *All outputs, minimised
+  together*): tagged Quine–McCluskey and one prime implicant chart over every output's 1s (0s for
+  the KNF) find the fewest distinct terms, then literals, then inputs to the ORs, with every
+  joint minimal solution to pick from and the cost of each output alone beside it; shared terms
+  are marked. Drawing all outputs from the minimal DNF, KNF, NAND or NOR form builds them from the
+  joint forms, so they share their terms. The response has `joint`, the scene `jointChosen` and
+  `jointChosenKnf`.
+- Settings for the Logic mode: the notation ($A \land \lnot B$ or $A \cdot \overline{B}$), the
+  gate symbols (IEC or ANSI), and 0s shown or left empty in the table and KV diagram.
+- Logic: the implication $a \rightarrow b$ (also `\Rightarrow`, `\to`, →), read as $\lnot a \lor b$,
+  binding loosest of all.
+- Logic, core: an expression drawn as a circuit gate by gate as it is written, not simplified
+  (the task `drawExpression`).
+- Logic, core: checks of what a learner writes, for tasks set by others: an expression or a
+  minterm or maxterm list in the form asked (DNF, KNF, canonical, minimal, NAND-only, NOR-only)
+  with its cost in gates, gate inputs, inverters and levels (minimal forms carry it too); a set
+  of implicants, prime implicants, essential ones or a cover; and a Quine–McCluskey table, round
+  by round. An expression written with an implication arrow is in no form but "any".
+- Logic, core: Tison's method (the task `tison`): the prime implicants of an output from its typed
+  DNF, or its canonical DNF, by consensus, one round per variable, with the working.
+
+#### Basis-N
+
+- Basis-N computes in a word of 8, 16, 32 or 64 bits, signed or unsigned (settings `wordSize`
+  and `signed`; the default stays 32 bit, signed). A literal must fit the word: `-128` and `FF`
+  can be typed in 8 bit (`FF` is −1 when signed), `1FF` is the error *'1FF' does not fit 8 bits.*
+  Division is signed or unsigned by the setting.
+- Basis-N shifts and rotates: `x << n` and `x >> n` (also `\ll`, `\gg`; `>>` is arithmetic when
+  signed, logical when unsigned, as in C), and the functions `shl`, `shr`, `sar`, `rol`, `ror`
+  as `(x, n)` or `(x; n)`. `<<` and `>>` bind below `+ -` and above `and`; a shift by the width
+  or more leaves 0 (all sign bits for `sar`), a rotation turns by `n mod width`.
+- A Basis-N response carries `bits` (`width`, `signed`, and the pattern as `'0'`/`'1'`, most
+  significant first) for a bit view, and a form `bits` with the pattern in groups of four
+  (`\mathtt{0000\,1111}`) to copy.
+- Desktop, Basis-N: next to DEC/HEX/BIN/OCT the word size (8, 16, 32, 64) and signed or unsigned;
+  keys for `<<`, `>>`, `shl`, `shr`, `sar`, `rol`, `ror`; under the result its bits in groups of
+  four with the index under each group (64 bits in two rows), the sign bit marked. A click on a bit
+  (or Space on it) flips it: the flipped value, in the set base, becomes a new calculation in the
+  history after the one it came from, and a smaller word size cuts it to its low bits, with a note.
+  The 1s stand out in the accent colour and bold.
+- Handheld, Basis-N: OPTN sets the word size (8, 16, 32, 64 Bit) and signed or unsigned, and
+  has a group Schieben/Rotieren (`<<`, `>>`, `shl`, `shr`, `sar`, `rol`, `ror`). The top bar shows
+  the word with the base: `Hex 16u`, `Dec 32s`. S⇔D goes from the result in the set base to the
+  other bases (with their prefix, `\mathrm{h}FE`, so the result pastes back as the same number)
+  and to the bits of the word in groups of four, the sign bit in the accent.
+- Basis-N reads IEEE 754: `f32(x)` and `f64(x)` give the pattern of a decimal number (typed as
+  a decimal in any base: `f32(0{,}1)` is `3DCCCCCD`), rounded to the nearest float, in a word of
+  at least 32 or 64 bits. At 32 and 64 bits the response's `bits` carry `ieee`: sign, exponent
+  and mantissa bits, the exponent, the class (normal, subnormal, zero, infinity, NaN), the
+  float's exact value (`0{,}100000001490116119384765625`) and, after `f32(…)`, the rounding
+  error. Any pattern can be read so: `h3F800000` is 1.
+- Desktop, Basis-N: at 32 and 64 bits the bit panel has a tab IEEE 754 that colours sign,
+  exponent and mantissa and lists them with the exponent, the kind of number, the exact value
+  and, after `f32(…)`/`f64(…)`, the typed number and the rounding error. Keys `f32(` and `f64(`.
+- Handheld, Basis-N: OPTN has `f32()` and `f64()` (group IEEE 754), and at 32 and 64 bits S⇔D
+  ends on a page that reads the word as a float: sign, exponent and mantissa bits in three
+  colours, their values, and the exact value cut after the digits set.
+- Core: Basis-N for a first course (`base_n_task`): a whole number written in, read from or
+  converted between any bases from 2 to 36, in a word of any width from 1 to 64 bit, with the
+  working (repeated division, digit times place value, bits grouped between 2, 8 and 16). A word
+  is unsigned, sign and magnitude, ones' or two's complement: written and read with the steps,
+  its range and its zeros (two in sign and magnitude and in ones' complement). Two words are added
+  or subtracted column by column, with the carry or borrow row, the flag c (carry or borrow out)
+  and the flag v (two's complement overflow) as data. The Gray code and BCD are encoded and
+  decoded with the steps; a BCD group above 1001 is named as a pseudo-tetrad.
+
+#### Analysis
+
 - Analysis: a given domain. Write it after the function (`f(x) = x^2, \ x \in [-1, 2]`,
   `0 \le x < 3`, `\text{für } x > 1`, `D = [0, 3]`) or into the new **D =** field below the
   input. Every section keeps to it: the domain is the function's own one cut down to the given
@@ -247,58 +341,14 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   f is unbounded or a supremum or infimum is not attained.
 - Desktop, Analysis: the graph in full screen, with ⤢ beside *Reset view*; <kbd>Esc</kbd> leaves.
   The view, the tangent, the area and the table's dots stay as they were.
-- Desktop, circuit editors (Electronics, Kirchhoff, Logic): undo and redo, with Ctrl+Z and
-  Ctrl+Shift+Z (or Ctrl+Y) on the canvas or ↶ and ↷ beside the zoom buttons. A drag, the typing in
-  one field of a part's values and a burst of arrow keys are one step each; loading a file or
-  drawing a circuit anew starts afresh.
-- Desktop, circuit editors: Ctrl+C copies the chosen parts, Ctrl+V pastes them a little further
-  off each time and chooses them, Ctrl+D duplicates them. Pasted parts get fresh IDs; a pasted
-  Logic switch or lamp keeps its name only if it is free. Parts go only into an editor that offers
-  them (no ground into Kirchhoff, no third terminal).
-- Desktop, circuit editors: the arrow keys move the chosen parts by a grid step, with Shift by five.
-- Desktop, Electronics and Kirchhoff: *Picture* under the palette saves the circuit as an SVG or
-  PNG file, as Logic does: the parts, wires, junctions, the parts' names and the values shown on
-  the canvas, black on white without the grid. Kirchhoff's arrows and marks are left out.
-- Basis-N computes in a word of 8, 16, 32 or 64 bits, signed or unsigned (settings `wordSize`
-  and `signed`; the default stays 32 bit, signed). A literal must fit the word: `-128` and `FF`
-  can be typed in 8 bit (`FF` is −1 when signed), `1FF` is the error *'1FF' does not fit 8 bits.*
-  Division is signed or unsigned by the setting.
-- Basis-N shifts and rotates: `x << n` and `x >> n` (also `\ll`, `\gg`; `>>` is arithmetic when
-  signed, logical when unsigned, as in C), and the functions `shl`, `shr`, `sar`, `rol`, `ror`
-  as `(x, n)` or `(x; n)`. `<<` and `>>` bind below `+ -` and above `and`; a shift by the width
-  or more leaves 0 (all sign bits for `sar`), a rotation turns by `n mod width`.
-- A Basis-N response carries `bits` (`width`, `signed`, and the pattern as `'0'`/`'1'`, most
-  significant first) for a bit view, and a form `bits` with the pattern in groups of four
-  (`\mathtt{0000\,1111}`) to copy.
-- Desktop, Basis-N: next to DEC/HEX/BIN/OCT the word size (8, 16, 32, 64) and signed or
-  unsigned; keys for `<<`, `>>`, `shl`, `shr`, `sar`, `rol`, `ror`; under the result its bits in
-  groups of four with the index under each group (64 bits in two rows), the sign bit marked.
-  A click on a bit (or Space on it) flips it and puts the new value, in the set base, into the
-  input.
-- Handheld, Basis-N: OPTN sets the word size (8, 16, 32, 64 Bit) and signed or unsigned, and
-  has a group Schieben/Rotieren (`<<`, `>>`, `shl`, `shr`, `sar`, `rol`, `ror`). The top bar shows
-  the word with the base: `Hex 16u`, `Dec 32s`. S⇔D goes from the result in the set base to the
-  other bases (with their prefix, `\mathrm{h}FE`, so the result pastes back as the same number)
-  and to the bits of the word in groups of four, the sign bit in the accent.
-- Basis-N reads IEEE 754: `f32(x)` and `f64(x)` give the pattern of a decimal number (typed as
-  a decimal in any base: `f32(0{,}1)` is `3DCCCCCD`), rounded to the nearest float, in a word of
-  at least 32 or 64 bits. At 32 and 64 bits the response's `bits` carry `ieee`: sign, exponent
-  and mantissa bits, the exponent, the class (normal, subnormal, zero, infinity, NaN), the
-  float's exact value (`0{,}100000001490116119384765625`) and, after `f32(…)`, the rounding
-  error. Any pattern can be read so: `h3F800000` is 1.
-- Desktop, Basis-N: at 32 and 64 bits the bit panel has a tab IEEE 754 that colours sign,
-  exponent and mantissa and lists them with the exponent, the kind of number, the exact value
-  and, after `f32(…)`/`f64(…)`, the typed number and the rounding error. Keys `f32(` and `f64(`.
-- Handheld, Basis-N: OPTN has `f32()` and `f64()` (group IEEE 754), and at 32 and 64 bits S⇔D
-  ends on a page that reads the word as a float: sign, exponent and mantissa bits in three
-  colours, their values, and the exact value cut after the digits set.
-- The handheld pastes the result before the last one with SHIFT + Ans, as Ans pastes the last.
-- The handheld saves the screen with SHIFT + 7 (CAPTURE), on every screen, or PrintScreen on a
-  USB keyboard: a 24-bit BMP in `/screenshots/` on the SD card, named by the local time
-  (`2026-11-12_14-03-27.bmp`) or numbered before the clock is set. A notice over the top bar
-  says where it went, or that there is no card; it goes after two seconds or with the next key
-  and is not in the picture. A screenshot works as a wallpaper too. In the simulator it lands in
-  `screenshots/` in the `--sd` folder (F1 then 7, or PrintScreen).
+- Integrals without limits and derivatives without a point: `\int x e^x\,dx` gives
+  $(x - 1)e^{x} + C$, `\frac{d}{dx}(x^3 - 2x)` gives $3x^{2} - 2$, with the working in the steps,
+  by the rules of curve sketching. Also `\frac{d^2}{dx^2}` and `(…)'`. On the handheld the ∫
+  template works with its limits left empty, and d/dx can be typed after its function: `x²` then
+  d/dx shows $x^{2}\frac{d}{dx}$ and gives $2x$.
+
+#### Calculation and input
+
 - Errors point at the part of the input they are about. On the desktop that part is selected
   in red, in the formula editor and in the LaTeX field, and the message drops its position; on
   the handheld a red box lies behind it. This works for parse errors (the token that could not
@@ -306,41 +356,43 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   sum, a division by zero marks the denominator ("Division by zero: this denominator is 0."),
   an undefined variable marks the variable. The API's errors carry the `span` and the bare
   `reason` besides `error` and `position`.
-- The handheld wraps a long error message onto several lines in the small font instead of
-  cutting it off at the edge of the screen.
-- The handheld shows the Quantus logo while it starts, instead of the colour-bar test screen.
-- Quantus builds as an Android app (`npm run android:build` in `desktop/`). Below 700 px the
-  window switches to a phone layout: the panels' tab bar at the bottom, panels and dialogs full
-  screen, buttons for what the menu does (CALC, SOLVE, search, copy, new calculation), and
-  MathLive's own keyboard on touch screens.
-- The handheld simulator shows the keypad beside the screen; its keys can be clicked. SHIFT, ALPHA and UNIT relabel them, with locks, as in the layer table.
-- The handheld's soft keys work in the simulator, with their labels in two strips at the bottom
-  of the screen. In Physik they offer the units that fit the input (after `3 kW +` the units of
-  power, after `5 N ·` m and s, after `P =` W), the units typed lately first; the other modes get
-  their commands (Basis-N's bases and logic, Prüfen's relations, Komplex's parts, Matrizen's
-  functions, Kurvendiskussion's tasks). After a result they hold S⇔D, ENG and ←ENG, and in
-  Physik the units it converts to. SYMB puts Greek letters and math symbols on them.
-- Integrals without limits and derivatives without a point: `\int x e^x\,dx` gives
-  $(x - 1)e^{x} + C$, `\frac{d}{dx}(x^3 - 2x)` gives $3x^{2} - 2$, with the working in the steps,
-  by the rules of curve sketching. Also `\frac{d^2}{dx^2}` and `(…)'`. On the handheld the ∫
-  template works with its limits left empty, and d/dx can be typed after its function: `x²` then
-  d/dx shows $x^{2}\frac{d}{dx}$ and gives $2x$.
-- The handheld's Schriftgröße (SETUP → Gerät) works: Klein is the size so far, Mittel and Groß
-  draw the input and result of a calculation bigger, with exponents and fractions to match.
-- Themes: **Settings → General → Theme** picks Dark, Light or *Like the system*, which follows the
-  system's light or dark setting; on the handheld, SETUP → Gerät → Farbschema, with the screen
-  shown in the theme under the cursor. Your own themes are small `.toml` files in the `themes`
-  folder of the config directory or on the SD card, the same file for both. The docs' *Theme
-  files* page lists every colour.
+- `\infin` and `∞` mean infinity, like `\infty`.
+- A conversion can be written with an ordinary arrow: `->` (which the input turns into $\to$),
+  `\to`, `\rightarrow`, `\longrightarrow` or `→` convert like `▶`: `72\frac{km}{h} -> \frac{m}{s}`.
+- Limits can have complex values in Imaginary mode: `\lim_{x\to\infty}\sqrt[x]{i}` is 1.
+- In Imaginary mode an even root of a negative number is the principal root:
+  `\sqrt[4]{-16}` is `√2 + √2 i`.
 - Search everywhere: the quick search (Ctrl+F) also finds functions and operations by name in
   either language or by alias (`wurz` and `sqrt` the square root, `ggt` and `gcd` the greatest
   common divisor, `Ableitung` d/dx), put in with placeholders in their slots, and the metric
   prefixes (`kilo`). On the handheld, letters typed in CATALOG (SHIFT+OPTN) search the same and
   SETUP's and OPTN's entries too: a function, unit or constant goes in, a setting opens where it
   lives (`zeitzone`). Typing needs a USB keyboard until the keypad's ALPHA legend is fixed.
+
+#### Themes
+
+- Themes: **Settings → General → Theme** picks Dark, Light or *Like the system*, which follows the
+  system's light or dark setting; on the handheld, SETUP → Gerät → Farbschema, with the screen
+  shown in the theme under the cursor. Your own themes are small `.toml` files in the `themes`
+  folder of the config directory or on the SD card, the same file for both. The docs' *Theme
+  files* page lists every colour.
 - Four more built-in themes: Black (Dark on true black, for OLED screens), Paper (warm off-white
   with ink blue), and High contrast dark and light, with text at 7:1 or more and graph colours
   that colour-blind eyes tell apart.
+- 21 more built-in themes: Colour-blind dark and light (graph colours from the Okabe–Ito palette),
+  Graphite, Night, Blueprint, Chalkboard, Ocean, Forest, Synthwave, Rosé, Phosphor, Amber and LCD,
+  and after known editor palettes Solarized dark and light, Nord, Gruvbox dark and light, Dracula,
+  and Catppuccin Mocha and Latte.
+
+#### Android
+
+- Quantus builds as an Android app (`npm run android:build` in `desktop/`). Below 700 px the
+  window switches to a phone layout: the panels' tab bar at the bottom, panels and dialogs full
+  screen, buttons for what the menu does (CALC, SOLVE, search, copy, new calculation), and
+  MathLive's own keyboard on touch screens.
+
+#### Handheld
+
 - **Apps and games on the handheld**: MODE has a third page with the tiles **Apps** and
   **Setup** (the menu of SHIFT + MODE). Apps lists games and tools, built in and from the SD
   card: an app is a Lua script copied into `/apps/`, passed from user to user as a file. Built
@@ -360,81 +412,58 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   simulator takes `--seed` to repeat a game. On the dev kit a move of either game takes under
   10 ms; the serial console types the soft keys as Shift+F1 to F12, and the firmware is flashed
   in QIO at 80 MHz, which runs scripts about 1.6 times as fast.
-- **Logic** mode (Logik) for combinational digital logic, up to 8 inputs. An output's function
-  comes from a typed line (`f = A \land B \lor C`, `AB + \overline{C}`, `A \oplus B`, every
-  common notation, or a minterm list `\sum m(3, 5, 6, 7) + d(…)`, `\prod M(…)`; keys above the
-  lines for ∧ ∨ ¬ ⊕ ( ) and Σm), from a truth
-  table (cells cycled 0, 1, – by click or keys) or from a drawn circuit; the view edited last is
-  its source and the others follow. Each output gets its truth table, the canonical DNF and KNF,
-  all minimal DNFs and KNFs (exact, by Quine–McCluskey and Petrick, a choice when there are
-  several), the KV diagram for 2 to 6 inputs laid out and labelled as in German textbooks (the inputs
-  taking turns along the columns and rows: 0 1 5 4 / 2 3 7 6 / 10 11 15 14 / 8 9 13 12) and the blocks
-  in colour and the chosen minimal form under it, and a **Gates** card with the function as AND–OR, OR–AND, NAND, NAND from 2-input
-  gates, NOR or NOR from 2-input gates (the 2-input forms where they differ), the NAND and NOR
-  forms also gate by gate from a typed expression or circuit, each with gates, gate inputs and
-  levels, a picture of the circuit (simulated in the table's current row) and **Open in editor**, both of every output in one circuit when
-  there are several. A NAND or NOR form is shown gate by gate (`G_1 = \overline{A \land B}`, …,
-  `f = G_4`), or as one formula. The results fill three cards: the
-  expression beside the canonical forms, the minimal DNF beside the minimal KNF, and the Gates
-  card. Every result has its working at the four step
-  levels, in English and German, and Copies as LaTeX; the truth table and KV diagram copy as a
-  `tabular`. **Draw my blocks** checks your own KV blocks: size, shape, 0s inside, blocks that
-  could grow or are not needed, and whether they give a minimal form.
-- The Logic mode's circuit editor, a tab beside the table and KV diagram: input switches, output lamps, constants, NOT, buffer and AND,
-  OR, NAND, NOR, XOR, XNOR with 2 to 8 inputs, in IEC 60617 or ANSI symbols. An open pin, two
-  drivers on a net or a feedback loop marks the parts red. The circuit is live: clicking a switch
-  colours each wire by its value and lights the lamps, with the matching row of the table and
-  cell of the KV diagram highlighted. **Draw from** the minimal DNF, the minimal KNF, NAND only,
-  2-input NAND only, NOR only or 2-input NOR only, for all outputs in one circuit (identical gates
-  shared) or, picked by the output tabs over the editor, for one, in
-  a bar above the canvas and in the middle of an empty one, lays the circuit out on the grid, its
-  input buses in the order that makes the fewest wires cross;
-  **Arrange** lays a drawn one out afresh. A drawn circuit that no longer fits the function is
-  marked *out of date* with the rows that differ. A bar under the canvas shows the gates, the levels, the
-  delay in $t_{pd}$ or as a time, and the critical path, marked dashed in red in the circuit at a click. The circuit
-  saves as SVG and PNG, the scene as a `.quantus-logic.json` file, and the write-up (Ctrl+G)
-  takes each output's KV diagram, minimal forms and NAND and NOR forms.
-- Logic mode, several outputs are also minimised together (a card *All outputs, minimised
-  together*): tagged Quine–McCluskey and one prime implicant chart over every output's 1s (0s for
-  the KNF) find the fewest distinct terms, then literals, then inputs to the ORs, with every
-  joint minimal solution to pick from and the cost of each output alone beside it; shared terms
-  are marked. Drawing all outputs from the minimal DNF, KNF, NAND or NOR form builds them from the
-  joint forms, so they share their terms. The response has `joint`, the scene `jointChosen` and
-  `jointChosenKnf`.
-- Settings for the Logic mode: the notation ($A \land \lnot B$ or $A \cdot \overline{B}$), the
-  gate symbols (IEC or ANSI), and 0s shown or left empty in the table and KV diagram.
-- `\infin` and `∞` mean infinity, like `\infty`.
-- A conversion can be written with an ordinary arrow: `->` (which the input turns into $\to$),
-  `\to`, `\rightarrow`, `\longrightarrow` or `→` convert like `▶`: `72\frac{km}{h} -> \frac{m}{s}`.
-- Limits can have complex values in Imaginary mode: `\lim_{x\to\infty}\sqrt[x]{i}` is 1.
-- In Imaginary mode an even root of a negative number is the principal root:
-  `\sqrt[4]{-16}` is `√2 + √2 i`.
-- Circuit editor, embedded: "fitted until zoomed" (`follow`): the drawing is shown whole again
-  whenever it, its labels or the canvas change, until the user zooms or moves it; "Fit" follows
-  again.
+- Handheld: the Duo, a second handheld with two screens, in the simulator (`--duo`): the
+  calculation on a 5" 1280×720 screen, drawn from the same layout with larger fonts, and a 3.5"
+  touch screen under it in place of the keypad. The input screen shows the keys each mode needs,
+  in the order of their use, its soft keys among them, with one page key: SHIFT, ALPHA, UNIT,
+  OPTN, DEL and AC on top, a large number block (0–F in Base-N), view keys over an Analysis
+  answer and a letter keyboard where a name or a password is typed. `--duo-bench` shows it with
+  the 10.1" 1280×800 panel it is tried on, and the handheld firmware's `duo` feature runs it on
+  the dev kit. The mode menu shows 4 × 3 tiles. The input screen has its own touch calibration, which follows the
+  main screen's (SETUP → Touch kalibrieren); AC or ← leaves it.
+- The handheld pastes the result before the last one with SHIFT + Ans, as Ans pastes the last.
+- The handheld saves the screen with SHIFT + 7 (CAPTURE), on every screen, or PrintScreen on a
+  USB keyboard: a 24-bit BMP in `/screenshots/` on the SD card, named by the local time
+  (`2026-11-12_14-03-27.bmp`) or numbered before the clock is set. A notice over the top bar
+  says where it went, or that there is no card; it goes after two seconds or with the next key
+  and is not in the picture. A screenshot works as a wallpaper too. In the simulator it lands in
+  `screenshots/` in the `--sd` folder (F1 then 7, or PrintScreen).
+- The handheld wraps a long error message onto several lines in the small font instead of
+  cutting it off at the edge of the screen.
+- The handheld shows the Quantus logo while it starts, instead of the colour-bar test screen.
+- The handheld simulator shows the keypad beside the screen; its keys can be clicked. SHIFT, ALPHA and UNIT relabel them, with locks, as in the layer table.
+- The handheld's soft keys work in the simulator, with their labels in two strips at the bottom
+  of the screen. In Physik they offer the units that fit the input (after `3 kW +` the units of
+  power, after `5 N ·` m and s, after `P =` W), the units typed lately first; the other modes get
+  their commands (Basis-N's bases and logic, Prüfen's relations, Komplex's parts, Matrizen's
+  functions, Kurvendiskussion's tasks). After a result they hold S⇔D, ENG and ←ENG, and in
+  Physik the units it converts to. SYMB puts Greek letters and math symbols on them.
+- The handheld's Schriftgröße (SETUP → Gerät) works: Klein is the size so far, Mittel and Groß
+  draw the input and result of a calculation bigger, with exponents and fractions to match.
+
+#### Docs
+
+- Docs: the guide *Drawing with a pen*: what the pen does, the parts, marks, wires and labels it
+  reads, and what stays a note; the touch gestures on the shortcuts page.
+- Docs: the guide *AC circuits* covers the Bode plot and its marks (with RC, RL and RLC examples),
+  the phasor diagram, standard values and reverse solving in AC circuits; the API page has
+  `sweep_circuit` and the new reverse parameters.
+- Docs: the Base-N mode's operators, one by one: their meaning on the word (two's complement,
+  wrapping, truncation, shifts and rotations, IEEE 754), every spelling, the precedence and what
+  is refused.
+- Docs: the Logic mode's operators, one by one: their meaning and rules, truth tables, gates,
+  every spelling, the precedence and what is refused.
 
 ### Fixed
 
-- Circuit editor: a palm resting on the screen before the pen came near no longer swallows the
-  pen's strokes; with the pen down or near, a touch still down is the palm and lets go of the canvas.
-- Circuit editor on the iPad: the Apple Pencil dragged on the canvas no longer selects text elsewhere
-  on the page, which took the stroke away; fingers work as before.
-- Circuit editor: a label written by hand reaches its part from as far as one and a half of its
-  heights (big handwriting, or written zoomed out), not only from three grid steps, so it need not
-  be written into the part; of two parts as near, the one nearer the label's middle takes it.
-- Core: comparing circuits, a part left open that is drawn with the value it works out to is no
-  longer taken for a given part of the same value (a balanced bridge's sensor beside its R₂).
+- Handheld: the ×10ˣ key types a power of ten, with the cursor in its exponent; before, it did
+  nothing.
 - Core in the browser (WebAssembly): the curve sketch, its table and the sampling of a graph no
   longer stop with a panic; there is no clock to read there, so a call has no time limit.
 - Basis-N reads `\bigl( \bigr)` and the other sided sizes, `\mathopen{(}` and `\mathclose{)}`, and `\{ \}`
   as brackets. `\{1 + 2\} \cdot 3` was `1 + 2 \cdot 3`, the braces dropped.
-- Basis-N refuses a negative shift count in an unsigned word too: `1 << -1` was a shift by 255.
-- Basis-N: the keys `f32(` and `f64(` work. MathLive writes them `\operatorname{\mathrm{f32}}`,
-  which was refused; a word command nested in another is now read.
 - Desktop: typed `xor`, `xnor`, `nand`, `nor` and `ror` stay words. MathLive turned the `or` and
   `and` at their end into `\lor` and `\land`, so `xor` became `x \lor`.
-- Logic: `\mathopen{(}A + B\mathclose{)}` is read as brackets; it was refused as an empty
-  group. `\mathopen{}` and `\mathclose{}` change nothing.
 - Geometry: a negative coordinate after a bar is set as a sign, `(4|0|-1)`, instead of as a
   subtraction with spaces, `(4|0| − 1)`. The LaTeX writes it `{-1}`, which reads back the same.
 - Desktop, Geometry: the names in the 3D view no longer cover each other or another point; a name
@@ -459,8 +488,6 @@ and the versions follow [Semantic Versioning](https://semver.org/).
 - Desktop, circuit editors: a click on a wire chooses it, also on a grid point of the wire;
   only a drag from there draws a branching wire.
 - Desktop, circuit editors: Del deletes a part right after it was put in from the palette.
-- Desktop, Logic: a chosen wire is drawn in the colour of the selection also while the circuit
-  runs or the critical path is shown; before, the colour of its value or of the path covered it.
 
 ### Changed
 
@@ -490,13 +517,11 @@ and the versions follow [Semantic Versioning](https://semver.org/).
 - Desktop, Electronics and Kirchhoff: a part's values open beside it over the canvas, as in Logic,
   instead of in a column on the right. In every circuit editor the ✕ of that box closes it, and a
   red bin deletes the part. Esc closes the box, a second Esc clears the choice.
-- Desktop, Logic: a click on a switch only flips it; a double click opens its box.
 - Electronics: a value in the wrong unit names its part and field, e.g. "R1 R: Cannot convert V
   (voltage) to Ω (resistance)", instead of only the conversion that failed.
 - Electronics: a value without a unit is in the standard unit of its field: `100` for a resistor
   is 100 Ω, `230` for a voltage source 230 V (Ω, V, A, S, W, and the target of a reverse
   solve). Before, a plain number was an error. A wire's fields still need their unit.
-
 - Basis-N wraps a result that does not fit the word, as a register does, and warns: *Overflow:
   the result was wrapped to 32 bits.* Before, `2147483647 + 1` was an error. The message for a
   digit outside the base names the base in the language set (*'12' is not a binary number.*).
@@ -525,17 +550,10 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   editor fill the window (<kbd>Esc</kbd> leaves); in the Logic mode the output tabs come along.
 - Desktop, Basis-N: a hex number typed in HEX (`FF`, `1F0`) is set upright as one number, as
   the result shows it, instead of as italic variables.
-- Desktop, Basis-N: under the result it stands in all four bases at once, HEX, DEC, OCT and BIN
-  (in groups of four), each with Copy, instead of the buttons DEC, BIN, OCT, BITS to switch
-  between them.
+- Desktop, Basis-N: under the result it stands in all four bases at once, HEX, DEC, OCT and BIN (in
+  groups of four), each with Copy, instead of the buttons DEC, BIN, OCT to switch between them.
 - Desktop, Basis-N: the keys above the input stand in four labelled groups, Logic, Shift, Float
   and Prefix, and a group wraps to the next line as a whole.
-- Desktop, Basis-N: a click on a bit makes the flipped value a new calculation in the history,
-  and the expression it was flipped from stays in the history before it; before, the flip
-  overwrote it. A smaller word size cuts a flipped value to its low bits, with a note, instead
-  of refusing it as too big.
-- Desktop, Basis-N: in the bit view the 1s stand out in the accent colour and bold, a bit shows
-  that it can be clicked, and each group's index stands under the bit it names.
 
 ## [0.2.0] - 2026-11-06
 

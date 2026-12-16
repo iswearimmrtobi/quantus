@@ -41,9 +41,8 @@ nested-integral speed-up go to 0.4.
 - [ ] `plans.md` §5: only what is left (the desktop's Matrizen and Stochastik, the link, the
   updater; the handheld's part). Tick AC stages A and B and the hand-drawing stages once §5 has
   passed; the work for 0.4 under its own heading.
-- [ ] `CHANGELOG.md`: a short paragraph of highlights at the top; the pen and recognition entries
-  merged where they describe steps of one feature; the stray blank line in *Changed* before
-  "Basis-N wraps".
+- [x] `CHANGELOG.md`: a paragraph of highlights at the top; *Added* in areas; entries that fix or
+  change what is new in this release folded into the entry that adds it.
 - [ ] Delete the local branch `backup/dev-before-split` if it is not needed any more.
 
 ## 5. Manual run (you), on the AppImage and the .msi from CI
