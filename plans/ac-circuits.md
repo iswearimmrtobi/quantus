@@ -651,7 +651,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   `transient.show`.
 
 ### C5 Docs and changelog for C
-- [ ] `docs/docs/guides/ac-circuits.md`, or a new `transient.md`: switches, pulse sources, the
+- [ ] `docs/docs/guides/electronics/ac-circuits.md`, or a new `transient.md`: switches, pulse sources, the
   time plot, τ, and the limits (the step size, no power load).
 - [ ] Spec: a section "Transient" in `design/electronics-module.md`.
 - [ ] `CHANGELOG.md`; tick stage C in `plans/plans.md`.

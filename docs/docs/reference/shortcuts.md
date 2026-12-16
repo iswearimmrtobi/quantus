@@ -102,7 +102,7 @@ By touch, in every circuit editor:
 | One finger held still on empty canvas | Draw a selection rectangle |
 | Two fingers | Move and zoom the canvas |
 
-The pen's gestures are in [Drawing with a pen](../guides/hand-drawing.md#what-the-pen-does).
+The pen's gestures are in [Drawing with a pen](../guides/electronics/hand-drawing.md#what-the-pen-does).
 
 ## In the dialogs
 

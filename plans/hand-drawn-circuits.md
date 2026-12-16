@@ -1126,7 +1126,7 @@ of this was measured.
   - Tests on the synthetic shapes landed; the corpus class waits for recordings.
 
 ### E4 Docs, changelog, checks
-- [ ] `docs/docs/guides/hand-drawing.md` (new):
+- [ ] `docs/docs/guides/electronics/hand-drawing.md` (written for 0.3.0; stage E adds to it):
   - the symbols in both styles, with pictures;
   - the label rules and `INK_FIELDS`;
   - targets;

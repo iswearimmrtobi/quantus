@@ -1,5 +1,5 @@
 ---
-sidebar_position: 7.5
+sidebar_position: 4
 title: Circuit files
 ---
 
@@ -47,7 +47,7 @@ A 12 V source with a 1 kΩ resistor, written by hand:
 | `bends` | a wire's corners between its start and its end, in order: `[{ "x": 80, "y": 40 }, …]`; left out for a straight wire |
 | `rotation` | quarter turns clockwise, `0` to `3`, `0` if left out; a resistor at 45° has a half, such as `0.5` |
 | `reversed` | Kirchhoff only: `true` if you reversed the current arrow of the part's branch |
-| `target` | Electronics only: the result the part is to reach, `{ "quantity": "voltage", "value": "9V" }`; `quantity` is `voltage`, `current` or `power`. See [Solving for a value](electronics.md#solving-for-a-value) |
+| `target` | Electronics only: the result the part is to reach, `{ "quantity": "voltage", "value": "9V" }`; `quantity` is `voltage`, `current` or `power`. See [Solving for a value](index.md#solving-for-a-value) |
 | `unknown` | Electronics only: the key of the value to solve for, such as `"r"`; its value in the file, if any, is ignored |
 | `shownAlso` | results the label shows even where the switch over the canvas hides them: `["power"]` |
 | `a`, `b`, `wiper` | written by Save: the nodes its terminals are on |
@@ -144,6 +144,6 @@ Kirchhoff working (`kirchhoff-current-source.json`, `kirchhoff-crossing.json`,
 
 ## See also
 
-- [Electronics](electronics.md)
-- [Kirchhoff](kirchhoff/index.md)
-- [Resistance between two points](kirchhoff/resistance.md): the terminals A and B
+- [Electronics](index.md)
+- [Kirchhoff](../kirchhoff/index.md)
+- [Resistance between two points](../kirchhoff/resistance.md): the terminals A and B

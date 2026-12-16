@@ -24,7 +24,7 @@ middle with the working under it; a click on a part opens its values beside it.
 
 Drag a part onto the canvas or click it in the list. Dragging from a terminal draws a wire;
 <kbd>Space</kbd> rotates the selection, <kbd>Shift</kbd>+<kbd>R</kbd> turns a resistor by 45° and
-<kbd>Del</kbd> deletes it; undo, copy and paste work as in [Electronics](../electronics.md#drawing-the-circuit).
+<kbd>Del</kbd> deletes it; undo, copy and paste work as in [Electronics](../electronics/index.md#drawing-the-circuit).
 Two terminals are connected
 when they sit on the same grid point, or one ends in the middle of a wire. Scrolling zooms;
 the canvas moves with the right or middle mouse button or with <kbd>Shift</kbd> and scrolling, and
@@ -39,7 +39,7 @@ terminal must be connected to something.
 The circuit is kept when you switch to another mode and back. It is separate from the Electronics
 circuit, but both use the same files: **Load** and **Save** under *File* read and write the same
 `.json` format, so a circuit drawn in one mode opens in the other, see
-[Circuit files](../circuit-files.md).
+[Circuit files](../electronics/circuit-files.md).
 
 ## What the canvas shows
 
@@ -101,6 +101,6 @@ See [Settings](../../reference/settings.md).
 
 - [The working](working.md): junction and loop rules, the matrix and the currents
 - [Resistance between two points](resistance.md)
-- [Drawing with a pen](../hand-drawing.md): parts, wires and values drawn and written by hand
+- [Drawing with a pen](../electronics/hand-drawing.md): parts, wires and values drawn and written by hand
 - [Linear systems](../linear-systems/solution.md#the-steps): the Gauss steps in detail
 - [Working and output](../../basics/working-and-output.md)

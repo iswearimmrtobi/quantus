@@ -1,5 +1,5 @@
 ---
-sidebar_position: 6
+sidebar_position: 1
 title: Electronics
 ---
 
@@ -9,7 +9,7 @@ title: Electronics
 dividers, voltage drop on a cable. With capacitors, inductors and AC sources it also solves
 [AC circuits](ac-circuits.md). You draw the circuit, and every part shows its voltage and
 current as you go. The values are exact until they are written; inputs are read as in
-[Physics](physics/index.md): `230V`, `2k\Omega`, `2.5mm^2`.
+[Physics](../physics/index.md): `230V`, `2k\Omega`, `2.5mm^2`.
 
 ## Drawing the circuit
 
@@ -45,7 +45,7 @@ middle), and <kbd>Del</kbd> deletes it; dragging on empty canvas selects several
 (also ↶ and ↷ beside the zoom buttons); a drag or the typing in one field is one step.
 <kbd>Ctrl</kbd>+<kbd>C</kbd> and <kbd>Ctrl</kbd>+<kbd>V</kbd> copy and paste the chosen parts,
 <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicates them, and the arrow keys move them by a grid step. *Keys*
-under the parts lists every key; see [Keyboard shortcuts](../reference/shortcuts.md#in-the-circuit-editors).
+under the parts lists every key; see [Keyboard shortcuts](../../reference/shortcuts.md#in-the-circuit-editors).
 
 Two terminals are connected when they sit on the same grid point, or when one ends in the middle
 of an ideal wire (a T-junction). The open dot at a terminal disappears once something is
@@ -59,7 +59,7 @@ opens and after **Load**, too. The last of those buttons, ⤢,
 lets the editor fill the window; ⤡ or <kbd>Esc</kbd> (when nothing is selected) goes back.
 
 **Load** and **Save** under *File* read and write the circuit as a `.json` file. The Kirchhoff
-mode uses the same files, see [Kirchhoff](kirchhoff/index.md); the format is in
+mode uses the same files, see [Kirchhoff](../kirchhoff/index.md); the format is in
 [Circuit files](circuit-files.md).
 
 **SVG** and **PNG** under *Picture* save the circuit as a picture: the parts, wires, junctions,
@@ -175,11 +175,11 @@ source.
 - **Exact as a root** and the other output settings: how the values are written.
 - **Language**: the notes and the reasons.
 
-See [Settings](../reference/settings.md).
+See [Settings](../../reference/settings.md).
 
 ## See also
 
 - [AC circuits](ac-circuits.md): capacitors, inductors, AC sources, several frequencies
 - [Drawing with a pen](hand-drawing.md): parts, wires and values drawn and written by hand
-- [Kirchhoff](kirchhoff/index.md): the same kind of circuit worked out with the junction and loop rules
-- [Units and quantities](physics/index.md)
+- [Kirchhoff](../kirchhoff/index.md): the same kind of circuit worked out with the junction and loop rules
+- [Units and quantities](../physics/index.md)

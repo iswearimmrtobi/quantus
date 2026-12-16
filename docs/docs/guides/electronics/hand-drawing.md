@@ -1,17 +1,17 @@
 ---
-sidebar_position: 7
+sidebar_position: 3
 title: Drawing with a pen
 ---
 
 # Drawing with a pen
 
-In [Electronics](electronics.md) and [Kirchhoff](kirchhoff/index.md) you can draw a circuit with a
+In [Electronics](index.md) and [Kirchhoff](../kirchhoff/index.md) you can draw a circuit with a
 pen, as on paper. Half a second after the pen lifts, what you drew becomes parts on the grid,
 wires between them, and values written beside them (`U = 12V` beside a source sets its voltage).
 Whatever can't be read stays on the canvas as an *ink note*. Recognition runs offline, on your
 computer.
 
-Only a pen draws. The mouse and fingers work as before. In [Logic](logic/editor.md) a pen works as
+Only a pen draws. The mouse and fingers work as before. In [Logic](../logic/editor.md) a pen works as
 the mouse does.
 
 ## What the pen does
@@ -104,7 +104,7 @@ Write a label beside a part, and it is read as a whole:
 | `f = 50Hz`, `φ = −30°` | an AC source | sets its frequency or phase |
 | `Z = 3+4j`, `5∠30°` | an impedance | sets its impedance |
 | `12V` | any part | goes to the field whose unit it has |
-| `U = 5V` | a resistor | makes it the circuit's [target](electronics.md#solving-for-a-value) |
+| `U = 5V` | a resistor | makes it the circuit's [target](index.md#solving-for-a-value) |
 | `R = ?` | a resistor | marks the value to solve for |
 | `I = ?` | any part | shows that result |
 | `R_3` | a resistor | names the part R3 |
@@ -152,7 +152,7 @@ If the pen only moves the canvas, check that the system sees it as a pen.
 
 ## See also
 
-- [Electronics](electronics.md) and [Kirchhoff](kirchhoff/index.md): the parts and their values
+- [Electronics](index.md) and [Kirchhoff](../kirchhoff/index.md): the parts and their values
 - [AC circuits](ac-circuits.md): the AC parts drawn here
 - [Circuit files](circuit-files.md): ink notes in the file
-- [Keyboard shortcuts](../reference/shortcuts.md): touch gestures in the circuit editors
+- [Keyboard shortcuts](../../reference/shortcuts.md): touch gestures in the circuit editors

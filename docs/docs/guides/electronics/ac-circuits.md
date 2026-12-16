@@ -1,11 +1,11 @@
 ---
-sidebar_position: 6.5
+sidebar_position: 2
 title: AC circuits
 ---
 
 # AC circuits
 
-[Electronics](electronics.md) also solves circuits with alternating current: give a source a
+[Electronics](index.md) also solves circuits with alternating current: give a source a
 frequency, add capacitors, inductors or impedances, and every part shows its voltage and current
 as a phasor, magnitude and phase. DC and AC sources can sit in the same circuit.
 
@@ -188,7 +188,7 @@ standard value / value − 1.
 
 ## Reverse solving
 
-Reverse solving, through the [interface](../contributing/api.md#reverse-solving), works with AC
+Reverse solving, through the [interface](../../contributing/api.md#reverse-solving), works with AC
 sources too, and can also look for a **capacitance**, an **inductance** or the **frequency** of an
 AC source. A voltage or current target is met by its RMS magnitude, since the phase is relative;
 with several frequencies by the total. A relative drop adds the phasors of its parts first and
@@ -201,7 +201,7 @@ divides by $\lvert U\rvert$ of the source. The app has no input for reverse solv
 | A power load next to an AC source | *A constant-power load cannot be combined with an AC source.* Superposition needs a linear circuit; use a resistor. |
 | An AC source without a frequency | every value **?**, *the frequency of V1 is missing* |
 | An impedance with a negative real part | *The real part of the impedance of Z1 must not be negative.* |
-| An AC part in the [Kirchhoff](kirchhoff/index.md) mode | *… can't be used in the Kirchhoff mode: it solves DC circuits, without capacitors, inductors, impedances or AC sources.* |
+| An AC part in the [Kirchhoff](../kirchhoff/index.md) mode | *… can't be used in the Kirchhoff mode: it solves DC circuits, without capacitors, inductors, impedances or AC sources.* |
 
 The Kirchhoff mode's parts list has no AC parts; a file with them opens there with the message
 above.
@@ -214,6 +214,6 @@ the shown precision, and the phase of a value too small to show is left out.
 
 ## See also
 
-- [Electronics](electronics.md): drawing a circuit, wires, ground
+- [Electronics](index.md): drawing a circuit, wires, ground
 - [Circuit files](circuit-files.md): the fields of the AC parts in a file
-- [Complex numbers](imaginary.md)
+- [Complex numbers](../imaginary.md)

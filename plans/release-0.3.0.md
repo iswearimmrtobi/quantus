@@ -25,7 +25,7 @@ nested-integral speed-up go to 0.4.
 
 ## 3. Docs
 
-- [x] `docs/docs/guides/hand-drawing.md` (new, short): what the pen does (tap, hold, loop, eraser
+- [x] `docs/docs/guides/electronics/hand-drawing.md` (new, short): what the pen does (tap, hold, loop, eraser
   end, scribbling), the parts and marks it reads, labels and values, what stays a note and why,
   tips (part first, then its leads). Linked from `electronics.md` and `kirchhoff/index.md`.
 - [ ] `reference/themes.md` lists the 21 new themes.
