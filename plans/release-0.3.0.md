@@ -38,9 +38,8 @@ nested-integral speed-up go to 0.4.
 - [x] `npm run licenses` in `desktop/`: both `THIRD-PARTY-LICENSES.md` came out unchanged. The
   crates new since 0.2.0 are the web dev server's, the workspace's own or already in the
   handheld's file (mlua), and `vitest` is a dev dependency.
-- [ ] `plans.md` §5: only what is left (the desktop's Matrizen and Stochastik, the link, the
-  updater; the handheld's part). Tick AC stages A and B and the hand-drawing stages once §5 has
-  passed; the work for 0.4 under its own heading.
+- [x] `plans.md`: §5 only what is left; what goes to 0.4 marked **0.4**.
+- [ ] Tick AC stages A and B in `plans.md` and the hand-drawing stages once §5 has passed.
 - [x] `CHANGELOG.md`: a paragraph of highlights at the top; *Added* in areas; entries that fix or
   change what is new in this release folded into the entry that adds it.
 - [ ] Delete the local branch `backup/dev-before-split` if it is not needed any more.

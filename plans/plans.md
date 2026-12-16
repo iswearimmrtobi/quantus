@@ -1,13 +1,14 @@
 # Plans
 
 Open work, most important first. Remove an item once it is done; git keeps the history.
+**0.4** marks what was put off from 0.3.0 to the next release.
 
 ## 0. Release 0.3.0
 
 Stabilise and ship what is on `dev`: a full CI run, known bugs, docs, licences, a manual run,
 then the release. Checklist in [release-0.3.0.md](release-0.3.0.md).
 
-## 1. Make nested integrals fast
+## 1. Make nested integrals fast (0.4)
 
 **Problem.** `\int_0^1\int_0^2 x y \, dx\, dy` takes 1.9 s in a release build (2.9 s in a debug
 one), because every sample of the outer integral runs the inner integral again, about 1,100 times,
@@ -50,28 +51,15 @@ Decided entry by entry in [handheld-menus.md](../design/handheld-menus.md) §4; 
 as well as the handheld: a new setting goes into the desktop's settings dialog, `en.ts`, `de.ts`
 and `docs/docs/reference/settings.md`, a new function into the syntax reference.
 
-The engine has every item below but the last; the desktop has its part of all of them except
-Matrizen, Stochastik, the link and the updater. What is open per shell is listed in
-handheld-menus.md, *What is missing*.
+The engine has every item (handheld-menus.md, *What is missing*: angle unit, number format, result
+forms, matrices, Stochastik, …), and the desktop has its part of all of them but the ones below.
+What is open per shell is listed there.
 
-- [ ] Angle unit: a setting Grad/Bogenmaß (degrees by default on the handheld, radians on the
-  desktop), ° and rad as markers on a value, °′″ as input and as a result form.
-- [ ] Number format: Norm 1/2, Fix 0–9 and Sci 0–9 for the display, with the significant digits
-  as the internal precision; decimal prefixes on plain numbers; ENG steps of 3; digit grouping
-  with a thin space.
-- [ ] Result forms: mixed fractions (setting ab/c, d/c), recurring decimals (and a template to
-  type a period), prime factors, complex r∠θ (setting, conversion of one result, ∠ input). Each
-  result carries its alternative forms, so S⇔D on the handheld and a form switch on the desktop
-  read them from the core.
-- [ ] Matrices: matrix values with + − ×, inverse, transpose, identity, det, powers, REF and
-  RREF, exact and with steps, reusing the LGS Gauss code; any variable name instead of MatA–D.
-  The handheld has the mode with its editor; the desktop's input and output are missing.
-- [ ] Stochastik: lists, one-variable statistics, the regressions, the distributions (normal,
-  binomial, Poisson; density, cumulative, inverse normal). Two tiles on the handheld, a mode
-  with a data editor on the desktop.
-- [ ] The link between handheld and desktop: the request and response format (the JSON of
-  `api.rs`) and the session files from the core; on the desktop a listener reachable over WLAN
-  and Bluetooth, with pairing; on the handheld the client (remote engine, session sync).
+- [ ] Desktop: the modes Matrizen (input and output; the engine and the handheld have them) and
+  Stochastik (with a data editor). **0.4**
+- [ ] The link between handheld and desktop: on the desktop a listener reachable over WLAN and
+  Bluetooth, with pairing; on the handheld the client (remote engine, session sync). The request
+  and response format (the JSON of `api.rs`) and the session files are in the core.
 - [ ] Firmware updates: an updater in the desktop app that takes the image from the GitHub
   releases and uploads it to the handheld (USB or the link); the handheld can fetch it over
   WLAN itself; the release workflow ([RELEASING.md](../RELEASING.md)) attaches the image.
@@ -96,9 +84,10 @@ Capacitors, inductors, impedances and AC sources in the electronics mode: exact 
 first, then a Bode plot and phasor diagram, then transient analysis. Plan and checklist in
 [ac-circuits.md](ac-circuits.md).
 
-- [ ] Stage A: phasor analysis (A1–A9).
-- [ ] Stage B: frequency response (B1–B8).
-- [ ] Stage C: transient (C1–C5).
+- [ ] Stage A: phasor analysis (A1–A9). Built, in 0.3.0; ticked once the manual run of
+  [release-0.3.0.md](release-0.3.0.md) §5 has passed.
+- [ ] Stage B: frequency response (B1–B8). The same.
+- [ ] Stage C: transient (C1–C5). **0.4**
 
 ## 8. Hand-drawn circuits
 
@@ -109,12 +98,15 @@ trained on our own stroke corpus. Plan and checklist in [hand-drawn-circuits.md]
 - [x] Stage A: values on the canvas, typed targets, ink notes (A1–A4). Open: the manual check of
   the label room in A1.
 - [ ] Stage B: touch gestures, pen input, ink notes, the capture app and the first corpus (B1–B7).
+  Built and in 0.3.0 but for the corpus sessions (B6) and the manual runs on the devices.
 - [x] Stage C: shapes (C1–C7). Open: the manual pen run of C4d, a `symbols` session on the test
   side of the split (C7).
 - [x] Stage D: text (D1–D7). Open: the targets of text, missed with one writer's glyph templates
   (glyph top-1 79.8 % for 95 %, labels read exactly 54 % for 90 %, labels taken for parts 7.5 % for
   1 %); more writers' `glyphs` sessions on the template side, or the personal templates of E2.
-- [ ] Stage E: alternatives, personal templates, eraser and scribble-delete, docs (E1–E4).
+- [ ] Stage E: alternatives, personal templates, eraser and scribble-delete, docs (E1–E4). The
+  eraser and scribbling are in 0.3.0, and so is a first user guide
+  ([Drawing with a pen](../docs/docs/guides/electronics/hand-drawing.md)); the rest **0.4**.
 - [x] Stage F: labels read by what makes sense at the part: per-part letters and units, magnitudes,
   the drawing's ids (F1–F6). Labels beside their part read exactly 73.3 % (59.2 %), 64.2 % without
   (54.2 %). Open: the manual run in the editor.
@@ -130,3 +122,6 @@ trained on our own stroke corpus. Plan and checklist in [hand-drawn-circuits.md]
   are done ([apps.md](../firmware/docs/apps.md)).
 - Optional: a thin `quantus-server` crate (axum) over `quantus-core`, if self-hosting is wanted.
 - Optional: PKGBUILD or Flatpak, signing and updates.
+- Optional, from the 0.3.0 survey: an Android APK in the release workflow (it builds locally, a
+  signing key is needed), .deb and NSIS packages in CI (`tauri.conf.json` lists them), a CSP in
+  `tauri.conf.json` (`"csp": null` today).
