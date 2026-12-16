@@ -6,6 +6,7 @@ license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 publish = false
+default-run = "quantus-desktop"
 description = "Quantus desktop shell: Tauri commands over quantus-core"
 
 [lib]
