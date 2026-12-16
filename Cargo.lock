@@ -3112,7 +3112,7 @@ checksum = "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
 
 [[package]]
 name = "quantus-apps"
-version = "0.3.0-dev"
+version = "0.3.0"
 dependencies = [
  "embedded-graphics",
  "mlua",
@@ -3121,7 +3121,7 @@ dependencies = [
 
 [[package]]
 name = "quantus-core"
-version = "0.3.0-dev"
+version = "0.3.0"
 dependencies = [
  "astro-float",
  "dashu",
@@ -3133,7 +3133,7 @@ dependencies = [
 
 [[package]]
 name = "quantus-desktop"
-version = "0.3.0-dev"
+version = "0.3.0"
 dependencies = [
  "gtk",
  "quantus-core",
@@ -3156,7 +3156,7 @@ dependencies = [
 
 [[package]]
 name = "quantus-engine"
-version = "0.3.0-dev"
+version = "0.3.0"
 dependencies = [
  "quantus-apps",
  "quantus-core",
@@ -3166,15 +3166,15 @@ dependencies = [
 
 [[package]]
 name = "quantus-mirror"
-version = "0.3.0-dev"
+version = "0.3.0"
 
 [[package]]
 name = "quantus-search"
-version = "0.3.0-dev"
+version = "0.3.0"
 
 [[package]]
 name = "quantus-texts"
-version = "0.3.0-dev"
+version = "0.3.0"
 dependencies = [
  "quantus-texts-macros",
  "serde",
@@ -3183,21 +3183,21 @@ dependencies = [
 
 [[package]]
 name = "quantus-texts-macros"
-version = "0.3.0-dev"
+version = "0.3.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "quantus-themes"
-version = "0.3.0-dev"
+version = "0.3.0"
 dependencies = [
  "toml 1.1.8+spec-1.1.0",
 ]
 
 [[package]]
 name = "quantus-ui"
-version = "0.3.0-dev"
+version = "0.3.0"
 dependencies = [
  "embedded-graphics",
  "quantus-search",

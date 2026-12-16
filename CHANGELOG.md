@@ -5,6 +5,8 @@ and the versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-16
+
 Quantus 0.3.0 brings AC circuits to Electronics (phasors, Bode plots, phasor diagrams, targets and
 standard values), circuits drawn and labelled with a pen, a new Logic mode for combinational logic
 with KV diagrams, minimal forms and a live circuit editor, word sizes, shifts and IEEE 754 in
@@ -945,6 +947,7 @@ The first release.
 - English and German interface.
 - Packages for Linux (AppImage) and Windows (`.msi`).
 
-[Unreleased]: https://github.com/iswearimmrtobi/quantus/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/iswearimmrtobi/quantus/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/iswearimmrtobi/quantus/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/iswearimmrtobi/quantus/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/iswearimmrtobi/quantus/releases/tag/v0.1.0

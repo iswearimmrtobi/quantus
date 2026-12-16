@@ -71,7 +71,7 @@ Done on 2026-12-16, nothing found. What fails goes into §2, then CI again.
 
 ## 6. Release ([RELEASING.md](../RELEASING.md))
 
-- [ ] Version `0.3.0` everywhere RELEASING.md lists; `## [0.3.0] - <date>`, a fresh
+- [x] Version `0.3.0` everywhere RELEASING.md lists; `## [0.3.0] - <date>`, a fresh
   `## [Unreleased]`, the compare links.
 - [ ] `git config user.email` is the no-reply address; PR `dev` → `master`; a last look at the
   artifacts.
