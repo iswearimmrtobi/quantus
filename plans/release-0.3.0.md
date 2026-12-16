@@ -30,10 +30,11 @@ nested-integral speed-up go to 0.4.
 - [x] `docs/docs/guides/electronics/hand-drawing.md` (new, short): what the pen does (tap, hold, loop, eraser
   end, scribbling), the parts and marks it reads, labels and values, what stays a note and why,
   tips (part first, then its leads). Linked from `electronics.md` and `kirchhoff/index.md`.
-- [ ] `reference/themes.md` lists the 21 new themes.
+- [x] The 21 new themes: all 27 of `themes/` are in `basics/themes.md`; `reference/themes.md` names
+  the colour-blind ones beside the high-contrast ones.
 - [x] `reference/shortcuts.md`: the touch and pen gestures.
 - [ ] The guides of Basis-N, Logic and AC circuits against the changelog.
-- [ ] The site builds without broken links (`npm run build` in `docs/`).
+- [x] The site builds without broken links (`npm run build` in `docs/`).
 
 ## 4. Housekeeping
 
@@ -48,9 +49,9 @@ nested-integral speed-up go to 0.4.
 
 ## 5. Manual run (you), on the AppImage and the .msi from CI
 
-- [ ] Every mode: Physik, Algebra, Analysis (graph and sketch), LGS, Geometry, Verify, Basis-N,
+- [x] Every mode: Physik, Algebra, Analysis (graph and sketch), LGS, Geometry, Verify, Basis-N,
   Logic, Electronics, Kirchhoff; the settings, the theme *Like the system*, a session saved and
-  restored, English and German.
+  restored, English and German. Looked through on 2026-12-16, nothing found.
 - [ ] Files from 0.2.0: circuit, logic and session files (a power load `L1` keeps its name), the
   files in `example_circuits/` and `test/circuits/`.
 - [ ] AC ([ac-circuits.md](ac-circuits.md) A8): an RC low-pass at 50 Hz with R = 1 kΩ and

@@ -11,8 +11,8 @@ is the theme's **id**. The same file works in the desktop app and on the handhel
 
 The built-in themes are the files in [`themes/`](https://github.com/iswearimmrtobi/quantus/tree/dev/themes)
 in the repository: `dark.toml` and `light.toml` give every key, `black.toml` and `paper.toml`
-only what they change, and `contrast-dark.toml` and `contrast-light.toml` show colours chosen for
-colour blindness. Copying one of them is the quickest way to start.
+only what they change, `contrast-dark.toml` and `contrast-light.toml` show high contrast, and
+`colorblind-dark.toml` and `colorblind-light.toml` colours chosen for colour blindness. Copying one of them is the quickest way to start.
 
 ## A first theme
 
