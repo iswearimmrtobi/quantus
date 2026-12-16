@@ -497,6 +497,7 @@ Android build, and apps and games on the handheld.
 
 ### Changed
 
+- Desktop: the app zooms (View menu, Ctrl + and Ctrl −) up to 350 % instead of 300 %.
 - Circuit editor (Kirchhoff): a loop runs along the wires round its whole mesh, with one small gap
   for its arrow and its name beside it, each loop in its own colour; pointed at, it and its parts are
   drawn thicker in its full colour. A loop round several meshes runs further in, crossing the
