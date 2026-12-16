@@ -432,7 +432,7 @@ when the host gives none. Ink uses it:
 - [x] The `given` chip in the quantity control (`CircuitEditor.tsx:204-220`).
 - [x] Locales: `app.circuit.given` and its hint in `en.json` and `de.json` (beside `circuit.show`,
   not under `result.`).
-- [ ] Update the `picture.test.tsx` snapshots (none changed: pictures label names only). Open every
+- [x] Update the `picture.test.tsx` snapshots (none changed: pictures label names only). Open every
   file in `test/circuits/` and check that `placeLabels` still finds room. **(you)** Look at `wheatstone` and `ac-rlc-series`.
 
 ### A2 Targets and the unknown in the model
@@ -557,7 +557,7 @@ when the host gives none. Ink uses it:
     Spec in `design/ink.md` §2.
 - [x] Changelog: "Circuit and logic editors: pan with one finger, pinch to zoom". The palette's
   pan hint (`app.circuit.pan`) names the touch gestures.
-- [ ] **(you)** A manual run on a touch screen: pan, hold for a rectangle, pinch, a finger on a part,
+- [x] **(you)** A manual run on a touch screen: pan, hold for a rectangle, pinch, a finger on a part,
   a read-only figure.
 
 ### B3 Pen routing, the live stroke
@@ -581,7 +581,7 @@ when the host gives none. Ink uses it:
     finished stroke read at once by `circuitInk` into one note (B5 adds batches), `TAP_TIME` in
     `gestures.ts`, and tests for the adapter and the `D` key. Spec in `design/ink.md` §3. Changelog:
     "Electronics, Kirchhoff: draw with a pen".
-- [ ] **(you)** A manual run with a pen on the Surface: ink over a part, tap, hold to move, hold on a
+- [x] **(you)** A manual run with a pen on the Surface: ink over a part, tap, hold to move, hold on a
   pin, hold on empty canvas, the palm on the screen.
 
 ### B3a Follow-ups from the first pen test (Surface, Linux)
@@ -945,7 +945,7 @@ of this was measured.
   the ink, as the editor draws them, so wires and marks are drawn against them; it reads batches as
   the editor does (again only after a batch that placed no part), says per batch what it made and
   what went, and takes a batch back.
-- [ ] **(you)** Draw circuits in this order with the pen: part, wire, part, marks afterwards (a
+- [x] **(you)** Draw circuits in this order with the pen: part, wire, part, marks afterwards (a
   resistor filled or given an arrow, a bare circle given +/−, ~ or an arrow); in the editor, or on
   the capture app's `#recognise` page.
 

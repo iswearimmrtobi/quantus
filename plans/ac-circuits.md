@@ -358,7 +358,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   longer label.
 - [x] `desktop/src/circuit/picture.test.tsx`: a picture with a C, an L and an AC source renders
   and contains `∠`.
-- [ ] Check: `npm run typecheck`, `npx vitest run src/circuit src/schematic`, and a manual run
+- [x] Check: `npm run typecheck`, `npx vitest run src/circuit src/schematic`, and a manual run
   with `npm run dev`:
   - An RC low-pass with R = 1 kΩ, C = 1/(2π·50·1000) F at 50 Hz shows U_C = U/√2 ∠ −45°.
   - Adding a DC source shows "DC" and "50 Hz" blocks and the eff totals.
@@ -377,7 +377,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
   - what is refused (power load, Kirchhoff)
 - [x] `docs/docs/guides/circuit-files.md`: the new kinds and fields.
 - [x] `CHANGELOG.md` `## [Unreleased]`: one entry for AC circuits.
-- [ ] Tick stage A in `plans/plans.md`. Waits for A8's manual check, which also loads the four `ac-*.json` files
+- [x] Tick stage A in `plans/plans.md`. Waits for A8's manual check, which also loads the four `ac-*.json` files
   (written with the editor's `toFile`, not saved from the running app).
 
 ---
@@ -572,7 +572,7 @@ The spec (`design/electronics-module.md` §10 step 6) planned stage A. B and C c
 - [x] Spec: a new section "Frequency response" in `design/electronics-module.md`.
   - Landed as §6.7, with the phasor diagram and the standard values in it; §6.4 gained AC reverse
     solving (and §6.6 lost its refusal), §7 `sweep_circuit` and `standard`, §10 step 7.
-- [ ] `CHANGELOG.md`; tick stage B in `plans/plans.md`.
+- [x] `CHANGELOG.md`; tick stage B in `plans/plans.md`.
   - The changelog has an entry per step (B3 to B7) and one for these docs. Stage B stays unticked
     until the Bode plot, the phasor diagram and the standard values are checked by hand in the app.
 

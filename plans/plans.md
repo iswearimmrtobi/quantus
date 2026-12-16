@@ -86,9 +86,8 @@ Capacitors, inductors, impedances and AC sources in the electronics mode: exact 
 first, then a Bode plot and phasor diagram, then transient analysis. Plan and checklist in
 [ac-circuits.md](ac-circuits.md).
 
-- [ ] Stage A: phasor analysis (A1–A9). Built, in 0.3.0; ticked once the manual run of
-  [release-0.3.0.md](release-0.3.0.md) §5 has passed.
-- [ ] Stage B: frequency response (B1–B8). The same.
+- [x] Stage A: phasor analysis (A1–A9). In 0.3.0.
+- [x] Stage B: frequency response (B1–B8). In 0.3.0.
 - [ ] Stage C: transient (C1–C5). **0.4**
 
 ## 8. Hand-drawn circuits
@@ -97,11 +96,11 @@ Pen input in the electronics and Kirchhoff editors: strokes become parts, wires 
 short pause, and `U = 12V` next to a source sets its U. Our own recogniser in TypeScript, offline,
 trained on our own stroke corpus. Plan and checklist in [hand-drawn-circuits.md](hand-drawn-circuits.md).
 
-- [x] Stage A: values on the canvas, typed targets, ink notes (A1–A4). Open: the manual check of
-  the label room in A1.
+- [x] Stage A: values on the canvas, typed targets, ink notes (A1–A4).
 - [ ] Stage B: touch gestures, pen input, ink notes, the capture app and the first corpus (B1–B7).
-  Built and in 0.3.0 but for the corpus sessions (B6) and the manual runs on the devices.
-- [x] Stage C: shapes (C1–C7). Open: the manual pen run of C4d, a `symbols` session on the test
+  Built and in 0.3.0, checked by hand on a touch screen and with the pen; open: the corpus
+  sessions (B6) and the capture app on the other devices (B1).
+- [x] Stage C: shapes (C1–C7). Open: a `symbols` session on the test
   side of the split (C7).
 - [x] Stage D: text (D1–D7). Open: the targets of text, missed with one writer's glyph templates
   (glyph top-1 79.8 % for 95 %, labels read exactly 54 % for 90 %, labels taken for parts 7.5 % for
@@ -111,7 +110,7 @@ trained on our own stroke corpus. Plan and checklist in [hand-drawn-circuits.md]
   ([Drawing with a pen](../docs/docs/guides/electronics/hand-drawing.md)); the rest **0.4**.
 - [x] Stage F: labels read by what makes sense at the part: per-part letters and units, magnitudes,
   the drawing's ids (F1–F6). Labels beside their part read exactly 73.3 % (59.2 %), 64.2 % without
-  (54.2 %). Open: the manual run in the editor.
+  (54.2 %).
 
 ## 9. Later
 

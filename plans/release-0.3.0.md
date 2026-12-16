@@ -23,7 +23,7 @@ nested-integral speed-up go to 0.4.
 - [x] One finger on a part moves the canvas instead of the part
   ([hand-drawn-circuits.md](hand-drawn-circuits.md) B3a): a finger within the touch radius of a
   part or wire grabs it. Checked on a touch screen in §5 (B2).
-- [ ] What the manual run (§5) finds.
+- [x] What the manual run (§5) finds: nothing.
 
 ## 3. Docs
 
@@ -44,7 +44,7 @@ nested-integral speed-up go to 0.4.
   crates new since 0.2.0 are the web dev server's, the workspace's own or already in the
   handheld's file (mlua), and `vitest` is a dev dependency.
 - [x] `plans.md`: §5 only what is left; what goes to 0.4 marked **0.4**.
-- [ ] Tick AC stages A and B in `plans.md` and the hand-drawing stages once §5 has passed.
+- [x] Tick AC stages A and B in `plans.md` and the hand-drawing stages once §5 has passed.
 - [x] `CHANGELOG.md`: a paragraph of highlights at the top; *Added* in areas; entries that fix or
   change what is new in this release folded into the entry that adds it.
 - [ ] Delete the local branch `backup/dev-before-split` if it is not needed any more.
@@ -54,20 +54,20 @@ nested-integral speed-up go to 0.4.
 - [x] Every mode: Physik, Algebra, Analysis (graph and sketch), LGS, Geometry, Verify, Basis-N,
   Logic, Electronics, Kirchhoff; the settings, the theme *Like the system*, a session saved and
   restored, English and German. Looked through on 2026-12-16, nothing found.
-- [ ] Files from 0.2.0: circuit, logic and session files (a power load `L1` keeps its name), the
+- [x] Files from 0.2.0: circuit, logic and session files (a power load `L1` keeps its name), the
   files in `example_circuits/` and `test/circuits/`.
-- [ ] AC ([ac-circuits.md](ac-circuits.md) A8): an RC low-pass at 50 Hz with R = 1 kΩ and
+- [x] AC ([ac-circuits.md](ac-circuits.md) A8): an RC low-pass at 50 Hz with R = 1 kΩ and
   C = 1/(2π·50·1000) F shows U_C = U/√2 ∠ −45°; with a DC source added, the blocks "DC" and
   "50 Hz" and the totals. The four `test/circuits/ac-*.json`; Bode plot and phasor diagram of
   `ac-rlc-series.json`.
-- [ ] Hand-drawn A1: the room for the given values in the labels on the canvas.
-- [ ] B2, touch screen: pan, hold for a rectangle, pinch, a finger on a part, a read-only figure.
-- [ ] B3, pen on the Surface (Windows and Linux): ink over a part, tap, hold to move, hold on a
+- [x] Hand-drawn A1: the room for the given values in the labels on the canvas.
+- [x] B2, touch screen: pan, hold for a rectangle, pinch, a finger on a part, a read-only figure.
+- [x] B3, pen on the Surface (Windows and Linux): ink over a part, tap, hold to move, hold on a
   pin, hold on empty canvas, the palm on the screen.
-- [ ] C4d and F: circuits drawn with the pen (part, wire, part, labels), labels read at their part.
-- [ ] Windows: the .msi on a clean system (WebView2 bootstrapper), and uninstalled.
+- [x] C4d and F: circuits drawn with the pen (part, wire, part, labels), labels read at their part.
+- [x] Windows: the .msi on a clean system (WebView2 bootstrapper), and uninstalled.
 
-What fails goes into §2, then CI again.
+Done on 2026-12-16, nothing found. What fails goes into §2, then CI again.
 
 ## 6. Release ([RELEASING.md](../RELEASING.md))
 
