@@ -10,11 +10,13 @@ nested-integral speed-up go to 0.4.
 
 ## 1. A full CI run
 
-- [ ] Push `dev`, start *Check* by hand with `bundle: true`
+- [x] Push `dev`, start *Check* by hand with `bundle: true`
   (`gh workflow run ci.yml --ref dev -f bundle=true`).
 - [x] Run the Vitest suite (`npm test`) in `ci.yml` and in the Linux job of `release.yml`, after
   the typecheck.
-- [ ] Fix what it finds (clippy, tests, typecheck, Vitest, the Windows bundle) until it is green.
+- [x] Fix what it finds (clippy, tests, typecheck, Vitest, the Windows bundle) until it is green.
+  Done on 2026-12-16: four outdated tests, an unused text, the Vitest window guard, the .msi
+  version of a `-dev` build; green in run 49847374548.
 
 ## 2. Known bugs
 
