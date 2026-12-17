@@ -13,6 +13,7 @@ pub mod geometry;
 pub mod ieee754;
 pub mod electro;
 pub mod eval;
+pub mod expression;
 pub mod kirchhoff;
 pub mod latex;
 pub mod library_search;

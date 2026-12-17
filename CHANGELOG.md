@@ -5,6 +5,14 @@ and the versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Core: `expression` reads the small expression dialect of lessons written as data (Quantus
+  Learning): numbers, names and fields (`material.rho`), `+ - * / ^`, comparisons, `and`, `or`,
+  `not`, `sqrt abs min max round floor ceil log exp sin cos sum count`, and words compared with
+  `==` and `!=`; nothing else. It names the values an expression reads and, given them, works it
+  out exactly (`12 / 10.5` is `8/7`), with errors that point at their place.
+
 ## [0.3.0] - 2026-12-16
 
 Quantus 0.3.0 brings AC circuits to Electronics (phasors, Bode plots, phasor diagrams, targets and

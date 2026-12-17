@@ -638,6 +638,16 @@ pub fn check_equation(request: &EquationCheckRequest) -> Result<EquationCheckRes
     Ok(crate::equation_check::check_equation(request)?)
 }
 
+pub use crate::expression::{ExpressionRequest, ExpressionResponse, ExpressionValue, WordUse};
+
+/// An expression of the small dialect lessons written as data use (Quantus Learning's `is:`,
+/// `when:` …): the names it reads and, given values, what it comes to, exactly where it can be.
+/// Stateless.
+pub fn expression(settings: &Settings, request: &ExpressionRequest) -> Result<ExpressionResponse, ApiError> {
+    let _language = crate::text::Scope::new(settings.language);
+    Ok(crate::expression::expression(request)?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
