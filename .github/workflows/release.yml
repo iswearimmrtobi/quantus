@@ -1,7 +1,8 @@
-# Builds the Linux AppImage and the Windows .msi. Called by *Release* (release-on-merge.yml) with
-# the tag it created on master, started by a `v*` tag pushed by hand, or by hand from the Actions
-# tab. Both packages land as workflow artifacts; with a tag they are also attached to a draft
-# release, which is published by hand after a look at it.
+# Builds the packages (packages.yml) and, with a tag, attaches them to a draft release, which is
+# published by hand after a look at it. Called by *Release* (release-on-merge.yml) with the tag
+# for the merge commit, which is created here only once both packages have built: a failed build
+# leaves no tag behind, and the next merge simply tries again. Also started by a `v*` tag pushed
+# by hand, or by hand from the Actions tab (packages only, no release).
 name: Release build
 
 on:
@@ -13,99 +14,36 @@ on:
         description: The release tag, such as v0.2.0
         type: string
         required: true
+      create-tag:
+        description: Create the tag on the commit built, once the packages are built
+        type: boolean
+        default: false
   workflow_dispatch:
 
 jobs:
-  linux:
-    # The oldest supported runner: an AppImage only runs on systems with at least the glibc it
-    # was built against.
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: lts/*
-          cache: npm
-          cache-dependency-path: desktop/package-lock.json
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
-
-      - name: Test the desktop shell
-        run: cargo test -p quantus-desktop
-
-      - name: Install frontend dependencies
-        working-directory: desktop
-        run: npm ci
-
-      - name: Typecheck
-        working-directory: desktop
-        run: npm run typecheck
-
-      - name: Vitest
-        working-directory: desktop
-        run: npm test
-
-      - name: Bundle
-        working-directory: desktop
-        run: npm run bundle:appimage
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: quantus-linux
-          path: target/release/bundle/appimage/*.AppImage
-          if-no-files-found: error
-
-  windows:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: lts/*
-          cache: npm
-          cache-dependency-path: desktop/package-lock.json
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
-
-      - name: Test the desktop shell
-        run: cargo test -p quantus-desktop
-
-      - name: Install frontend dependencies
-        working-directory: desktop
-        run: npm ci
-
-      - name: Typecheck
-        working-directory: desktop
-        run: npm run typecheck
-
-      - name: Bundle
-        working-directory: desktop
-        run: npm run bundle:msi
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: quantus-windows
-          path: target/release/bundle/msi/*.msi
-          if-no-files-found: error
+  packages:
+    uses: ./.github/workflows/packages.yml
 
   release:
     if: inputs.tag != '' || startsWith(github.ref, 'refs/tags/v')
-    needs: [linux, windows]
+    needs: packages
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        if: inputs.create-tag
+
+      - name: Tag the commit built
+        if: inputs.create-tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "Quantus ${TAG#v}"
+          git push origin "$TAG"
+
       - uses: actions/download-artifact@v8
         with:
           path: packages

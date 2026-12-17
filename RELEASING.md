@@ -12,9 +12,10 @@ release tag goes on that merge commit.
    download the AppImage and the .msi from its run and look at them. Further pushes to `dev`
    run it again.
 3. Merge the pull request with **Create a merge commit** (the only merge method the repository
-   allows). The *Release* workflow (`release-on-merge.yml`) reads the version from `Cargo.toml`,
-   tags the merge commit `vX.Y.Z` and calls *Release build*, which attaches the packages to a
-   draft release. Pushing to `master` also deploys the docs.
+   allows). The *Release* workflow (`release-on-merge.yml`) reads the version from `Cargo.toml`
+   and calls *Release build*, which builds the packages exactly as *Check* did on the PR (both
+   call `packages.yml`), then tags the merge commit `vX.Y.Z` and attaches the packages to a
+   draft release. If the build fails, no tag is made: fix it on `dev` and merge again. Pushing to `master` also deploys the docs.
 4. Publish the draft by hand.
 5. Bring the merge commit back to `dev`, so the tag is reachable from it and GitHub doesn't show
    `dev` as a commit behind: `git switch dev && git fetch origin && git rebase origin/master &&
