@@ -83,6 +83,10 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      # As in Release build: the shell's tests also on Windows, which needs its app manifest.
+      - name: Test the desktop shell
+        run: cargo test -p quantus-desktop
+
       - name: Install frontend dependencies
         working-directory: desktop
         run: npm ci
