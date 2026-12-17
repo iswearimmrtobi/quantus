@@ -94,15 +94,18 @@ window shows it too.
 
 ## Release builds in CI
 
-The *Release build* workflow (`.github/workflows/release.yml`) runs the desktop tests and builds
-the AppImage on Ubuntu 22.04 and the `.msi` on Windows, by hand from the **Actions** tab or for a
-release. The packages are attached to the run as the `quantus-linux` and `quantus-windows`
-artifacts. For a release they also go into a draft GitHub release, which is published by hand.
+The packages are built in one place, `.github/workflows/packages.yml`: on Ubuntu 22.04 and on
+Windows side by side, each runs the desktop shell's tests, the typecheck and the Vitest suite, then
+builds the AppImage or the `.msi`. They are attached to the run as the `quantus-linux` and
+`quantus-windows` artifacts. *Check* (`ci.yml`) and *Release build* (`release.yml`) both call it,
+so what builds on the release PR builds the same way for the release. *Release build* runs by hand
+from the **Actions** tab or for a release; for a release the packages also go into a draft GitHub
+release, which is published by hand.
 
-A release starts with a pull request from `dev` into `master`: the *Check* workflow
-(`ci.yml`) runs on it and builds both packages, to be tried before the merge. Merging it starts
-*Release* (`release-on-merge.yml`), which tags the merge commit with the version from
-`Cargo.toml` and calls *Release build*. The steps are in `RELEASING.md` in the repository.
+A release starts with a pull request from `dev` into `master`: *Check* runs on it and builds both
+packages, to be tried before the merge. Merging it starts *Release* (`release-on-merge.yml`),
+which calls *Release build* with the version from `Cargo.toml` and tags the merge commit once both
+packages are built; a failed build leaves no tag. The steps are in `RELEASING.md` in the repository.
 
 The AppImage is built on the oldest supported Ubuntu runner on purpose: it runs only on systems
 whose glibc is at least as new as the one it was built against.

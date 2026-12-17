@@ -1,0 +1,107 @@
+# Builds the Linux AppImage and the Windows .msi, both as workflow artifacts, after the desktop
+# shell's tests, the typecheck and the Vitest suite on each system. The one definition of the
+# packages: *Check* calls it on the release PR and *Release build* for a release, so a package
+# that builds on the PR builds the same way after the merge. The two jobs run side by side.
+name: Packages
+
+on:
+  workflow_call:
+
+jobs:
+  linux:
+    # The oldest supported runner: an AppImage only runs on systems with at least the glibc it
+    # was built against.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Test the desktop shell
+        run: cargo test -p quantus-desktop
+
+      - name: Install frontend dependencies
+        working-directory: desktop
+        run: npm ci
+
+      - name: Typecheck
+        working-directory: desktop
+        run: npm run typecheck
+
+      - name: Vitest
+        working-directory: desktop
+        run: npm test
+
+      - name: Bundle
+        working-directory: desktop
+        run: npm run bundle:appimage
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: quantus-linux
+          path: target/release/bundle/appimage/*.AppImage
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      # The shell's tests on Windows too: its app manifest, for one, matters only here.
+      - name: Test the desktop shell
+        run: cargo test -p quantus-desktop
+
+      - name: Install frontend dependencies
+        working-directory: desktop
+        run: npm ci
+
+      # The typecheck on Windows too: file names that differ only in case clash only here.
+      - name: Typecheck
+        working-directory: desktop
+        run: npm run typecheck
+
+      - name: Vitest
+        working-directory: desktop
+        run: npm test
+
+      # An .msi takes only a numeric pre-release (0.3.0-0, not 0.3.0-dev): a -dev version is
+      # bundled as X.Y.Z-0 here. A release version is bundled as it is.
+      - name: Bundle
+        working-directory: desktop
+        shell: bash
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          if [[ "$version" == *-* && ! "${version#*-}" =~ ^[0-9]+$ ]]; then
+            npm run bundle:msi -- --config "{\"version\": \"${version%%-*}-0\"}"
+          else
+            npm run bundle:msi
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: quantus-windows
+          path: target/release/bundle/msi/*.msi
+          if-no-files-found: error

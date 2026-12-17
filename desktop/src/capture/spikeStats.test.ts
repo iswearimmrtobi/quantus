@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { newStats, quantile, record, recordLatency, report, summary, type Sample } from './spike';
+import { newStats, quantile, record, recordLatency, report, summary, type Sample } from './spikeStats';
 
 const sample = (change: Partial<Sample>): Sample => ({
   type: 'pointermove',

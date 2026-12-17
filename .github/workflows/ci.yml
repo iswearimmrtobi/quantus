@@ -1,6 +1,7 @@
 # Checks the code: by hand on any branch from the Actions tab, and on every pull request into
 # master, the release PR from dev. With `bundle` on, and always on such a pull request, the
-# AppImage and the .msi are built as well and kept as workflow artifacts; no release is made.
+# packages are built as well, by the same workflow a release uses (packages.yml), side by side
+# with the check; they are kept as workflow artifacts and no release is made.
 name: Check
 
 on:
@@ -54,58 +55,6 @@ jobs:
         working-directory: desktop
         run: npm test
 
-      - name: Bundle
-        if: inputs.bundle || github.event_name == 'pull_request'
-        working-directory: desktop
-        run: npm run bundle:appimage
-
-      - uses: actions/upload-artifact@v7
-        if: inputs.bundle || github.event_name == 'pull_request'
-        with:
-          name: quantus-linux
-          path: target/release/bundle/appimage/*.AppImage
-          if-no-files-found: error
-
-  windows:
+  packages:
     if: inputs.bundle || github.event_name == 'pull_request'
-    needs: check
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: lts/*
-          cache: npm
-          cache-dependency-path: desktop/package-lock.json
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
-
-      # As in Release build: the shell's tests also on Windows, which needs its app manifest.
-      - name: Test the desktop shell
-        run: cargo test -p quantus-desktop
-
-      - name: Install frontend dependencies
-        working-directory: desktop
-        run: npm ci
-
-      # An .msi takes only a numeric pre-release (0.3.0-0, not 0.3.0-dev): a -dev version is
-      # bundled as X.Y.Z-0 here. A release version is bundled as it is.
-      - name: Bundle
-        working-directory: desktop
-        shell: bash
-        run: |
-          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
-          if [[ "$version" == *-* && ! "${version#*-}" =~ ^[0-9]+$ ]]; then
-            npm run bundle:msi -- --config "{\"version\": \"${version%%-*}-0\"}"
-          else
-            npm run bundle:msi
-          fi
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: quantus-windows
-          path: target/release/bundle/msi/*.msi
-          if-no-files-found: error
+    uses: ./.github/workflows/packages.yml

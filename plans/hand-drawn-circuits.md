@@ -521,7 +521,7 @@ when the host gives none. Ink uses it:
   - the latency from event to paint;
   - the event rate.
 
-  Landed with the pure counting in `capture/spike.ts` and its tests, and a JSON report (Copy
+  Landed with the pure counting in `capture/spikeStats.ts` and its tests, and a JSON report (Copy
   report, Download report).
 - [x] `vite.config.ts` and scripts:
   - `npm run capture` (Vite with `--host`, opens `/capture.html`);
