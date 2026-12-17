@@ -91,6 +91,11 @@ jobs:
         working-directory: desktop
         run: npm ci
 
+      # As in Release build: Windows tells no file names apart by case alone.
+      - name: Typecheck
+        working-directory: desktop
+        run: npm run typecheck
+
       # An .msi takes only a numeric pre-release (0.3.0-0, not 0.3.0-dev): a -dev version is
       # bundled as X.Y.Z-0 here. A release version is bundled as it is.
       - name: Bundle

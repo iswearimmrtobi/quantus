@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { newStats, record, recordLatency, report, summary, type Sample } from './spike';
+import { newStats, record, recordLatency, report, summary, type Sample } from './spikeStats';
 import { saveBytes } from '../shell';
 
 /**
