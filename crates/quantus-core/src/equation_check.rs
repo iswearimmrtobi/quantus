@@ -57,6 +57,9 @@ pub enum Verdict {
     /// One term is missing.
     Missing,
     Wrong,
+    /// It can't be worked out at the sample points, as with roots, logarithms or `\sin`, so it
+    /// is called neither right nor wrong.
+    CannotTell,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -233,6 +236,22 @@ struct Checker {
 }
 
 impl Checker {
+    /// Whether an equation has values at enough sample points to be compared at all.
+    fn can_work_out(&self, terms: &[(bool, Node)], passes: &[BTreeMap<String, RBig>]) -> bool {
+        let node = self.prepared(terms);
+        let variables = collect_variables(&node);
+        passes.iter().any(|fixed| {
+            let worked = (0..POINTS).filter(|&point| {
+                let mut env = fixed.clone();
+                for (k, v) in variables.iter().filter(|v| !fixed.contains_key(*v)).enumerate() {
+                    env.insert(v.clone(), sample(point, k));
+                }
+                eval_rational(&node, &env).is_some()
+            });
+            worked.count() >= 3
+        })
+    }
+
     /// Whether `typed` and `expected` (both `left − right`, definitions put in) are the same
     /// equation when the quantities in `fixed` have those values.
     fn same(&self, typed: &Node, expected: &Node, fixed: &BTreeMap<String, RBig>) -> bool {
@@ -359,6 +378,10 @@ pub fn check_equation(request: &EquationCheckRequest) -> Result<EquationCheckRes
     };
     if let Some(index) = find(&typed) {
         return Ok(response(Verdict::Right, Some(index), None, Vec::new()));
+    }
+
+    if !checker.can_work_out(&typed, &passes) || !expected.iter().any(|e| checker.can_work_out(e, &passes)) {
+        return Ok(response(Verdict::CannotTell, None, None, Vec::new()));
     }
 
     let shown = |node: &Node| serializer::expression(node);

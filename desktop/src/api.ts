@@ -491,7 +491,7 @@ export interface EquationCheckRequest {
 
 /** What `quantus_core::api::EquationCheckResponse` serialises to. */
 export interface EquationCheck {
-  verdict: 'right' | 'noEquation' | 'unknownSymbols' | 'sign' | 'extra' | 'missing' | 'wrong';
+  verdict: 'right' | 'noEquation' | 'unknownSymbols' | 'sign' | 'extra' | 'missing' | 'wrong' | 'cannotTell';
   /** The expected equation it is, or is closest to. */
   expected: number | null;
   /** The term that is off: as typed for `sign` and `extra`, as expected for `missing`. */

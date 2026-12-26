@@ -12,6 +12,8 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   move out.
 - Core: a quadratic equation has its lines too: the root on both sides, the factored form, or
   the pq or abc formula with the numbers put in.
+- Core: the equation check answers `cannotTell` where it can't work an equation out (roots,
+  logarithms, `\sin`), instead of calling it wrong.
 - Core: `expression` reads the small expression dialect of lessons written as data (Quantus
   Learning): numbers, names and fields (`material.rho`), `+ - * / ^`, comparisons, `and`, `or`,
   `not`, `sqrt abs min max round floor ceil log exp sin cos sum count`, and words compared with

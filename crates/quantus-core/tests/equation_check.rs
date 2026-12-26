@@ -87,3 +87,11 @@ fn a_power_balance_is_checked_without_a_quantity_to_solve_for() {
     assert_eq!(check("I_1^2 (R_1 + R_2) = U_1 I_1", &expected, &[], &[]).0, Verdict::Right);
     assert_eq!(check("U_1 I_1 = R_1 I_1^2", &expected, &[], &[]).0, Verdict::Missing);
 }
+
+#[test]
+fn what_cannot_be_worked_out_is_neither_right_nor_wrong() {
+    for (typed, expected) in [("x = 9", r"\sqrt{x} = 3"), (r"\ln x = 1", "x = e"), (r"\sin x = 0", "x = 0")] {
+        assert_eq!(check(typed, &[expected], &[], &[]).0, Verdict::CannotTell, "{typed} from {expected}");
+    }
+    assert_eq!(check("x = 2", &["x^2 = 4"], &[], &[]).0, Verdict::Wrong);
+}
