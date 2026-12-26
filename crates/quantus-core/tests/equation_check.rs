@@ -128,3 +128,15 @@ fn a_formula_with_letters_is_put_into_the_equation() {
     assert_eq!(check(r"x = \frac{p}{2} \pm \sqrt{\left(\frac{p}{2}\right)^{2} - q}", &equation, &[], &[]).0, Verdict::Wrong);
     assert_eq!(check(r"x = -\sqrt{a} \lor x = \sqrt{a}", &["x^2 = a"], &[], &[]).0, Verdict::Right);
 }
+
+#[test]
+fn inequalities_are_compared_by_their_solutions() {
+    for (typed, expected) in [("x<3", "2x<6"), (r"x \ge -2", r"3-2x\le 7"), (r"x < -2 \lor x > 2", "x^2>4"), ("-2<x<2", "x^2<4")] {
+        assert_eq!(check(typed, &[expected], &[], &[]).0, Verdict::Right, "{typed} from {expected}");
+    }
+    for (typed, expected) in [("x>3", "2x<6"), (r"x \le 3", "2x<6"), (r"x \le -2", r"3-2x\le 7")] {
+        assert_eq!(check(typed, &[expected], &[], &[]).0, Verdict::Wrong, "{typed} from {expected}");
+    }
+    assert_eq!(check("y<3", &["2x<6"], &[], &[]).0, Verdict::Wrong);
+    assert_eq!(check("x<3", &[r"\sqrt{x}<2"], &[], &[]).0, Verdict::CannotTell);
+}

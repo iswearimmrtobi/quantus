@@ -105,3 +105,11 @@ fn the_texts_are_german_in_german() {
     let texts: Vec<String> = calculation.steps.into_iter().filter_map(|step| step.explanation).collect();
     assert_eq!(texts, ["Auf beiden Seiten 4 subtrahieren", "Beide Seiten durch 2 teilen"]);
 }
+
+#[test]
+fn a_linear_inequality_is_solved_line_by_line() {
+    assert_eq!(lines("2x<6"), ["x < 3"]);
+    assert_eq!(lines(r"3-2x\le 7"), [r"-2x \le 4", r"x \ge -2"]);
+    assert_eq!(lines("5>2x+1"), ["4 > 2x", "2 > x", "x < 2"]);
+    assert_eq!(lines(r"2(x+1)\ge x"), [r"2x + 2 \ge x", r"x + 2 \ge 0", r"x \ge -2"]);
+}

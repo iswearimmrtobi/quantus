@@ -699,7 +699,25 @@ impl LatexCalculator {
         let value = quantity.decimal(self.precision)?;
         let symbolic = serializer::expression(&formula.expression);
         let mut steps = vec![Step::new(StepKind::Symbolic, symbolic.clone())];
-        steps.extend(self.inequality_steps(&solution, &x, &symbolic)?);
+        // A linear one is solved line by line, like an equation; every other by its sign chart.
+        let mut working = Vec::new();
+        if let ([relation], [interval]) = (relations.as_slice(), solution.intervals.as_slice()) {
+            let bound = match (&interval.lo, &interval.hi) {
+                (Some(point), None) => Some((point, interval.lo_closed, true)),
+                (None, Some(point)) => Some((point, interval.hi_closed, false)),
+                _ => None,
+            };
+            if let Some((point, closed, above)) = bound {
+                if let Some(value) = point.value.decimal(20).ok().and_then(|d| d.to_plain_string().parse().ok()) {
+                    let solved = (value, closed, above);
+                    working = super::equation_steps::inequality_lines(operands, relation, variable, solved, evaluator, &self.settings);
+                }
+            }
+        }
+        if working.is_empty() {
+            working = self.inequality_steps(&solution, &x, &symbolic)?;
+        }
+        steps.extend(working);
         steps.push(Step::new(StepKind::Result, result.clone()));
         Ok(Calculation {
             input: serializer::formula(formula),

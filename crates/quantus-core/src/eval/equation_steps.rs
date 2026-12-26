@@ -6,6 +6,8 @@
 //! the lines end in against the solver's. Where either differs, there are no lines at all: wrong
 //! working is worse than none.
 
+use std::cell::Cell;
+
 use dashu::base::{Abs, Sign, SquareRoot};
 use dashu::integer::{IBig, UBig};
 use dashu::rational::RBig;
@@ -61,11 +63,72 @@ pub(super) fn lines(equation: &Node, solutions: &Solutions, evaluator: &Evaluato
         return Vec::new();
     }
     let typed = format!("{} = {}", algebraic_expression(left), algebraic_expression(right));
-    let writer = Writer { variable };
+    let writer = Writer { variable, relation: Cell::new("=") };
     match writer.work(left, right, l, r, settings) {
         Some((lines, roots)) if roots_agree(&roots, solutions) => shown(typed, lines, settings.step_detail),
         _ => Vec::new(),
     }
+}
+
+fn turned(relation: &'static str) -> &'static str {
+    match relation {
+        "<" => ">",
+        ">" => "<",
+        "\\le" => "\\ge",
+        "\\ge" => "\\le",
+        same => same,
+    }
+}
+
+/// The working of a linear inequality, `3 - 2x \le 7`, `-2x \le 4`, `x \ge -2`; empty where
+/// there is none. `solved` is the solver's one bound: its value, whether it belongs to the set,
+/// and whether the set lies above it.
+pub(super) fn inequality_lines(
+    operands: &[Node],
+    relation: &str,
+    variable: &str,
+    solved: (f64, bool, bool),
+    evaluator: &Evaluator,
+    settings: &Settings,
+) -> Vec<Step> {
+    let [left, right] = operands else { return Vec::new() };
+    let relation = match relation {
+        "<" => "<",
+        ">" => ">",
+        "\\le" | "\\leq" => "\\le",
+        "\\ge" | "\\geq" => "\\ge",
+        _ => return Vec::new(),
+    };
+    let (Some(mut l), Some(mut r)) = (read(left, variable), read(right, variable)) else { return Vec::new() };
+    if !agrees(left, &l, variable, evaluator) || !agrees(right, &r, variable, evaluator) {
+        return Vec::new();
+    }
+    let typed = format!("{} {relation} {}", algebraic_expression(left), algebraic_expression(right));
+    let writer = Writer { variable, relation: Cell::new(relation) };
+    let mut lines = Vec::new();
+    if has_brackets(left) || has_brackets(right) {
+        let text = msg!("core.eval.equation_steps.expand_brackets");
+        lines.push(Line::new(writer.equation(&l, &r), "EXPAND_BRACKETS", text, StepDetail::Standard));
+    }
+    let (combined_left, combined_right) = (combined(&l), combined(&r));
+    if combined_left != l || combined_right != r {
+        let text = msg!("core.eval.equation_steps.collect_like_terms");
+        (l, r) = (combined_left, combined_right);
+        lines.push(Line::new(writer.equation(&l, &r), "COLLECT_LIKE_TERMS", text, StepDetail::Standard));
+    }
+    if l.iter().chain(&r).any(|t| t.power > 1) || coefficient(&l, 1) == coefficient(&r, 1) {
+        return Vec::new();
+    }
+    let (value, _) = writer.isolate(&mut lines, l, r, 1);
+    // What the last line says, with the unknown on the left, against the solver.
+    let last = writer.relation.get();
+    let above = matches!(last, ">" | "\\ge");
+    let closed = matches!(last, "\\le" | "\\ge");
+    let matches_solver = approximate(&Value::Rat(value)).is_some_and(|v| close(v, solved.0));
+    if !matches_solver || closed != solved.1 || above != solved.2 {
+        return Vec::new();
+    }
+    shown(typed, lines, settings.step_detail)
 }
 
 /// The lines at `detail`. A hidden line merges into the next shown one; hidden lines at the end
@@ -297,6 +360,9 @@ fn has_brackets(node: &Node) -> bool {
 
 struct Writer<'a> {
     variable: &'a str,
+    /// `=`, or an inequality's relation, which turns when the sides swap or a negative number
+    /// multiplies them.
+    relation: Cell<&'static str>,
 }
 
 impl Writer<'_> {
@@ -335,7 +401,7 @@ impl Writer<'_> {
     }
 
     fn equation(&self, left: &[Term], right: &[Term]) -> String {
-        format!("{} = {}", self.side(left), self.side(right))
+        format!("{} {} {}", self.side(left), self.relation.get(), self.side(right))
     }
 
     /// The lines, and the solutions they end in, smallest first.
@@ -378,10 +444,10 @@ impl Writer<'_> {
             if linear == RBig::ZERO {
                 return None;
             }
-            let value = self.isolate(&mut lines, l, r, 1);
+            let (value, _) = self.isolate(&mut lines, l, r, 1);
             vec![approximate(&Value::Rat(value))?]
         } else if linear == RBig::ZERO {
-            let value = self.isolate(&mut lines, l, r, 2);
+            let (value, _) = self.isolate(&mut lines, l, r, 2);
             self.take_root(&mut lines, &value)?
         } else {
             self.quadratic(&mut lines, l, r, settings)?
@@ -473,8 +539,8 @@ impl Writer<'_> {
     }
 
     /// Solves for `x` or `x^2` (`power`), whose coefficients differ between the sides, and gives
-    /// its value.
-    fn isolate(&self, lines: &mut Vec<Line>, mut l: Side, mut r: Side, power: usize) -> RBig {
+    /// its value, and whether it stood on the left before the sides were swapped.
+    fn isolate(&self, lines: &mut Vec<Line>, mut l: Side, mut r: Side, power: usize) -> (RBig, bool) {
         let (a, c) = (coefficient(&l, power), coefficient(&r, power));
         // The side with the larger coefficient keeps the unknown, so that it stays positive; a
         // side that alone has it keeps it anyway.
@@ -491,10 +557,13 @@ impl Writer<'_> {
         let coeff = coefficient(&unknown, power);
         let result = coefficient(&value, 0) / &coeff;
         if coeff != RBig::ONE {
-            let order = |unknown: &str, value: &str| match keep_left {
-                true => format!("{unknown} = {value}"),
-                false => format!("{value} = {unknown}"),
+            let relation = self.relation.get();
+            let order = |unknown: &str, value: &str, relation: &str| match keep_left {
+                true => format!("{unknown} {relation} {value}"),
+                false => format!("{value} {relation} {unknown}"),
             };
+            // A negative number turns an inequality round.
+            let after_relation = if coeff.sign() == Sign::Negative { turned(relation) } else { relation };
             // `-x` and `x/3` are multiplied, everything else is divided.
             let inverse = RBig::ONE / &coeff;
             let multiply = *inverse.denominator() == UBig::ONE;
@@ -503,6 +572,7 @@ impl Writer<'_> {
                 let written = order(
                     &format!("{by} \\cdot ({})", self.side(&unknown)),
                     &format!("{by} \\cdot {}", self.factor(&coefficient(&value, 0))),
+                    after_relation,
                 );
                 (written, "MULTIPLY_BOTH_SIDES", msg!("core.eval.equation_steps.multiply_both_sides", self.number(&inverse)))
             } else {
@@ -510,21 +580,24 @@ impl Writer<'_> {
                 let written = order(
                     &format!("\\frac{{{}}}{{{by}}}", self.side(&unknown)),
                     &format!("\\frac{{{}}}{{{by}}}", self.side(&value)),
+                    after_relation,
                 );
                 (written, "DIVIDE_BOTH_SIDES", msg!("core.eval.equation_steps.divide_both_sides", by))
             };
             unknown = vec![Term { coeff: RBig::ONE, power }];
             value = combined(&[Term { coeff: result.clone(), power: 0 }]);
-            let after = order(&self.side(&unknown), &self.side(&value));
+            self.relation.set(after_relation);
+            let after = order(&self.side(&unknown), &self.side(&value), after_relation);
             let mut line = Line::new(after, rule, text, StepDetail::Brief);
             line.written = Some(written);
             lines.push(line);
         }
         if !keep_left {
+            self.relation.set(turned(self.relation.get()));
             let text = msg!("core.eval.equation_steps.swap_sides");
             lines.push(Line::new(self.equation(&unknown, &value), "SWAP_SIDES", text, StepDetail::Standard));
         }
-        result
+        (result, keep_left)
     }
 
     /// `x = r_1 \lor x = r_2`, from values already written.

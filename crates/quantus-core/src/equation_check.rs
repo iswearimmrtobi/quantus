@@ -32,6 +32,7 @@ use crate::latex::parser::{parse_with, ParseOptions};
 use crate::latex::serializer;
 use crate::eval::{Evaluator, Variables};
 use crate::quantity::PhysicalQuantity;
+use crate::num::DEFAULT_PRECISION;
 use crate::settings::Mode;
 use crate::num::Decimal;
 use crate::{QuantusError, Result};
@@ -435,6 +436,77 @@ fn compare_solutions(request: &EquationCheckRequest) -> Option<EquationCheckResp
     Some(closest.unwrap_or_else(|| response(Verdict::Wrong, None, None)))
 }
 
+fn inequality(source: &str) -> Option<(String, Vec<Node>)> {
+    match parse_with(&plain_subscripts(source), &options()).ok()?.expression {
+        Node::Call { name, arguments, .. } => Some((name.strip_prefix("relation ")?.to_string(), arguments)),
+        _ => None,
+    }
+}
+
+fn is_inequality(source: &str) -> bool {
+    alternatives(source).iter().any(|part| inequality(part).is_some())
+}
+
+/// A piece of a solution set: its ends, and whether each belongs to it.
+type Piece = (f64, f64, bool, bool);
+
+/// The solution set of a line of inequalities in one unknown, in order and merged.
+fn pieces(source: &str) -> Option<(String, Vec<Piece>)> {
+    let variables = Variables::new();
+    let evaluator = Evaluator::new(&variables).with_mode(Mode::Algebra);
+    let approximate = |value: &crate::num::Value| -> Option<f64> { value.decimal(20).ok()?.to_plain_string().parse().ok() };
+    let mut unknown: Option<String> = None;
+    let mut all = Vec::new();
+    for part in alternatives(source) {
+        let (relations, operands) = inequality(&part)?;
+        let letters: BTreeSet<String> = operands.iter().flat_map(collect_variables).collect();
+        let name = letters.iter().next().filter(|_| letters.len() == 1)?.clone();
+        if unknown.as_ref().is_some_and(|u| *u != name) {
+            return None;
+        }
+        let relations: Vec<&str> = relations.split(' ').collect();
+        let solution = crate::eval::inequality::solve(&evaluator, &operands, &relations, &name, DEFAULT_PRECISION).ok()?;
+        for interval in solution.intervals {
+            let lo = interval.lo.as_ref().map_or(Some(f64::NEG_INFINITY), |p| approximate(&p.value))?;
+            let hi = interval.hi.as_ref().map_or(Some(f64::INFINITY), |p| approximate(&p.value))?;
+            all.push((lo, hi, interval.lo_closed, interval.hi_closed));
+        }
+        unknown = Some(name);
+    }
+    all.sort_by(|a: &Piece, b| a.0.total_cmp(&b.0));
+    let mut merged: Vec<Piece> = Vec::new();
+    for piece in all {
+        match merged.last_mut() {
+            Some(last) if piece.0 < last.1 || (piece.0 == last.1 && (piece.2 || last.3)) => {
+                if piece.1 > last.1 || (piece.1 == last.1 && piece.3) {
+                    (last.1, last.3) = (piece.1, piece.3);
+                }
+            }
+            _ => merged.push(piece),
+        }
+    }
+    Some((unknown?, merged))
+}
+
+/// Inequalities are the same when their solution sets are.
+fn compare_inequalities(request: &EquationCheckRequest) -> Option<EquationCheckResponse> {
+    let response = |verdict, expected| EquationCheckResponse { verdict, expected, term: None, symbols: Vec::new() };
+    let typed = pieces(&request.equation)?;
+    let same = |a: f64, b: f64| a == b || close(a, b) && a.is_finite();
+    let mut compared = false;
+    for (index, line) in request.expected.iter().enumerate() {
+        let Some(expected) = pieces(line) else { continue };
+        compared = true;
+        let equal = typed.0 == expected.0
+            && typed.1.len() == expected.1.len()
+            && typed.1.iter().zip(&expected.1).all(|(a, b)| same(a.0, b.0) && same(a.1, b.1) && a.2 == b.2 && a.3 == b.3);
+        if equal {
+            return Some(response(Verdict::Right, Some(index)));
+        }
+    }
+    compared.then(|| response(Verdict::Wrong, None))
+}
+
 /// The value of an expression as a float, where it is real and defined.
 fn float(node: &Node, env: &BTreeMap<String, f64>) -> Option<f64> {
     let value = match node {
@@ -538,6 +610,9 @@ pub fn check_equation(request: &EquationCheckRequest) -> Result<EquationCheckRes
     let response = |verdict, expected, term, symbols| EquationCheckResponse { verdict, expected, term, symbols };
     let plain = request.definitions.is_empty() && request.values.is_empty();
     let listed = |source: &String| alternatives(source).len() > 1;
+    if is_inequality(&request.equation) || request.expected.iter().any(|e| is_inequality(e)) {
+        return Ok(compare_inequalities(request).unwrap_or_else(|| response(Verdict::CannotTell, None, None, Vec::new())));
+    }
     if plain && (listed(&request.equation) || request.expected.iter().any(listed)) {
         return Ok(compare_solutions(request)
             .or_else(|| compare_formula(request))
