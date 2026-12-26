@@ -55,7 +55,7 @@ fn system(equations: &[Node], variable: Option<&str>) -> Option<Vec<Step>> {
     let mut sides = Vec::new();
     for equation in [first, second] {
         let Node::Equation { left, right, .. } = equation else { return None };
-        sides.push((Poly::from_node(left).ok()?, Poly::from_node(right).ok()?, left, right));
+        sides.push((Poly::from_node(left).ok()?, Poly::from_node(right).ok()?, &**left, &**right));
     }
     let mut letters: Vec<String> = sides.iter().flat_map(|(l, r, ..)| l.variables().into_iter().chain(r.variables())).collect();
     letters.sort();
@@ -63,7 +63,7 @@ fn system(equations: &[Node], variable: Option<&str>) -> Option<Vec<Step>> {
     let [a, b] = letters.as_slice() else { return None };
     // The named unknown is found first.
     let (x, y) = if variable == Some(b.as_str()) { (b, a) } else { (a, b) };
-    let row = |(l, r, ..): &(Poly, Poly, &Box<Node>, &Box<Node>)| -> Option<Row> {
+    let row = |(l, r, ..): &(Poly, Poly, &Node, &Node)| -> Option<Row> {
         let all = l - r;
         if all.total_degree() > 1 {
             return None;
@@ -109,11 +109,11 @@ fn system(equations: &[Node], variable: Option<&str>) -> Option<Vec<Step>> {
             let add = first[1] == -second[1].clone();
             let combined: Row = std::array::from_fn(|i| if add { &first[i] + &second[i] } else { &first[i] - &second[i] });
             let (rule, text) = if add {
-                ("ADD_EQUATIONS", msg!("core.eval.equation_steps.add_equations"))
+                ("ADD_EQUATIONS", msg!("core.eval.equation_steps.add_equations").to_string())
             } else {
-                ("SUBTRACT_EQUATIONS", msg!("core.eval.equation_steps.subtract_equations"))
+                ("SUBTRACT_EQUATIONS", msg!("core.eval.equation_steps.subtract_equations").to_string())
             };
-            lines.push((equation(&combined), rule, text.into()));
+            lines.push((equation(&combined), rule, text));
             combined
         }
     };
@@ -136,7 +136,7 @@ fn system(equations: &[Node], variable: Option<&str>) -> Option<Vec<Step>> {
         lines.push((format!("{y} = {}", number(&value_y)), "SOLVE_FOR", text));
     }
     let both = format!("{x} = {} \\land {y} = {}", number(&value_x), number(&value_y));
-    lines.push((both, "RESULT", msg!("core.eval.equation_steps.both_values").into()));
+    lines.push((both, "RESULT", msg!("core.eval.equation_steps.both_values")));
     let typed: Vec<String> =
         sides.iter().map(|(.., l, r)| format!("{} = {}", algebraic_expression(l), algebraic_expression(r))).collect();
     Some(steps(typed.join("; "), lines))
