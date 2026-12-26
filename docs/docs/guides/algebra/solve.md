@@ -22,15 +22,18 @@ Write an equation with one unknown:
 
 ### Working
 
-A linear equation with rational coefficients and no units is solved line by line:
+A linear or quadratic equation with rational coefficients and no units is solved line by line:
 
 | Input | Lines |
 |---|---|
 | `2x + 4 = 10` | $2x = 6$, $x = 3$ |
 | `3(x - 2) = x + 4` | $3x - 6 = x + 4$, $2x - 6 = 4$, $2x = 10$, $x = 5$ |
+| `x^2 - 5x + 6 = 0` | $(x - 2)(x - 3) = 0$, $x = 2 \lor x = 3$ |
+| `x^2 - 2x - 1 = 0` | the formula with the numbers put in, $x = 1 - \sqrt{2} \lor x = 1 + \sqrt{2}$ |
 
 The unknown goes to the side where its coefficient stays positive. **Step detail**
-*Detailed* also writes each move out, such as $2x + 4 - 4 = 10 - 4$. Other equations show the input and the
+*Detailed* also writes each move out, such as $2x + 4 - 4 = 10 - 4$. Quadratic equations use
+the formula chosen under **Quadratic equations**. Other equations show the input and the
 result.
 
 ### Inequalities

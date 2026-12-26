@@ -1096,7 +1096,7 @@ Built: all of the above. Tests: `tests/logic.rs` (`the_joint_working_names_the_s
 
 ## Equations
 
-Code in `crates/quantus-core/src/eval/equation_steps.rs`. **Built** for linear
+Code in `crates/quantus-core/src/eval/equation_steps.rs`. **Built** for linear and quadratic
 equations with one unknown, rational coefficients and no units; every other equation has no
 lines. Before any line is shown, each side's reading is compared with the evaluator at three
 points and the last line's solutions with the solver's.

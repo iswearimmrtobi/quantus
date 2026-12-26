@@ -1,7 +1,7 @@
 //! The lines between an equation and its solution.
 
 use quantus_core::eval::{LatexCalculator, Step, Variables};
-use quantus_core::settings::{Language, Mode, Settings, StepDetail};
+use quantus_core::settings::{Language, Mode, QuadraticFormula, Settings, StepDetail};
 
 fn settings(detail: StepDetail) -> Settings {
     Settings { mode: Mode::Algebra, step_detail: detail, ..Settings::default() }
@@ -60,8 +60,30 @@ fn brief_merges_the_hidden_lines() {
 }
 
 #[test]
+fn a_quadratic_equation_takes_the_root_or_factors() {
+    assert_eq!(lines("x^2=9"), [r"x = -3 \lor x = 3"]);
+    assert_eq!(lines("x^2=2"), [r"x = -\sqrt{2} \lor x = \sqrt{2}"]);
+    assert_eq!(lines("x^2-5x+6=0"), ["(x - 2)(x - 3) = 0", r"x = 2 \lor x = 3"]);
+    assert_eq!(lines("2x^2-3x+1=0"), ["(2x - 1)(x - 1) = 0", r"x = \frac{1}{2} \lor x = 1"]);
+    assert_eq!(lines("x^2-3x=0"), ["x(x - 3) = 0", r"x = 0 \lor x = 3"]);
+    assert_eq!(lines("x^2-6x+9=0"), ["(x - 3)^{2} = 0", "x = 3"]);
+}
+
+#[test]
+fn irrational_roots_go_through_the_chosen_formula() {
+    let result = r"x = 1 - \sqrt{2} \lor x = 1 + \sqrt{2}";
+    assert_eq!(
+        lines("x^2-2x-1=0"),
+        [r"x = \frac{-(-2) \pm \sqrt{(-2)^{2} - 4 \cdot 1 \cdot (-1)}}{2 \cdot 1}", result]
+    );
+    let pq = Settings { quadratic_formula: QuadraticFormula::Pq, ..settings(StepDetail::Standard) };
+    assert_eq!(with("x^2-2x-1=0", pq), [r"x = -\frac{-2}{2} \pm \sqrt{\left(\frac{-2}{2}\right)^{2} - (-1)}", result]);
+    assert_eq!(lines("-x^2+2x+1=0")[0], "x^{2} - 2x - 1 = 0");
+}
+
+#[test]
 fn there_are_no_lines_where_they_could_be_wrong_or_are_not_worked_out() {
-    for latex in [r"\pi x = 3", r"\sqrt{x}=3", r"\frac{6}{x}=2", "x^3=8", "x^2=9"] {
+    for latex in [r"\pi x = 3", r"\sqrt{x}=3", r"\frac{6}{x}=2", "x^3=8"] {
         assert!(lines(latex).is_empty(), "{latex}");
     }
 }

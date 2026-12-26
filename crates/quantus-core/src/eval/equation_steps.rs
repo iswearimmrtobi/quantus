@@ -1,12 +1,12 @@
 //! The working of an equation with one unknown, line by line: `2x + 4 = 10`, `2x = 6`, `x = 3`.
-//! Linear equations with rational coefficients; every other equation gets no lines.
+//! Linear and quadratic equations with rational coefficients; every other equation gets no lines.
 //!
 //! Each side is read exactly into its terms, in the order they were typed, and the moves work on
 //! these. Before anything is shown, the reading is checked against the evaluator and the solutions
 //! the lines end in against the solver's. Where either differs, there are no lines at all: wrong
 //! working is worse than none.
 
-use dashu::base::{Abs, Sign};
+use dashu::base::{Abs, Sign, SquareRoot};
 use dashu::integer::{IBig, UBig};
 use dashu::rational::RBig;
 
@@ -24,7 +24,7 @@ use crate::units::Unit;
 
 /// Longer sides get no lines.
 const MAX_TERMS: usize = 40;
-/// The highest power a side may reach on the way; only the unknown itself may remain.
+/// The highest power a side may reach on the way; only powers up to 2 may remain.
 const MAX_POWER: usize = 6;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -62,7 +62,7 @@ pub(super) fn lines(equation: &Node, solutions: &Solutions, evaluator: &Evaluato
     }
     let typed = format!("{} = {}", algebraic_expression(left), algebraic_expression(right));
     let writer = Writer { variable };
-    match writer.work(left, right, l, r) {
+    match writer.work(left, right, l, r, settings) {
         Some((lines, roots)) if roots_agree(&roots, solutions) => shown(typed, lines, settings.step_detail),
         _ => Vec::new(),
     }
@@ -231,6 +231,14 @@ fn integer(n: IBig) -> RBig {
     RBig::from(n)
 }
 
+/// The square root of a rational number, if it is rational too.
+fn rational_root(value: &RBig) -> Option<RBig> {
+    let numerator = UBig::try_from(value.numerator().clone()).ok()?;
+    let denominator = value.denominator().clone();
+    let (n, d) = (numerator.sqrt(), denominator.sqrt());
+    (&n * &n == numerator && &d * &d == denominator).then(|| RBig::from_parts(IBig::from(n), d))
+}
+
 fn lcm(a: UBig, b: &UBig) -> UBig {
     crate::algebra::poly::lcm_ubig(&a, b)
 }
@@ -331,7 +339,7 @@ impl Writer<'_> {
     }
 
     /// The lines, and the solutions they end in, smallest first.
-    fn work(&self, left: &Node, right: &Node, mut l: Side, mut r: Side) -> Option<(Vec<Line>, Vec<f64>)> {
+    fn work(&self, left: &Node, right: &Node, mut l: Side, mut r: Side, settings: &Settings) -> Option<(Vec<Line>, Vec<f64>)> {
         let mut lines = Vec::new();
         let mut brackets = has_brackets(left) || has_brackets(right);
         let k = self.common_denominator(left).zip(self.common_denominator(right)).map(|(a, b)| lcm(a, &b))?;
@@ -356,19 +364,28 @@ impl Writer<'_> {
             r = combined_right;
             lines.push(Line::new(self.equation(&l, &r), "COLLECT_LIKE_TERMS", text, StepDetail::Standard));
         }
-        if l.iter().chain(&r).any(|t| t.power > 1) {
-            // `x^2` that stands alike on both sides goes first.
-            let square = coefficient(&l, 2);
-            if square != coefficient(&r, 2) || l.iter().chain(&r).any(|t| t.power > 2) {
-                return None;
-            }
-            self.remove(&mut lines, &mut l, &mut r, &Term { coeff: square, power: 2 });
-        }
-        if coefficient(&l, 1) == coefficient(&r, 1) {
+        if l.iter().chain(&r).any(|t| t.power > 2) {
             return None;
         }
-        let value = self.isolate(&mut lines, l, r);
-        let roots = vec![approximate(&Value::Rat(value))?];
+        let squares = &coefficient(&l, 2) - &coefficient(&r, 2);
+        let linear = &coefficient(&l, 1) - &coefficient(&r, 1);
+        let roots = if squares == RBig::ZERO {
+            // `x^2` that stands alike on both sides goes first.
+            if coefficient(&l, 2) != RBig::ZERO {
+                let square = Term { coeff: coefficient(&r, 2), power: 2 };
+                self.remove(&mut lines, &mut l, &mut r, &square);
+            }
+            if linear == RBig::ZERO {
+                return None;
+            }
+            let value = self.isolate(&mut lines, l, r, 1);
+            vec![approximate(&Value::Rat(value))?]
+        } else if linear == RBig::ZERO {
+            let value = self.isolate(&mut lines, l, r, 2);
+            self.take_root(&mut lines, &value)?
+        } else {
+            self.quadratic(&mut lines, l, r, settings)?
+        };
         Some((lines, roots))
     }
 
@@ -455,9 +472,9 @@ impl Writer<'_> {
         lines.push(line);
     }
 
-    /// Solves for the unknown, whose coefficients differ between the sides, and gives its value.
-    fn isolate(&self, lines: &mut Vec<Line>, mut l: Side, mut r: Side) -> RBig {
-        let power = 1;
+    /// Solves for `x` or `x^2` (`power`), whose coefficients differ between the sides, and gives
+    /// its value.
+    fn isolate(&self, lines: &mut Vec<Line>, mut l: Side, mut r: Side, power: usize) -> RBig {
         let (a, c) = (coefficient(&l, power), coefficient(&r, power));
         // The side with the larger coefficient keeps the unknown, so that it stays positive; a
         // side that alone has it keeps it anyway.
@@ -508,5 +525,166 @@ impl Writer<'_> {
             lines.push(Line::new(self.equation(&unknown, &value), "SWAP_SIDES", text, StepDetail::Standard));
         }
         result
+    }
+
+    /// `x = r_1 \lor x = r_2`, from values already written.
+    fn solutions(&self, values: &[String]) -> String {
+        let parts: Vec<String> = values.iter().map(|value| format!("{} = {value}", self.variable)).collect();
+        parts.join(" \\lor ")
+    }
+
+    /// `x^2 = value` solved by the root on both sides.
+    fn take_root(&self, lines: &mut Vec<Line>, value: &RBig) -> Option<Vec<f64>> {
+        if value.sign() == Sign::Negative {
+            return None;
+        }
+        let text = msg!("core.eval.equation_steps.take_root");
+        if *value == RBig::ZERO {
+            lines.push(Line::new(self.solutions(&["0".into()]), "TAKE_ROOT", text, StepDetail::Brief));
+            return Some(vec![0.0]);
+        }
+        let root = approximate(&Value::Rat(value.clone()))?.sqrt();
+        let magnitude = match rational_root(value) {
+            Some(root) => self.number(&root),
+            None => self.radical(value)?,
+        };
+        let values = [format!("-{magnitude}"), magnitude];
+        lines.push(Line::new(self.solutions(&values), "TAKE_ROOT", text, StepDetail::Brief));
+        Some(vec![-root, root])
+    }
+
+    /// `\sqrt{value}` for a positive irrational root, the denominator made rational and square
+    /// factors taken out: `\frac{3\sqrt{2}}{2}`.
+    fn radical(&self, value: &RBig) -> Option<String> {
+        let denominator = value.denominator().clone();
+        let mut radicand = UBig::try_from(value.numerator().clone()).ok()? * &denominator;
+        let mut outside = UBig::ONE;
+        for factor in 2u32..1000 {
+            let square = UBig::from(factor) * UBig::from(factor);
+            while &radicand % &square == UBig::ZERO {
+                radicand /= &square;
+                outside *= UBig::from(factor);
+            }
+        }
+        let times = RBig::from_parts(IBig::from(outside), denominator);
+        let top = match times.numerator() {
+            n if *n == IBig::ONE => format!("\\sqrt{{{radicand}}}"),
+            n => format!("{n}\\sqrt{{{radicand}}}"),
+        };
+        Some(match times.denominator() {
+            d if *d == UBig::ONE => top,
+            d => format!("\\frac{{{top}}}{{{d}}}"),
+        })
+    }
+
+    /// A quadratic equation with a linear term: everything to one side, then factored where the
+    /// roots are rational, else the formula.
+    fn quadratic(&self, lines: &mut Vec<Line>, l: Side, r: Side, settings: &Settings) -> Option<Vec<f64>> {
+        let zero: Side = Vec::new();
+        let mut all = combined(&[l.clone(), negated(r.clone())].concat());
+        all.sort_by_key(|t| std::cmp::Reverse(t.power));
+        if !r.is_empty() || all != l {
+            let text = msg!("core.eval.calculator.bring_everything_one_side");
+            lines.push(Line::new(self.equation(&all, &zero), "BRING_TO_ONE_SIDE", text, StepDetail::Brief));
+        }
+        if coefficient(&all, 2).sign() == Sign::Negative {
+            all = negated(all);
+            let text = msg!("core.eval.equation_steps.multiply_both_sides", "-1");
+            lines.push(Line::new(self.equation(&all, &zero), "MULTIPLY_BOTH_SIDES", text, StepDetail::Standard));
+        }
+        let (a, b, c) = (coefficient(&all, 2), coefficient(&all, 1), coefficient(&all, 0));
+        let two = integer(IBig::from(2));
+        let discriminant = &b * &b - integer(IBig::from(4)) * &a * &c;
+        if discriminant.sign() == Sign::Negative {
+            return None;
+        }
+        let center = -b.clone() / (&two * &a);
+        let Some(root) = rational_root(&discriminant) else {
+            return self.formula(lines, &a, &b, &c, settings);
+        };
+        let half = root / (&two * &a);
+        let mut roots = vec![&center - &half, &center + &half];
+        roots.sort();
+        roots.dedup();
+        let factored = if c == RBig::ZERO {
+            // `x(x - 3) = 0`.
+            let inner = vec![Term { coeff: a.clone(), power: 1 }, Term { coeff: b.clone(), power: 0 }];
+            format!("{}({}) = 0", self.variable, self.side(&inner))
+        } else {
+            let mut leading = a.clone();
+            let mut factors = String::new();
+            for value in &roots {
+                let q = integer(IBig::from(value.denominator().clone()));
+                let factor = vec![
+                    Term { coeff: q.clone(), power: 1 },
+                    Term { coeff: -integer(value.numerator().clone()), power: 0 },
+                ];
+                leading /= &q;
+                let factor = format!("({})", self.side(&factor));
+                if roots.len() == 1 {
+                    leading /= &q;
+                    factors = format!("{factor}^{{2}}");
+                } else {
+                    factors.push_str(&factor);
+                }
+            }
+            let leading = match leading {
+                value if value == RBig::ONE => String::new(),
+                value => self.number(&value),
+            };
+            format!("{leading}{factors} = 0")
+        };
+        let text = msg!("core.eval.equation_steps.factor");
+        lines.push(Line::new(factored, "FACTOR_POLYNOMIAL", text, StepDetail::Brief));
+        let values: Vec<String> = roots.iter().map(|value| self.number(value)).collect();
+        let text = msg!("core.eval.equation_steps.zero_product");
+        lines.push(Line::new(self.solutions(&values), "ZERO_PRODUCT", text, StepDetail::Brief));
+        roots.into_iter().map(|value| approximate(&Value::Rat(value))).collect()
+    }
+
+    /// The pq or the abc formula with the numbers put in, for irrational roots; `a` is positive.
+    fn formula(&self, lines: &mut Vec<Line>, a: &RBig, b: &RBig, c: &RBig, settings: &Settings) -> Option<Vec<f64>> {
+        let two = integer(IBig::from(2));
+        let center = -b.clone() / (&two * a);
+        let under = (b * b - integer(IBig::from(4)) * a * c) / (integer(IBig::from(4)) * a * a);
+        let (formula, text) = if settings.uses_pq_formula() {
+            let (p, q) = (b / a, c / a);
+            if *a != RBig::ONE {
+                let monic = vec![
+                    Term { coeff: RBig::ONE, power: 2 },
+                    Term { coeff: p.clone(), power: 1 },
+                    Term { coeff: q.clone(), power: 0 },
+                ];
+                let text = msg!("core.eval.equation_steps.divide_both_sides", self.number(a));
+                let after = self.equation(&combined(&monic), &Vec::new());
+                lines.push(Line::new(after, "DIVIDE_BOTH_SIDES", text, StepDetail::Standard));
+            }
+            let half = format!("\\frac{{{}}}{{2}}", self.number(&p));
+            let formula = format!(
+                "{} = -{half} \\pm \\sqrt{{\\left({half}\\right)^{{2}} - {}}}",
+                self.variable,
+                self.factor(&q)
+            );
+            (formula, msg!("core.eval.equation_steps.pq_formula"))
+        } else {
+            let formula = format!(
+                "{} = \\frac{{-{} \\pm \\sqrt{{{}^{{2}} - 4 \\cdot {} \\cdot {}}}}}{{2 \\cdot {}}}",
+                self.variable,
+                self.factor(b),
+                self.factor(b),
+                self.factor(a),
+                self.factor(c),
+                self.factor(a)
+            );
+            (formula, msg!("core.eval.equation_steps.abc_formula"))
+        };
+        lines.push(Line::new(formula, "QUADRATIC_FORMULA", text, StepDetail::Standard));
+        let radical = self.radical(&under)?;
+        let middle = self.number(&center);
+        let values = [format!("{middle} - {radical}"), format!("{middle} + {radical}")];
+        let text = msg!("core.eval.equation_steps.simplify");
+        lines.push(Line::new(self.solutions(&values), "QUADRATIC_FORMULA", text, StepDetail::Brief));
+        let (center, root) = (approximate(&Value::Rat(center))?, approximate(&Value::Rat(under))?.sqrt());
+        Some(vec![center - root, center + root])
     }
 }
