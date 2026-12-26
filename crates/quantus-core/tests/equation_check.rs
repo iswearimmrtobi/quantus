@@ -115,3 +115,16 @@ fn what_the_pipeline_simplifies_to_the_same_is_right() {
     }
     assert_eq!(check("Q = a^{mn}", &["Q = a^m a^n"], &[], &[]).0, Verdict::CannotTell);
 }
+
+#[test]
+fn a_formula_with_letters_is_put_into_the_equation() {
+    let equation = ["x^2+px+q=0"];
+    let pq = r"x = -\frac{p}{2} \pm \sqrt{\left(\frac{p}{2}\right)^{2} - q}";
+    let abc = r"x = \frac{-p \pm \sqrt{p^{2} - 4 \cdot 1 \cdot q}}{2 \cdot 1}";
+    for typed in [pq, abc] {
+        assert_eq!(check(typed, &equation, &[], &[]).0, Verdict::Right, "{typed}");
+    }
+    assert_eq!(check(r"x = -\frac{p}{2} + \sqrt{\left(\frac{p}{2}\right)^{2} - q}", &equation, &[], &[]).0, Verdict::Missing);
+    assert_eq!(check(r"x = \frac{p}{2} \pm \sqrt{\left(\frac{p}{2}\right)^{2} - q}", &equation, &[], &[]).0, Verdict::Wrong);
+    assert_eq!(check(r"x = -\sqrt{a} \lor x = \sqrt{a}", &["x^2 = a"], &[], &[]).0, Verdict::Right);
+}

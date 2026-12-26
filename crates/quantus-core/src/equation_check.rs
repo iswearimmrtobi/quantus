@@ -435,6 +435,96 @@ fn compare_solutions(request: &EquationCheckRequest) -> Option<EquationCheckResp
     Some(closest.unwrap_or_else(|| response(Verdict::Wrong, None, None)))
 }
 
+/// The value of an expression as a float, where it is real and defined.
+fn float(node: &Node, env: &BTreeMap<String, f64>) -> Option<f64> {
+    let value = match node {
+        Node::Number { value, .. } => value.to_rational().to_f64().value(),
+        Node::Variable { name, index, .. } => *env.get(&Node::variable_key(name, index))?,
+        Node::Group { inner, .. } => float(inner, env)?,
+        Node::Negation { operand, .. } => -float(operand, env)?,
+        Node::Abs { operand, .. } => float(operand, env)?.abs(),
+        Node::Binary { operator, left, right, .. } => {
+            let (l, r) = (float(left, env)?, float(right, env)?);
+            match operator {
+                Operator::Plus => l + r,
+                Operator::Minus => l - r,
+                Operator::Times | Operator::ImplicitTimes => l * r,
+                Operator::Divide => l / r,
+            }
+        }
+        Node::Fraction { numerator, denominator, .. } => float(numerator, env)? / float(denominator, env)?,
+        Node::Power { base, exponent, .. } => float(base, env)?.powf(float(exponent, env)?),
+        Node::Root { radicand, degree: None, .. } => float(radicand, env)?.sqrt(),
+        _ => return None,
+    };
+    value.is_finite().then_some(value)
+}
+
+/// A formula with letters, `x = -\frac{p}{2} \pm \sqrt{\ldots}`, against a polynomial equation
+/// in `x`: its values are put in at sample points. Right when every alternative is a solution
+/// and there are as many as the degree.
+fn compare_formula(request: &EquationCheckRequest) -> Option<EquationCheckResponse> {
+    let response = |verdict, expected| EquationCheckResponse { verdict, expected, term: None, symbols: Vec::new() };
+    let mut formulas = Vec::new();
+    let mut unknown: Option<String> = None;
+    for part in alternatives(&request.equation) {
+        let (Node::Variable { name, index, .. }, value) = equation(&part).ok()? else { return None };
+        let name = Node::variable_key(&name, &index);
+        if unknown.as_ref().is_some_and(|u| *u != name) || collect_variables(&value).contains(&name) {
+            return None;
+        }
+        unknown = Some(name);
+        formulas.push(value);
+    }
+    let unknown = unknown?;
+    for (index, line) in request.expected.iter().enumerate() {
+        let (left, right) = equation(line).ok()?;
+        let difference = Node::Binary {
+            operator: Operator::Minus,
+            left: Box::new(left),
+            right: Box::new(Node::Group { inner: Box::new(right), position: Node::SYNTHETIC }),
+            position: Node::SYNTHETIC,
+        };
+        let Ok(polynomial) = Poly::from_node(&difference) else { continue };
+        let degree = polynomial.degree_of(&unknown);
+        if degree == 0 || degree > 2 {
+            continue;
+        }
+        let mut letters = collect_variables(&difference);
+        for formula in &formulas {
+            letters.extend(collect_variables(formula));
+        }
+        letters.remove(&unknown);
+        let (mut checked, mut most) = (0, 0);
+        let mut all_hold = true;
+        for point in 0..60 {
+            let env: BTreeMap<String, f64> =
+                letters.iter().enumerate().map(|(k, v)| (v.clone(), sample(point, k).to_f64().value() / 7.0)).collect();
+            let Some(mut values) = formulas.iter().map(|f| float(f, &env)).collect::<Option<Vec<_>>>() else { continue };
+            for value in &values {
+                let mut env = env.clone();
+                env.insert(unknown.clone(), *value);
+                let residual = float(&difference, &env)?;
+                let scale = env.values().fold(1.0f64, |m, v| m.max(v.abs())).powi(2);
+                all_hold &= residual.abs() <= 1e-7 * scale;
+            }
+            values.sort_by(f64::total_cmp);
+            values.dedup_by(|a, b| close(*a, *b));
+            most = most.max(values.len());
+            checked += 1;
+        }
+        if checked < 3 {
+            continue;
+        }
+        return Some(match (all_hold, most >= degree) {
+            (true, true) => response(Verdict::Right, Some(index)),
+            (true, false) => response(Verdict::Missing, Some(index)),
+            (false, _) => response(Verdict::Wrong, None),
+        });
+    }
+    None
+}
+
 /// Whether the algebra pipeline sees that both equations say the same, whichever side is which.
 fn same_simplified(typed: &[(bool, Node)], expected: &[(bool, Node)]) -> bool {
     [false, true].iter().any(|&turned| {
@@ -449,7 +539,9 @@ pub fn check_equation(request: &EquationCheckRequest) -> Result<EquationCheckRes
     let plain = request.definitions.is_empty() && request.values.is_empty();
     let listed = |source: &String| alternatives(source).len() > 1;
     if plain && (listed(&request.equation) || request.expected.iter().any(listed)) {
-        return Ok(compare_solutions(request).unwrap_or_else(|| response(Verdict::CannotTell, None, None, Vec::new())));
+        return Ok(compare_solutions(request)
+            .or_else(|| compare_formula(request))
+            .unwrap_or_else(|| response(Verdict::CannotTell, None, None, Vec::new())));
     }
     let (left, right) = match read(&request.equation)? {
         Input::Equation(left, right) => (left, right),
@@ -499,7 +591,7 @@ pub fn check_equation(request: &EquationCheckRequest) -> Result<EquationCheckRes
 
     if !checker.can_work_out(&typed, &passes) || !expected.iter().any(|e| checker.can_work_out(e, &passes)) {
         if plain {
-            if let Some(solutions) = compare_solutions(request) {
+            if let Some(solutions) = compare_solutions(request).or_else(|| compare_formula(request)) {
                 return Ok(solutions);
             }
         }
