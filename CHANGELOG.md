@@ -14,6 +14,10 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   the pq or abc formula with the numbers put in.
 - Core: the equation check answers `cannotTell` where it can't work an equation out (roots,
   logarithms, `\sin`), instead of calling it wrong.
+- Core: the equation check compares lists of solutions (`x = \pm 3`) with an equation's, and
+  confirms what the algebra simplifies to the same, such as `a^m a^n` and `a^{m+n}`.
+- Core: `api::rearrange` solves an equation with several letters for one of them, line by line.
+- Core: `api::other_forms` takes out a common factor and splits a logarithm.
 - Core: `expression` reads the small expression dialect of lessons written as data (Quantus
   Learning): numbers, names and fields (`material.rho`), `+ - * / ^`, comparisons, `and`, `or`,
   `not`, `sqrt abs min max round floor ceil log exp sin cos sum count`, and words compared with

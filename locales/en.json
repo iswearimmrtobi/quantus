@@ -807,6 +807,7 @@
     "core.algebra.logs.combine_logarithms": "Combine the logarithms: {}",
     "core.algebra.logs.divide_logarithms": "Divide the logarithms",
     "core.algebra.logs.evaluate_logarithm": "Evaluate the logarithm",
+    "core.algebra.logs.split_logarithm": "Split the logarithm: {} = {}, for positive parts",
     "core.algebra.logs.write_exponential": "Write the exponential",
     "core.algebra.logs.write_power_base": "Write {} as a power of the base",
     "core.algebra.nested.clear_complex_fraction": "Simplify complex fraction by multiplying the denominators",

@@ -23,6 +23,7 @@ pub(crate) mod linear;
 pub mod num;
 pub(crate) mod numeric;
 pub mod quantity;
+pub mod rearrange;
 pub mod remote;
 pub mod session;
 pub mod settings;

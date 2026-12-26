@@ -807,6 +807,7 @@
     "core.algebra.logs.combine_logarithms": "Die Logarithmen zusammenfassen: {}",
     "core.algebra.logs.divide_logarithms": "Die Logarithmen dividieren",
     "core.algebra.logs.evaluate_logarithm": "Den Logarithmus ausrechnen",
+    "core.algebra.logs.split_logarithm": "Den Logarithmus zerlegen: {} = {}, für positive Teile",
     "core.algebra.logs.write_exponential": "Die Exponentialfunktion schreiben",
     "core.algebra.logs.write_power_base": "{} als Potenz der Basis schreiben",
     "core.algebra.nested.clear_complex_fraction": "Den Doppelbruch vereinfachen: die Nenner multiplizieren",

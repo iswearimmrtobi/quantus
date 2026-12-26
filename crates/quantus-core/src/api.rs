@@ -274,6 +274,29 @@ pub fn solve_for(store: &mut SessionStore, request: &SolveRequest) -> Result<Cal
     Ok(CalculationResponse::of(&calculation, None))
 }
 
+/// An equation to solve for a letter, or a term to write otherwise; no session is used.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SuggestRequest {
+    pub latex: String,
+    /// The letter to solve for, by default the first one.
+    pub variable: Option<String>,
+}
+
+/// The lines that solve an equation with several letters for one of them.
+pub fn rearrange(settings: &Settings, request: &SuggestRequest) -> Result<Vec<StepResponse>, ApiError> {
+    let _language = crate::text::Scope::new(settings.language);
+    let steps = crate::rearrange::rearrange(&request.latex, request.variable.as_deref(), settings)?;
+    Ok(steps.iter().map(StepResponse::of).collect())
+}
+
+/// Other forms of a term: a common factor taken out, a logarithm split.
+pub fn other_forms(settings: &Settings, request: &SuggestRequest) -> Result<Vec<StepResponse>, ApiError> {
+    let _language = crate::text::Scope::new(settings.language);
+    let steps = crate::algebra::forms::other_forms(&request.latex)?;
+    Ok(steps.iter().map(StepResponse::of).collect())
+}
+
 pub use crate::electro::interface::{CircuitRequest, CircuitResponse, MarkResponse, SweepRequest, SweepResponse};
 
 /// Solves a circuit. It touches no session, so it needs the settings only, not the store.

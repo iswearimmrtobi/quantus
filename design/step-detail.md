@@ -1108,6 +1108,9 @@ points and the last line's solutions with the solver's.
 | **Detailed** | $2x + 4 - 4 = 10 - 4$, $2x = 6$, $\frac{2x}{2} = \frac{6}{2}$, $x = 3$ |
 | **Maximal** | nothing more |
 
+With several letters, `rearrange.rs` solves for one of them when asked (`api::rearrange`); those
+lines have no levels.
+
 Not built: inequalities line by line, systems, roots, `x` in a denominator, exponentials.
 
 ## Fixed along the way
