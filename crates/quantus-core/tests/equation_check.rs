@@ -95,3 +95,23 @@ fn what_cannot_be_worked_out_is_neither_right_nor_wrong() {
     }
     assert_eq!(check("x = 2", &["x^2 = 4"], &[], &[]).0, Verdict::Wrong);
 }
+
+#[test]
+fn a_list_of_solutions_is_compared_by_its_values() {
+    for typed in [r"x = -3 \lor x = 3", r"x = \pm 3", r"x = 3 \lor x = -3"] {
+        assert_eq!(check(typed, &["x^2 = 9"], &[], &[]).0, Verdict::Right, "{typed}");
+    }
+    assert_eq!(check("x^2 = 9", &[r"x = -3 \lor x = 3"], &[], &[]).0, Verdict::Right);
+    assert_eq!(check(r"x = 1 - \sqrt{2} \lor x = 1 + \sqrt{2}", &["x^2-2x-1=0"], &[], &[]).0, Verdict::Right);
+    let (verdict, _, term, _) = check(r"x = \sqrt{9}", &["x^2 = 9"], &[], &[]);
+    assert_eq!((verdict, term.as_deref()), (Verdict::Missing, Some("x = -3")));
+    assert_eq!(check(r"x = 3 \lor x = 4", &["x^2 = 9"], &[], &[]).0, Verdict::Wrong);
+}
+
+#[test]
+fn what_the_pipeline_simplifies_to_the_same_is_right() {
+    for (typed, expected) in [("Q = a^{m+n}", "Q = a^m a^n"), (r"Q = \log(ab)", r"Q = \log a + \log b"), (r"Q = \log a + \log b", r"Q = \log(ab)")] {
+        assert_eq!(check(typed, &[expected], &[], &[]).0, Verdict::Right, "{typed}");
+    }
+    assert_eq!(check("Q = a^{mn}", &["Q = a^m a^n"], &[], &[]).0, Verdict::CannotTell);
+}

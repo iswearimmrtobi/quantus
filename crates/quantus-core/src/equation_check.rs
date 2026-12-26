@@ -12,6 +12,11 @@
 //! Definitions (`U_{R1} = R_{1} I_{1}`) let one quantity stand for an expression, so both forms
 //! of a rule count; known values let numbers stand for symbols. Subscripts are compared by their
 //! letters and digits only: `U_{\mathrm{AB}}`, `U_{AB}` and `U_{A_B}` are one quantity.
+//!
+//! A list of solutions (`x = -3 \lor x = 3`, `x = \pm 3`) is compared by its values with the
+//! solutions of a polynomial equation. Where the sample points can't be worked out (roots,
+//! logarithms, symbolic powers), two equations still count as one when the algebra pipeline
+//! simplifies the difference of their sides to 0.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -19,11 +24,15 @@ use dashu::integer::{IBig, UBig};
 use dashu::rational::RBig;
 use serde::{Deserialize, Serialize};
 
-use crate::algebra::pipeline::collect_variables;
+use crate::algebra::pipeline::{collect_variables, simplify_node};
+use crate::algebra::poly::Poly;
 use crate::algebra::verify::eval_rational;
 use crate::latex::ast::{Node, Operator};
 use crate::latex::parser::{parse_with, ParseOptions};
 use crate::latex::serializer;
+use crate::eval::{Evaluator, Variables};
+use crate::quantity::PhysicalQuantity;
+use crate::settings::Mode;
 use crate::num::Decimal;
 use crate::{QuantusError, Result};
 
@@ -52,9 +61,9 @@ pub enum Verdict {
     UnknownSymbols,
     /// One term has the wrong sign.
     Sign,
-    /// One term is too many.
+    /// One term is too many; in a list of solutions, one that is none.
     Extra,
-    /// One term is missing.
+    /// One term is missing; in a list of solutions, one of them.
     Missing,
     Wrong,
     /// It can't be worked out at the sample points, as with roots, logarithms or `\sin`, so it
@@ -142,14 +151,14 @@ fn read(source: &str) -> Result<Input> {
     })
 }
 
-fn expression(source: &str) -> Result<Node> {
+pub(crate) fn expression(source: &str) -> Result<Node> {
     match read(source)? {
         Input::Expression(node) => Ok(node),
         Input::Equation(..) => Err(QuantusError::other(format!("{source}: an expression, not an equation"))),
     }
 }
 
-fn equation(source: &str) -> Result<(Node, Node)> {
+pub(crate) fn equation(source: &str) -> Result<(Node, Node)> {
     match read(source)? {
         Input::Equation(left, right) => Ok((left, right)),
         Input::Expression(_) => Err(QuantusError::other(format!("{source}: not an equation"))),
@@ -332,8 +341,116 @@ impl Checker {
     }
 }
 
+/// The alternatives of a line: the parts around `\lor`, and `\pm` once with each sign.
+fn alternatives(source: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for part in source.split("\\lor").flat_map(|part| part.split("\\vee")) {
+        if part.contains("\\pm") {
+            out.push(part.replace("\\pm", "-"));
+            out.push(part.replace("\\pm", "+"));
+        } else {
+            out.push(part.to_string());
+        }
+    }
+    out
+}
+
+/// A line as the values its one unknown can take: a list such as `x = -3 \lor x = 3`, or a
+/// polynomial equation up to degree four, which the solver solves completely. `None` for
+/// every other line.
+fn solution_set(source: &str) -> Option<(String, Vec<f64>)> {
+    let variables = Variables::new();
+    let evaluator = Evaluator::new(&variables).with_mode(Mode::Algebra);
+    let approximate = |q: &PhysicalQuantity| -> Option<f64> {
+        q.unit.is_one().then(|| q.value.decimal(20).ok()?.to_plain_string().parse().ok())?
+    };
+    let parts = alternatives(source);
+    let mut unknown: Option<String> = None;
+    let mut values = Vec::new();
+    for part in &parts {
+        let (left, right) = equation(part).ok()?;
+        let named = match &left {
+            Node::Variable { name, index, .. } if collect_variables(&right).is_empty() => Some(Node::variable_key(name, index)),
+            _ => None,
+        };
+        if let Some(name) = named {
+            if unknown.as_ref().is_some_and(|u| *u != name) {
+                return None;
+            }
+            unknown = Some(name);
+            values.push(approximate(&evaluator.evaluate(&right).ok()?)?);
+            continue;
+        }
+        if parts.len() > 1 {
+            return None;
+        }
+        let difference = Node::Binary {
+            operator: Operator::Minus,
+            left: Box::new(left.clone()),
+            right: Box::new(Node::Group { inner: Box::new(right.clone()), position: Node::SYNTHETIC }),
+            position: Node::SYNTHETIC,
+        };
+        let polynomial = Poly::from_node(&difference).ok()?;
+        let name = polynomial.main_variable()?;
+        if !polynomial.is_univariate() || polynomial.total_degree() > 4 {
+            return None;
+        }
+        let whole = Node::Equation { left: Box::new(left), right: Box::new(right), position: Node::SYNTHETIC };
+        for value in evaluator.solve_for(&whole, Some(&name), None).ok()?.values {
+            values.push(approximate(&value)?);
+        }
+        unknown = Some(name);
+    }
+    values.sort_by(f64::total_cmp);
+    values.dedup_by(|a, b| close(*a, *b));
+    Some((unknown?, values))
+}
+
+fn close(a: f64, b: f64) -> bool {
+    (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1.0)
+}
+
+/// The verdict by the solutions, where both lines have a set of them.
+fn compare_solutions(request: &EquationCheckRequest) -> Option<EquationCheckResponse> {
+    let (unknown, typed) = solution_set(&request.equation)?;
+    let response = |verdict, expected, term| EquationCheckResponse { verdict, expected, term, symbols: Vec::new() };
+    let lacks = |set: &[f64], of: &[f64]| of.iter().copied().find(|v| !set.iter().any(|w| close(*v, *w)));
+    let shown = |value: f64| {
+        let decimal = Decimal::parse(&format!("{value}"));
+        decimal.map(|d| format!("{} = {}", latex_of(&unknown), serializer::expression(&Node::Number { value: d, position: Node::SYNTHETIC })))
+    };
+    let mut closest = None;
+    for (index, line) in request.expected.iter().enumerate() {
+        let (name, expected) = solution_set(line)?;
+        if name != unknown {
+            continue;
+        }
+        match (lacks(&typed, &expected), lacks(&expected, &typed)) {
+            (None, None) => return Some(response(Verdict::Right, Some(index), None)),
+            (Some(missing), None) => closest = closest.or(Some(response(Verdict::Missing, Some(index), shown(missing)))),
+            (None, Some(extra)) => closest = closest.or(Some(response(Verdict::Extra, Some(index), shown(extra)))),
+            _ => {}
+        }
+    }
+    Some(closest.unwrap_or_else(|| response(Verdict::Wrong, None, None)))
+}
+
+/// Whether the algebra pipeline sees that both equations say the same, whichever side is which.
+fn same_simplified(typed: &[(bool, Node)], expected: &[(bool, Node)]) -> bool {
+    [false, true].iter().any(|&turned| {
+        let mut both = typed.to_vec();
+        both.extend(expected.iter().map(|(minus, term)| (*minus == turned, term.clone())));
+        simplify_node(&sum(&both)).is_ok_and(|r| serializer::expression(&r.node) == "0")
+    })
+}
+
 pub fn check_equation(request: &EquationCheckRequest) -> Result<EquationCheckResponse> {
     let response = |verdict, expected, term, symbols| EquationCheckResponse { verdict, expected, term, symbols };
+    let plain = request.definitions.is_empty() && request.values.is_empty();
+    let listed = |source: &String| alternatives(source).len() > 1;
+    if plain && (listed(&request.equation) || request.expected.iter().any(listed)) {
+        return Ok(compare_solutions(request).unwrap_or_else(|| response(Verdict::CannotTell, None, None, Vec::new())));
+    }
     let (left, right) = match read(&request.equation)? {
         Input::Equation(left, right) => (left, right),
         Input::Expression(_) => return Ok(response(Verdict::NoEquation, None, None, Vec::new())),
@@ -381,6 +498,14 @@ pub fn check_equation(request: &EquationCheckRequest) -> Result<EquationCheckRes
     }
 
     if !checker.can_work_out(&typed, &passes) || !expected.iter().any(|e| checker.can_work_out(e, &passes)) {
+        if plain {
+            if let Some(solutions) = compare_solutions(request) {
+                return Ok(solutions);
+            }
+        }
+        if let Some(index) = expected.iter().position(|e| same_simplified(&typed, e)) {
+            return Ok(response(Verdict::Right, Some(index), None, Vec::new()));
+        }
         return Ok(response(Verdict::CannotTell, None, None, Vec::new()));
     }
 
