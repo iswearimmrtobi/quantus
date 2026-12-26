@@ -33,7 +33,10 @@ A linear or quadratic equation with rational coefficients and no units is solved
 
 The unknown goes to the side where its coefficient stays positive. **Step detail**
 *Detailed* also writes each move out, such as $2x + 4 - 4 = 10 - 4$. Quadratic equations use
-the formula chosen under **Quadratic equations**. Other equations show the input and the
+the formula chosen under **Quadratic equations**. A linear
+inequality is solved the same way, `3 - 2x \le 7` as $-2x \le 4$, $x \ge -2$. Equations with
+`x` in a denominator or under a square root are brought to this form first, and a value that
+doesn't solve the equation as typed is left out. Other equations show the input and the
 result.
 
 ### Inequalities

@@ -140,3 +140,16 @@ fn inequalities_are_compared_by_their_solutions() {
     assert_eq!(check("y<3", &["2x<6"], &[], &[]).0, Verdict::Wrong);
     assert_eq!(check("x<3", &[r"\sqrt{x}<2"], &[], &[]).0, Verdict::CannotTell);
 }
+
+#[test]
+fn a_line_about_a_function_is_compared_with_its_definition() {
+    let f = ["f(x) = x^3"];
+    for typed in ["f'(x) = 3x^2", "f''(x) = 6x", "f(2) = 8", "f'(2) = 12", "f(x+1) = (x+1)^3", r"f\left(x\right) = x \cdot x^2"] {
+        assert_eq!(check(typed, &f, &[], &[]).0, Verdict::Right, "{typed}");
+    }
+    for typed in ["f'(x) = 2x^2", "f(2) = 6", "f(x) = 3x"] {
+        assert_eq!(check(typed, &f, &[], &[]).0, Verdict::Wrong, "{typed}");
+    }
+    assert_eq!(check("g(2) = 8", &f, &[], &[]).0, Verdict::CannotTell);
+    assert_eq!(check("y = 8", &f, &[], &[]).0, Verdict::CannotTell);
+}

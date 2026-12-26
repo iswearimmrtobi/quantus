@@ -18,6 +18,12 @@ and the versions follow [Semantic Versioning](https://semver.org/).
   confirms what the algebra simplifies to the same, such as `a^m a^n` and `a^{m+n}`.
 - Core: `api::rearrange` solves an equation with several letters for one of them, line by line.
 - Core: `api::other_forms` takes out a common factor and splits a logarithm.
+- Core: siunitx's unit macros are read: `\qty{9.81}{\metre\per\second\squared}`.
+- Core: linear inequalities are solved line by line, and the check compares solution sets.
+- Core: equations with `x` in a denominator or under one square root have their lines.
+- Core: `api::rearrange` solves two linear equations by elimination.
+- Core: the check confirms the pq and abc formulas with letters, and lines about a function
+  (`f(x) = x^3`, `f'(x) = 3x^2`).
 - Core: `expression` reads the small expression dialect of lessons written as data (Quantus
   Learning): numbers, names and fields (`material.rho`), `+ - * / ^`, comparisons, `and`, `or`,
   `not`, `sqrt abs min max round floor ceil log exp sin cos sum count`, and words compared with

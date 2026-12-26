@@ -1111,7 +1111,12 @@ points and the last line's solutions with the solver's.
 With several letters, `rearrange.rs` solves for one of them when asked (`api::rearrange`); those
 lines have no levels.
 
-Not built: inequalities line by line, systems, roots, `x` in a denominator, exponentials.
+A linear inequality has the same lines; a negative factor turns its relation. `x` in a
+denominator is multiplied out, one square root is isolated and squared away, and a value that
+this brings in is left out in a last line. Two linear equations are eliminated by
+`api::rearrange`.
+
+Not built: exponential equations, two square roots, quadratic inequalities line by line.
 
 ## Fixed along the way
 

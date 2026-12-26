@@ -26,6 +26,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::algebra::pipeline::{collect_variables, simplify_node};
 use crate::algebra::poly::Poly;
+use crate::analysis::calculus::differentiate;
 use crate::algebra::verify::eval_rational;
 use crate::latex::ast::{Node, Operator};
 use crate::latex::parser::{parse_with, ParseOptions};
@@ -33,7 +34,7 @@ use crate::latex::serializer;
 use crate::eval::{Evaluator, Variables};
 use crate::quantity::PhysicalQuantity;
 use crate::num::DEFAULT_PRECISION;
-use crate::settings::Mode;
+use crate::settings::{Mode, Settings};
 use crate::num::Decimal;
 use crate::{QuantusError, Result};
 
@@ -507,6 +508,95 @@ fn compare_inequalities(request: &EquationCheckRequest) -> Option<EquationCheckR
     compared.then(|| response(Verdict::Wrong, None))
 }
 
+/// `f'(a) = value`: a line about the function `f`, `g` or `h`.
+struct FunctionLine {
+    name: char,
+    derivative: usize,
+    argument: String,
+    value: String,
+}
+
+fn function_line(source: &str) -> Option<FunctionLine> {
+    let mut rest = source.trim();
+    let name = rest.chars().next().filter(|c| matches!(c, 'f' | 'g' | 'h'))?;
+    rest = &rest[1..];
+    let mut derivative = 0;
+    loop {
+        rest = rest.trim_start();
+        if let Some(after) = rest.strip_prefix('\'').or_else(|| rest.strip_prefix("^{\\prime}")).or_else(|| rest.strip_prefix("^\\prime")) {
+            (rest, derivative) = (after, derivative + 1);
+        } else {
+            break;
+        }
+    }
+    rest = rest.strip_prefix("\\left").unwrap_or(rest).strip_prefix('(')?;
+    let mut depth = 1;
+    let close = rest.char_indices().find_map(|(i, c)| {
+        match c {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            _ => {}
+        }
+        (depth == 0).then_some(i)
+    })?;
+    let argument = rest[..close].strip_suffix("\\right").unwrap_or(&rest[..close]).to_string();
+    let value = rest[close + 1..].trim_start().strip_prefix('=')?.to_string();
+    Some(FunctionLine { name, derivative, argument, value })
+}
+
+/// A line about a function against its definition `f(x) = …`: the definition is derived as
+/// often as the line has primes, its argument put in, and compared with the line's value.
+fn compare_functions(request: &EquationCheckRequest) -> Option<EquationCheckResponse> {
+    let response = |verdict, expected| EquationCheckResponse { verdict, expected, term: None, symbols: Vec::new() };
+    let typed = function_line(&request.equation)?;
+    let argument = expression(&typed.argument).ok()?;
+    let value = expression(&typed.value).ok()?;
+    for (index, line) in request.expected.iter().enumerate() {
+        let Some(definition) = function_line(line) else { continue };
+        let Ok(Node::Variable { name, index: subscript, .. }) = expression(&definition.argument) else { continue };
+        if definition.name != typed.name || definition.derivative != 0 {
+            continue;
+        }
+        let variable = Node::variable_key(&name, &subscript);
+        let mut body = expression(&definition.value).ok()?;
+        if typed.derivative > 0 {
+            let derived = differentiate(&body, &variable, typed.derivative, &Settings::default()).ok()?;
+            body = expression(&derived.result).ok()?;
+        }
+        let definitions = BTreeMap::from([(variable, argument.clone())]);
+        // Put in once: `f(x + 1)` must not go round again.
+        let at = replaced(&body, &definitions);
+        let difference = [(false, at), (true, value.clone())];
+        let whole = sum(&difference);
+        let letters = collect_variables(&whole);
+        let samples: Vec<RBig> = (0..POINTS)
+            .filter_map(|point| {
+                let env = letters.iter().enumerate().map(|(k, v)| (v.clone(), sample(point, k))).collect();
+                eval_rational(&whole, &env)
+            })
+            .collect();
+        let simplified_away = || simplify_node(&whole).is_ok_and(|r| serializer::expression(&r.node) == "0");
+        return Some(if samples.len() >= 3 {
+            let right = samples.iter().all(|s| *s == RBig::ZERO);
+            response(if right { Verdict::Right } else { Verdict::Wrong }, right.then_some(index))
+        } else if simplified_away() {
+            response(Verdict::Right, Some(index))
+        } else {
+            response(Verdict::CannotTell, None)
+        });
+    }
+    None
+}
+
+fn replaced(node: &Node, values: &BTreeMap<String, Node>) -> Node {
+    if let Node::Variable { name, index, .. } = node {
+        if let Some(value) = values.get(&Node::variable_key(name, index)) {
+            return Node::Group { inner: Box::new(value.clone()), position: Node::SYNTHETIC };
+        }
+    }
+    node.clone().map_children(&mut |child| replaced(&child, values))
+}
+
 /// The value of an expression as a float, where it is real and defined.
 fn float(node: &Node, env: &BTreeMap<String, f64>) -> Option<f64> {
     let value = match node {
@@ -609,6 +699,9 @@ fn same_simplified(typed: &[(bool, Node)], expected: &[(bool, Node)]) -> bool {
 pub fn check_equation(request: &EquationCheckRequest) -> Result<EquationCheckResponse> {
     let response = |verdict, expected, term, symbols| EquationCheckResponse { verdict, expected, term, symbols };
     let plain = request.definitions.is_empty() && request.values.is_empty();
+    if function_line(&request.equation).is_some() || request.expected.iter().any(|e| function_line(e).is_some()) {
+        return Ok(compare_functions(request).unwrap_or_else(|| response(Verdict::CannotTell, None, None, Vec::new())));
+    }
     let listed = |source: &String| alternatives(source).len() > 1;
     if is_inequality(&request.equation) || request.expected.iter().any(|e| is_inequality(e)) {
         return Ok(compare_inequalities(request).unwrap_or_else(|| response(Verdict::CannotTell, None, None, Vec::new())));
