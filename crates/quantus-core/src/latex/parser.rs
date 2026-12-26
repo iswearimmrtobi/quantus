@@ -225,6 +225,7 @@ pub fn parse(source: &str) -> Result<Formula> {
 }
 
 pub fn parse_with(source: &str, options: &ParseOptions) -> Result<Formula> {
+    let source = &*super::siunitx::expand(source);
     Parser {
         source,
         tokens: tokenize(source)?,

@@ -1,5 +1,6 @@
 //! LaTeX in and out: lexer, parser, fraction normalisation and the serialiser (F2, F6, F7).
 
+mod siunitx;
 pub mod ast;
 pub mod exact;
 pub mod lexer;
