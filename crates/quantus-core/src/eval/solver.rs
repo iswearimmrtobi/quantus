@@ -36,6 +36,7 @@ const MAX_ROOTS: usize = 6;
 pub(crate) type Sample = (i32, RBig);
 
 /// The unknown and its solutions, smallest first.
+#[derive(Clone)]
 pub struct Solutions {
     pub variable: String,
     pub values: Vec<PhysicalQuantity>,

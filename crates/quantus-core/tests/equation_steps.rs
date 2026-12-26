@@ -83,7 +83,7 @@ fn irrational_roots_go_through_the_chosen_formula() {
 
 #[test]
 fn there_are_no_lines_where_they_could_be_wrong_or_are_not_worked_out() {
-    for latex in [r"\pi x = 3", r"\sqrt{x}=3", r"\frac{6}{x}=2", "x^3=8"] {
+    for latex in [r"\pi x = 3", r"\sin x = 0", "x^3=8", r"\sqrt{x}+\sqrt{x+1}=3"] {
         assert!(lines(latex).is_empty(), "{latex}");
     }
 }
@@ -112,4 +112,23 @@ fn a_linear_inequality_is_solved_line_by_line() {
     assert_eq!(lines(r"3-2x\le 7"), [r"-2x \le 4", r"x \ge -2"]);
     assert_eq!(lines("5>2x+1"), ["4 > 2x", "2 > x", "x < 2"]);
     assert_eq!(lines(r"2(x+1)\ge x"), [r"2x + 2 \ge x", r"x + 2 \ge 0", r"x \ge -2"]);
+}
+
+#[test]
+fn a_denominator_with_the_unknown_goes_first() {
+    assert_eq!(lines(r"\frac{6}{x}=2"), ["6 = 2x", "3 = x", "x = 3"]);
+    assert_eq!(lines(r"\frac{x+1}{x-2}=3")[..2], ["x + 1 = 3(x - 2)", "x + 1 = 3x - 6"]);
+    assert_eq!(lines(r"\frac{1}{x}=\frac{2}{x+1}"), ["x + 1 = 2x", "1 = x", "x = 1"]);
+    // 1 would divide by zero.
+    assert_eq!(lines(r"\frac{x^2-1}{x-1}=3").last().unwrap(), "x = 2");
+}
+
+#[test]
+fn a_square_root_is_isolated_and_squared_away() {
+    assert_eq!(lines(r"\sqrt{x}=3"), ["x = 3^{2}", "x = 9"]);
+    assert_eq!(lines(r"\sqrt{2x}+1=5"), [r"\sqrt{2x} = 4", "2x = 4^{2}", "2x = 16", "x = 8"]);
+    let both = lines(r"\sqrt{x+3}=x-3");
+    assert_eq!(both[0], "x + 3 = (x - 3)^{2}");
+    // Squaring brings in 1.
+    assert_eq!(both[both.len() - 2..], [r"x = 1 \lor x = 6", "x = 6"]);
 }

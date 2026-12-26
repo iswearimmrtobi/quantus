@@ -272,11 +272,11 @@ impl LatexCalculator {
             }
             equation @ Node::Equation { .. } => {
                 let solutions = evaluator.solve(equation)?;
+                let (quantity, value, imaginary, result) = self.present_solutions(solutions.clone())?;
                 let working = match formula.label {
-                    None => self.equation_lines(equation, &solutions, &evaluator, variables),
+                    None => self.equation_lines(equation, &solutions, &result, &evaluator, variables),
                     Some(_) => Vec::new(),
                 };
-                let (quantity, value, imaginary, result) = self.present_solutions(solutions)?;
                 let prefix = formula.label.as_ref().map(|l| format!("{} = ", serializer::label(l))).unwrap_or_default();
                 Ok(Calculation {
                     input: serializer::formula(&formula),
@@ -382,8 +382,8 @@ impl LatexCalculator {
         // The unknown is solved for, whatever value the session has for it.
         let mut others = variables.clone();
         others.remove(&unknown);
-        let working = self.equation_lines(&formula.expression, &solutions, &evaluator.scoped_over(&others), &others);
-        let (quantity, value, imaginary, result) = self.present_solutions(solutions)?;
+        let (quantity, value, imaginary, result) = self.present_solutions(solutions.clone())?;
+        let working = self.equation_lines(&formula.expression, &solutions, &result, &evaluator.scoped_over(&others), &others);
         let mut steps = with_working(self.steps(&formula, "", &result, variables, None), working);
         if let Node::Equation { left, right, .. } = &formula.expression {
             let mut scope = variables.clone();
@@ -653,7 +653,14 @@ impl LatexCalculator {
     }
 
     /// The working of an equation, with the session's values put in first.
-    fn equation_lines(&self, equation: &Node, solutions: &super::solver::Solutions, evaluator: &Evaluator, variables: &Variables) -> Vec<Step> {
+    fn equation_lines(
+        &self,
+        equation: &Node,
+        solutions: &super::solver::Solutions,
+        result: &str,
+        evaluator: &Evaluator,
+        variables: &Variables,
+    ) -> Vec<Step> {
         let substituted;
         let equation = if uses_variables(equation) {
             substituted = substitute(equation, variables, self.precision);
@@ -661,7 +668,7 @@ impl LatexCalculator {
         } else {
             equation
         };
-        super::equation_steps::lines(equation, solutions, evaluator, &self.settings)
+        super::equation_steps::lines(equation, solutions, result, evaluator, &self.settings)
     }
 
     /// An inequality or a chain of them in one unknown, solved by a sign chart: the solution set

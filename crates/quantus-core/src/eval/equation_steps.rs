@@ -54,20 +54,52 @@ impl Line {
 }
 
 /// The equation's working between the input and the result; empty where there is none to show.
-/// `equation` has the values of the other letters already put in.
-pub(super) fn lines(equation: &Node, solutions: &Solutions, evaluator: &Evaluator, settings: &Settings) -> Vec<Step> {
+/// `equation` has the values of the other letters already put in, `result` is the solver's line.
+pub(super) fn lines(equation: &Node, solutions: &Solutions, result: &str, evaluator: &Evaluator, settings: &Settings) -> Vec<Step> {
     let Node::Equation { left, right, .. } = equation else { return Vec::new() };
     let variable = solutions.variable.as_str();
-    let (Some(l), Some(r)) = (read(left, variable), read(right, variable)) else { return Vec::new() };
-    if !agrees(left, &l, variable, evaluator) || !agrees(right, &r, variable, evaluator) {
-        return Vec::new();
-    }
     let typed = format!("{} = {}", algebraic_expression(left), algebraic_expression(right));
     let writer = Writer { variable, relation: Cell::new("=") };
-    match writer.work(left, right, l, r, settings) {
-        Some((lines, roots)) if roots_agree(&roots, solutions) => shown(typed, lines, settings.step_detail),
-        _ => Vec::new(),
+    if let (Some(l), Some(r)) = (read(left, variable), read(right, variable)) {
+        if !agrees(left, &l, variable, evaluator) || !agrees(right, &r, variable, evaluator) {
+            return Vec::new();
+        }
+        return match writer.work(left, right, l, r, settings) {
+            Some((lines, roots)) if roots_agree(&roots, solutions) => shown(typed, lines, settings.step_detail),
+            _ => Vec::new(),
+        };
     }
+    // A denominator or a square root with the unknown goes first. Both can bring in values that
+    // don't solve the equation as typed, which the last line then leaves out.
+    let prepared = writer.without_denominators(left, right).or_else(|| writer.without_root(left, right));
+    let Some((mut lines, l, r)) = prepared else { return Vec::new() };
+    let Some(roots) = writer.solve(&mut lines, l, r, settings) else { return Vec::new() };
+    let found: Option<Vec<f64>> =
+        solutions.values.iter().map(|q| q.unit.is_one().then(|| approximate(&q.value)).flatten()).collect();
+    let Some(found) = found else { return Vec::new() };
+    if !found.iter().all(|value| roots.iter().any(|root| close(*value, *root))) {
+        return Vec::new();
+    }
+    let extra: Vec<f64> = roots.iter().copied().filter(|root| !found.iter().any(|value| close(*value, *root))).collect();
+    if !extra.is_empty() {
+        // Only said when it is true: the solver may have missed one.
+        if extra.iter().any(|value| holds_at(left, right, variable, *value, evaluator)) {
+            return Vec::new();
+        }
+        let text = msg!("core.eval.equation_steps.check_solutions");
+        lines.push(Line::new(result.to_string(), "CHECK_SOLUTIONS", text, StepDetail::Brief));
+    }
+    shown(typed, lines, settings.step_detail)
+}
+
+/// Whether both sides are equal at `value`; false where one is not defined there.
+fn holds_at(left: &Node, right: &Node, variable: &str, value: f64, evaluator: &Evaluator) -> bool {
+    let Some(x) = crate::num::Decimal::parse(&format!("{value}")) else { return true };
+    let mut scope = evaluator.variables.clone();
+    scope.insert(variable.to_string(), PhysicalQuantity::new(Value::from_decimal(&x), Unit::ONE));
+    let at = evaluator.scoped_over(&scope);
+    let side = |node: &Node| at.evaluate(node).ok().and_then(|q| approximate(&q.value));
+    matches!((side(left), side(right)), (Some(a), Some(b)) if close(a, b))
 }
 
 fn turned(relation: &'static str) -> &'static str {
@@ -423,6 +455,156 @@ impl Writer<'_> {
             let text = msg!("core.eval.equation_steps.expand_brackets");
             lines.push(Line::new(self.equation(&l, &r), "EXPAND_BRACKETS", text, StepDetail::Standard));
         }
+        let roots = self.solve(&mut lines, l, r, settings)?;
+        Some((lines, roots))
+    }
+
+    /// Both sides multiplied by the denominators that have the unknown.
+    fn without_denominators(&self, left: &Node, right: &Node) -> Option<(Vec<Line>, Side, Side)> {
+        let split = |part: &Node| -> (Node, Option<Node>) {
+            match part {
+                Node::Fraction { numerator, denominator, .. } => ((**numerator).clone(), Some((**denominator).clone())),
+                Node::Binary { operator: Operator::Divide, left, right, .. } => ((**left).clone(), Some((**right).clone())),
+                other => (other.clone(), None),
+            }
+        };
+        let mut sides = [Vec::new(), Vec::new()];
+        addends(left, false, &mut sides[0]);
+        addends(right, false, &mut sides[1]);
+        // The different denominators with the unknown, as written and read.
+        let mut by: Vec<(String, Node, Side)> = Vec::new();
+        for (_, part) in sides.iter().flatten() {
+            if let (_, Some(under)) = split(part) {
+                let terms = read(&under, self.variable)?;
+                if terms.iter().any(|t| t.power > 0) && !by.iter().any(|(text, ..)| *text == algebraic_expression(&under)) {
+                    by.push((algebraic_expression(&under), under, terms));
+                }
+            }
+        }
+        if by.is_empty() || by.len() > 2 {
+            return None;
+        }
+        let is_sum = |terms: &[Term]| terms.len() > 1;
+        let bracketed = |text: String, sum: bool| if sum { format!("({text})") } else { text };
+        let mut written = Vec::new();
+        let mut terms = Vec::new();
+        let mut brackets = false;
+        for side in &sides {
+            let mut parts = Vec::new();
+            let mut all: Side = Vec::new();
+            for (negative, part) in side {
+                let (top, under) = split(part);
+                let mut over = RBig::ONE;
+                let mut own = None;
+                if let Some(under) = &under {
+                    let value = read(under, self.variable)?;
+                    match constant(&value) {
+                        Some(number) => over = number,
+                        None => own = Some(algebraic_expression(under)),
+                    }
+                }
+                if over == RBig::ZERO {
+                    return None;
+                }
+                let others: Vec<&(String, Node, Side)> = by.iter().filter(|(text, ..)| own.as_ref() != Some(text)).collect();
+                let numerator = read(&top, self.variable)?;
+                let mut expanded = scaled(&numerator, &(RBig::ONE / &over));
+                for (_, _, factor) in &others {
+                    expanded = product(&expanded, factor)?;
+                }
+                if *negative {
+                    expanded = negated(expanded);
+                }
+                all.extend(expanded.clone());
+                if let [term] = expanded.as_slice() {
+                    parts.push((term.coeff.sign() == Sign::Negative, self.magnitude(term)));
+                    continue;
+                }
+                let mut top = &top;
+                while let Node::Group { inner, .. } = top {
+                    top = inner;
+                }
+                let sum = is_sum(&numerator);
+                let mut text = algebraic_expression(top);
+                // `1 \cdot (x + 1)` is written `x + 1`.
+                if let ([(factor, _, value)], "1") = (others.as_slice(), text.as_str()) {
+                    parts.push((*negative, bracketed(factor.clone(), is_sum(value) && *negative)));
+                    continue;
+                }
+                if !others.is_empty() {
+                    text = bracketed(text, sum);
+                    for (factor, _, value) in &others {
+                        text = format!("{text}{}", bracketed(factor.clone(), is_sum(value)));
+                        brackets = true;
+                    }
+                }
+                parts.push((*negative, text));
+            }
+            written.push(joined(&parts));
+            terms.push(all);
+        }
+        let factors: String = by.iter().map(|(text, _, value)| bracketed(text.clone(), is_sum(value) && by.len() > 1)).collect();
+        let text = msg!("core.eval.equation_steps.multiply_both_sides", factors);
+        let mut lines = vec![Line::new(format!("{} = {}", written[0], written[1]), "CLEAR_DENOMINATORS", text, StepDetail::Brief)];
+        let (r, l) = (terms.pop()?, terms.pop()?);
+        if brackets {
+            let text = msg!("core.eval.equation_steps.expand_brackets");
+            lines.push(Line::new(self.equation(&l, &r), "EXPAND_BRACKETS", text, StepDetail::Standard));
+        }
+        Some((lines, l, r))
+    }
+
+    /// One square root with the unknown, alone on its side and then squared away.
+    fn without_root(&self, left: &Node, right: &Node) -> Option<(Vec<Line>, Side, Side)> {
+        let radicand = |part: &Node| match part {
+            Node::Root { radicand, degree: None, .. } => Some((**radicand).clone()),
+            _ => None,
+        };
+        let mut sides = [Vec::new(), Vec::new()];
+        addends(left, false, &mut sides[0]);
+        addends(right, false, &mut sides[1]);
+        let at: Vec<(usize, bool, Node)> = sides
+            .iter()
+            .enumerate()
+            .flat_map(|(side, parts)| parts.iter().filter_map(move |(minus, part)| radicand(part).map(|r| (side, *minus, r))))
+            .collect();
+        let [(side, minus, under)] = at.as_slice() else { return None };
+        let inner = read(under, self.variable)?;
+        let mut beside: Side = Vec::new();
+        for (negative, part) in &sides[*side] {
+            if radicand(part).is_none() {
+                let terms = read(part, self.variable)?;
+                beside.extend(if *negative { negated(terms) } else { terms });
+            }
+        }
+        let other = read(if *side == 0 { right } else { left }, self.variable)?;
+        let mut rest = combined(&[other, negated(beside.clone())].concat());
+        if *minus {
+            rest = negated(rest);
+        }
+        // A root is never negative.
+        if constant(&rest).is_some_and(|value| value.sign() == Sign::Negative && value != RBig::ZERO) {
+            return None;
+        }
+        let under_text = algebraic_expression(under);
+        let mut lines = Vec::new();
+        if !beside.is_empty() || *minus {
+            let written = format!("\\sqrt{{{under_text}}} = {}", self.side(&rest));
+            let text = msg!("core.eval.equation_steps.isolate_root");
+            lines.push(Line::new(written, "ISOLATE_ROOT", text, StepDetail::Brief));
+        }
+        let base = self.side(&rest);
+        let base = if rest.len() > 1 || base.starts_with('-') { format!("({base})") } else { base };
+        let text = msg!("core.eval.equation_steps.square_both_sides");
+        lines.push(Line::new(format!("{under_text} = {base}^{{2}}"), "SQUARE_BOTH_SIDES", text, StepDetail::Brief));
+        let squared = product(&rest, &rest)?;
+        let text = msg!("core.eval.equation_steps.simplify");
+        lines.push(Line::new(self.equation(&inner, &squared), "EXPAND_BRACKETS", text, StepDetail::Brief));
+        Some((lines, inner, squared))
+    }
+
+    /// The moves from two sides without brackets to the solutions.
+    fn solve(&self, lines: &mut Vec<Line>, mut l: Side, mut r: Side, settings: &Settings) -> Option<Vec<f64>> {
         let (combined_left, combined_right) = (combined(&l), combined(&r));
         if combined_left != l || combined_right != r {
             let text = msg!("core.eval.equation_steps.collect_like_terms");
@@ -439,20 +621,20 @@ impl Writer<'_> {
             // `x^2` that stands alike on both sides goes first.
             if coefficient(&l, 2) != RBig::ZERO {
                 let square = Term { coeff: coefficient(&r, 2), power: 2 };
-                self.remove(&mut lines, &mut l, &mut r, &square);
+                self.remove(lines, &mut l, &mut r, &square);
             }
             if linear == RBig::ZERO {
                 return None;
             }
-            let (value, _) = self.isolate(&mut lines, l, r, 1);
+            let (value, _) = self.isolate(lines, l, r, 1);
             vec![approximate(&Value::Rat(value))?]
         } else if linear == RBig::ZERO {
-            let (value, _) = self.isolate(&mut lines, l, r, 2);
-            self.take_root(&mut lines, &value)?
+            let (value, _) = self.isolate(lines, l, r, 2);
+            self.take_root(lines, &value)?
         } else {
-            self.quadratic(&mut lines, l, r, settings)?
+            self.quadratic(lines, l, r, settings)?
         };
-        Some((lines, roots))
+        Some(roots)
     }
 
     /// The common denominator of a side's number fractions, 1 without any.
