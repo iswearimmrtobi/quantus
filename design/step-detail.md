@@ -1094,6 +1094,22 @@ Built: all of the above. Tests: `tests/logic.rs` (`the_joint_working_names_the_s
 
 ---
 
+## Equations
+
+Code in `crates/quantus-core/src/eval/equation_steps.rs`. **Built** for linear
+equations with one unknown, rational coefficients and no units; every other equation has no
+lines. Before any line is shown, each side's reading is compared with the evaluator at three
+points and the last line's solutions with the solver's.
+
+| Level | `2x + 4 = 10` |
+|---|---|
+| **Brief** | $2x = 6$, $x = 3$ |
+| **Standard** | also the lines that multiply out, combine or swap sides, where there are any |
+| **Detailed** | $2x + 4 - 4 = 10 - 4$, $2x = 6$, $\frac{2x}{2} = \frac{6}{2}$, $x = 3$ |
+| **Maximal** | nothing more |
+
+Not built: inequalities line by line, systems, roots, `x` in a denominator, exponentials.
+
 ## Fixed along the way
 
 Problems in the Brief steps that were fixed while writing this document (tests in

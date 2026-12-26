@@ -7,6 +7,9 @@ and the versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Core: a linear equation with one unknown is solved line by line: `2x + 4 = 10`, `2x = 6`,
+  `x = 3`, with brackets, number fractions and the unknown on both sides. Detailed writes each
+  move out.
 - Core: `expression` reads the small expression dialect of lessons written as data (Quantus
   Learning): numbers, names and fields (`material.rho`), `+ - * / ^`, comparisons, `and`, `or`,
   `not`, `sqrt abs min max round floor ceil log exp sin cos sum count`, and words compared with

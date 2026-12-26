@@ -3,6 +3,7 @@
 pub(crate) mod angles;
 pub mod calculator;
 pub mod derivative;
+mod equation_steps;
 pub mod evaluator;
 pub(crate) mod inequality;
 pub mod linear_system;

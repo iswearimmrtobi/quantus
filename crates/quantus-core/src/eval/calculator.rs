@@ -130,6 +130,13 @@ pub fn shown_steps(steps: &[Step], detail: StepDetail) -> Vec<Step> {
     steps.iter().filter(shown).cloned().collect()
 }
 
+/// `steps` with an equation's `working` before the result.
+fn with_working(mut steps: Vec<Step>, working: Vec<Step>) -> Vec<Step> {
+    let at = steps.iter().position(|step| step.kind == StepKind::Result).unwrap_or(steps.len());
+    steps.splice(at..at, working);
+    steps
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StepKind {
     /// The formula as it was typed: `F = m_1 \cdot a_1`.
@@ -264,12 +271,17 @@ impl LatexCalculator {
                 Ok(self.truth(formula.clone(), holds))
             }
             equation @ Node::Equation { .. } => {
-                let (quantity, value, imaginary, result) = self.solve(&evaluator, equation)?;
+                let solutions = evaluator.solve(equation)?;
+                let working = match formula.label {
+                    None => self.equation_lines(equation, &solutions, &evaluator, variables),
+                    Some(_) => Vec::new(),
+                };
+                let (quantity, value, imaginary, result) = self.present_solutions(solutions)?;
                 let prefix = formula.label.as_ref().map(|l| format!("{} = ", serializer::label(l))).unwrap_or_default();
                 Ok(Calculation {
                     input: serializer::formula(&formula),
                     latex: format!("{prefix}{result}"),
-                    steps: shown_steps(&self.steps(&formula, &prefix, &result, variables, None), self.settings.step_detail),
+                    steps: with_working(shown_steps(&self.steps(&formula, &prefix, &result, variables, None), self.settings.step_detail), working),
                     unit: registry::format(&quantity.unit),
                     quantity_name: quantity.quantity_name().map(registry::localized),
                     result,
@@ -367,8 +379,12 @@ impl LatexCalculator {
         };
         let solutions = evaluator.solve_for(&formula.expression, Some(variable), start.as_ref())?;
         let unknown = solutions.variable.clone();
+        // The unknown is solved for, whatever value the session has for it.
+        let mut others = variables.clone();
+        others.remove(&unknown);
+        let working = self.equation_lines(&formula.expression, &solutions, &evaluator.scoped_over(&others), &others);
         let (quantity, value, imaginary, result) = self.present_solutions(solutions)?;
-        let mut steps = self.steps(&formula, "", &result, variables, None);
+        let mut steps = with_working(self.steps(&formula, "", &result, variables, None), working);
         if let Node::Equation { left, right, .. } = &formula.expression {
             let mut scope = variables.clone();
             scope.insert(unknown, quantity.clone());
@@ -636,13 +652,16 @@ impl LatexCalculator {
         }))
     }
 
-    /// `x = 2 \lor x = 3`, with the first solution as the calculation's quantity.
-    fn solve(
-        &self,
-        evaluator: &Evaluator,
-        equation: &Node,
-    ) -> Result<(PhysicalQuantity, Decimal, Option<Decimal>, String)> {
-        self.present_solutions(evaluator.solve(equation)?)
+    /// The working of an equation, with the session's values put in first.
+    fn equation_lines(&self, equation: &Node, solutions: &super::solver::Solutions, evaluator: &Evaluator, variables: &Variables) -> Vec<Step> {
+        let substituted;
+        let equation = if uses_variables(equation) {
+            substituted = substitute(equation, variables, self.precision);
+            &substituted
+        } else {
+            equation
+        };
+        super::equation_steps::lines(equation, solutions, evaluator, &self.settings)
     }
 
     /// An inequality or a chain of them in one unknown, solved by a sign chart: the solution set

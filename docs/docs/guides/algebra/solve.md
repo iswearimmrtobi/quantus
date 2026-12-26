@@ -20,6 +20,19 @@ Write an equation with one unknown:
 | `\sqrt{x+3} = x - 3` | $x = 6$ (squaring would also give $x = 1$, which does not fit) |
 | `x^2 + 1 = 0` | *This equation has no real solution.* — try Imaginary mode |
 
+### Working
+
+A linear equation with rational coefficients and no units is solved line by line:
+
+| Input | Lines |
+|---|---|
+| `2x + 4 = 10` | $2x = 6$, $x = 3$ |
+| `3(x - 2) = x + 4` | $3x - 6 = x + 4$, $2x - 6 = 4$, $2x = 10$, $x = 5$ |
+
+The unknown goes to the side where its coefficient stays positive. **Step detail**
+*Detailed* also writes each move out, such as $2x + 4 - 4 = 10 - 4$. Other equations show the input and the
+result.
+
 ### Inequalities
 
 An inequality with one unknown is solved too, if both sides are polynomials or fractions of them
