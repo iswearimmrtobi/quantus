@@ -62,3 +62,14 @@ fn a_common_factor_and_a_logarithm() {
     assert_eq!(forms(r"\ln(a^2 b)"), [r"2 \cdot \ln(a) + \ln(b)"]);
     assert!(forms("x+1").is_empty());
 }
+
+#[test]
+fn a_system_of_two_is_solved_by_elimination() {
+    assert_eq!(solved("x+y=3; x-y=1", None), ["2x = 4", "x = 2", "2 + y = 3", "y = 1", r"x = 2 \land y = 1"]);
+    assert_eq!(
+        solved("2x+3y=12; 3x+2y=13", None),
+        ["4x + 6y = 24", "9x + 6y = 39", "-5x = -15", "x = 3", "6 + 3y = 12", "y = 2", r"x = 3 \land y = 2"]
+    );
+    assert_eq!(solved("x=2; x+y=5", None), ["2 + y = 5", "y = 3", r"x = 2 \land y = 3"]);
+    assert!(solved("x+y=1; x+y=2", None).is_empty());
+}

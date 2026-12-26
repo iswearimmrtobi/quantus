@@ -16,6 +16,7 @@ use crate::algebra::verify::eval_rational;
 use crate::equation_check::equation;
 use crate::eval::Step;
 use crate::latex::ast::Node;
+use crate::latex::parser::{parse_with, ParseOptions};
 use crate::latex::serializer::algebraic_expression;
 use crate::settings::Settings;
 use crate::text::msg;
@@ -24,6 +25,10 @@ use crate::Result;
 /// The lines that solve `latex` for `variable`, by default its first letter; empty where there
 /// are none.
 pub fn rearrange(latex: &str, variable: Option<&str>, settings: &Settings) -> Result<Vec<Step>> {
+    let options = ParseOptions { units: false, imaginary_i: false, ..ParseOptions::default() };
+    if let Node::System { equations, .. } = parse_with(latex, &options)?.expression {
+        return Ok(system(&equations, variable).unwrap_or_default());
+    }
     let (left, right) = equation(latex)?;
     let variable = match variable {
         Some(name) => name.to_string(),
@@ -38,6 +43,103 @@ pub fn rearrange(latex: &str, variable: Option<&str>, settings: &Settings) -> Re
         Some(lines) => steps(typed, lines),
         None => Vec::new(),
     })
+}
+
+/// `a x + b y = c`.
+type Row = [RBig; 3];
+
+/// Two linear equations in two unknowns by elimination: one unknown is taken out by adding or
+/// subtracting the equations, the other follows from the first equation.
+fn system(equations: &[Node], variable: Option<&str>) -> Option<Vec<Step>> {
+    let [first, second] = equations else { return None };
+    let mut sides = Vec::new();
+    for equation in [first, second] {
+        let Node::Equation { left, right, .. } = equation else { return None };
+        sides.push((Poly::from_node(left).ok()?, Poly::from_node(right).ok()?, left, right));
+    }
+    let mut letters: Vec<String> = sides.iter().flat_map(|(l, r, ..)| l.variables().into_iter().chain(r.variables())).collect();
+    letters.sort();
+    letters.dedup();
+    let [a, b] = letters.as_slice() else { return None };
+    // The named unknown is found first.
+    let (x, y) = if variable == Some(b.as_str()) { (b, a) } else { (a, b) };
+    let row = |(l, r, ..): &(Poly, Poly, &Box<Node>, &Box<Node>)| -> Option<Row> {
+        let all = l - r;
+        if all.total_degree() > 1 {
+            return None;
+        }
+        let of = |name: &str| all.coeff_of(&Monomial::from_var(name));
+        Some([of(x), of(y), -all.coeff_of(&Monomial::one())])
+    };
+    let (one, two) = (row(&sides[0])?, row(&sides[1])?);
+    let determinant = &one[0] * &two[1] - &two[0] * &one[1];
+    if determinant == RBig::ZERO {
+        return None;
+    }
+    let value_x = (&one[2] * &two[1] - &two[2] * &one[1]) / &determinant;
+    let value_y = (&one[0] * &two[2] - &two[0] * &one[2]) / &determinant;
+
+    let number = |value: &RBig| latex(&Poly::from_const(value.clone()));
+    let equation = |row: &Row| {
+        let left = Poly::from_terms(vec![
+            Term::new(row[0].clone(), Monomial::from_var(x.as_str())),
+            Term::new(row[1].clone(), Monomial::from_var(y.as_str())),
+        ]);
+        format!("{} = {}", latex(&left), number(&row[2]))
+    };
+    let mut lines: Vec<Line> = Vec::new();
+    // The equation without `y`, if one of them is, else the two combined.
+    let alone = [&one, &two].into_iter().find(|row| row[1] == RBig::ZERO).cloned();
+    let without = match alone {
+        Some(row) => row,
+        None => {
+            let ratio = &one[1] / &two[1];
+            // The smallest whole factors that make the coefficients of `y` alike.
+            let q = RBig::from(IBig::from(ratio.denominator().clone()));
+            let p = RBig::from(ratio.numerator().clone());
+            let (by_one, by_two) = (q, if p < RBig::ZERO { -p } else { p });
+            let scaled = |row: &Row, by: &RBig| -> Row { [&row[0] * by, &row[1] * by, &row[2] * by] };
+            let (first, second) = (scaled(&one, &by_one), scaled(&two, &by_two));
+            for (row, by, which) in [(&first, &by_one, "I"), (&second, &by_two, "II")] {
+                if *by != RBig::ONE {
+                    let text = msg!("core.eval.equation_steps.multiply_equation", which, number(by));
+                    lines.push((equation(row), "MULTIPLY_EQUATION", text));
+                }
+            }
+            let add = first[1] == -second[1].clone();
+            let combined: Row = std::array::from_fn(|i| if add { &first[i] + &second[i] } else { &first[i] - &second[i] });
+            let (rule, text) = if add {
+                ("ADD_EQUATIONS", msg!("core.eval.equation_steps.add_equations"))
+            } else {
+                ("SUBTRACT_EQUATIONS", msg!("core.eval.equation_steps.subtract_equations"))
+            };
+            lines.push((equation(&combined), rule, text.into()));
+            combined
+        }
+    };
+    if without[0] != RBig::ONE {
+        let text = msg!("core.eval.equation_steps.divide_both_sides", number(&without[0]));
+        lines.push((format!("{x} = {}", number(&value_x)), "DIVIDE_BOTH_SIDES", text));
+    }
+    // The equation that has `y` gives it.
+    let used = if one[1] != RBig::ZERO { &one } else { &two };
+    let at_x = &used[0] * &value_x;
+    let y_term = latex(&Poly::from_term(used[1].clone(), Monomial::from_var(y.as_str())));
+    let put_in = if at_x == RBig::ZERO { format!("{y_term} = {}", number(&used[2])) } else {
+        let rest = latex(&Poly::from_term(used[1].clone().max(-used[1].clone()), Monomial::from_var(y.as_str())));
+        let sign = if used[1] < RBig::ZERO { "-" } else { "+" };
+        format!("{} {sign} {rest} = {}", number(&at_x), number(&used[2]))
+    };
+    lines.push((put_in, "SUBSTITUTE", msg!("core.eval.equation_steps.put_in", x)));
+    if used[1] != RBig::ONE || at_x != RBig::ZERO {
+        let text = msg!("core.eval.equation_steps.solve_for", y);
+        lines.push((format!("{y} = {}", number(&value_y)), "SOLVE_FOR", text));
+    }
+    let both = format!("{x} = {} \\land {y} = {}", number(&value_x), number(&value_y));
+    lines.push((both, "RESULT", msg!("core.eval.equation_steps.both_values").into()));
+    let typed: Vec<String> =
+        sides.iter().map(|(.., l, r)| format!("{} = {}", algebraic_expression(l), algebraic_expression(r))).collect();
+    Some(steps(typed.join("; "), lines))
 }
 
 fn first_variable(node: &Node) -> Option<String> {
